@@ -1,0 +1,42 @@
+# Pushing a version tag (for example 1.4.0, or 1.4.0-beta1) runs the tests,
+# builds Surin-<tag>.zip, uploads it to CurseForge and attaches it to a
+# GitHub release.
+#
+# Needs, once:
+#   - the line "## X-Curse-Project-ID: <id>" in Surin.toc
+#   - the repository secret CF_API_KEY (an API token from the CurseForge
+#     author account)
+# Without them the zip is still built and attached to the GitHub release;
+# only the CurseForge upload is skipped.
+name: Release
+
+on:
+  push:
+    tags:
+      - '**'
+
+permissions:
+  contents: write
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Lua 5.1
+        run: sudo apt-get update && sudo apt-get install -y lua5.1
+      - name: Run the tests
+        run: sh tests/run_all.sh
+
+  release:
+    needs: tests
+    runs-on: ubuntu-latest
+    env:
+      CF_API_KEY: ${{ secrets.CF_API_KEY }}
+      GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Package and upload
+        uses: BigWigsMods/packager@v2

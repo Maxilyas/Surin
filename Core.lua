@@ -1,0 +1,414 @@
+-- Surin: core. Namespace, secret-value helpers, saved settings, events,
+-- ticker, message bus and slash commands.
+--
+-- WoW Forever (client 1.60.x, interface 16001) runs the modern engine: in
+-- combat most combat values (health, energy, auras, cooldown numbers) reach
+-- addons as "secret values". A secret can be stored and handed to widgets
+-- (StatusBar:SetValue, FontString:SetFormattedText, Cooldown from a duration
+-- object...) but any comparison, arithmetic or concatenation raises an error.
+-- Rule followed everywhere: a value coming from the game is never compared
+-- or computed with before ns.IsSecret() has cleared it.
+local ADDON, ns = ...
+
+ns.name = ADDON
+ns.version = "dev"           -- replaced below by the version written in the .toc
+ns.modules = {}
+
+---------------------------------------------------------------------------
+-- Secret-safe helpers
+---------------------------------------------------------------------------
+local issecretvalue = issecretvalue
+local type, pcall, select, tostring = type, pcall, select, tostring
+
+function ns.IsSecret(v)
+    if issecretvalue then
+        return issecretvalue(v) == true
+    end
+    return false
+end
+local IsSecret = ns.IsSecret
+
+-- The value when readable, nil when secret.
+function ns.Plain(v)
+    if IsSecret(v) then return nil end
+    return v
+end
+
+-- A readable number, else nil.
+function ns.Num(v)
+    if IsSecret(v) then return nil end
+    if type(v) == "number" then return v end
+    return nil
+end
+
+-- true / false for a readable flag (nil counts as false); nil when secret.
+function ns.Bool(v)
+    if IsSecret(v) then return nil end
+    return v and true or false
+end
+
+-- "Something is there": a secret counts as present, without testing it.
+function ns.Present(v)
+    if IsSecret(v) then return true end
+    return v ~= nil
+end
+
+-- pcall that returns the results, or nothing on error.
+local function finish(ok, ...)
+    if ok then return ... end
+    return nil
+end
+function ns.Call(fn, ...)
+    if type(fn) ~= "function" then return nil end
+    return finish(pcall(fn, ...))
+end
+local Call = ns.Call
+
+-- obj:method(...) only when the method exists; errors swallowed.
+function ns.Method(obj, name, ...)
+    if not obj then return nil end
+    local fn = obj[name]
+    if type(fn) ~= "function" then return nil end
+    return finish(pcall(fn, obj, ...))
+end
+
+-- The version is written once, in the .toc, by the release packager (from
+-- the git tag). A working copy still holds the placeholder: shown as "dev".
+do
+    local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+    local version = get and ns.Plain(ns.Call(get, ADDON, "Version"))
+    if type(version) == "string" and version ~= "" and not version:find("@", 1, true) then
+        ns.version = version
+    end
+end
+
+---------------------------------------------------------------------------
+-- Chat output and guarded execution
+---------------------------------------------------------------------------
+local PREFIX = "|cff7dd3a0Surin|r: "
+function ns.Print(msg)
+    local frame = DEFAULT_CHAT_FRAME
+    if frame and frame.AddMessage then
+        frame:AddMessage(PREFIX .. tostring(msg))
+    elseif print then
+        print(PREFIX .. tostring(msg))
+    end
+end
+
+ns.errors = {}
+local errorCount = {}
+local MAX_ERRORS = 5
+
+-- Wraps fn: an error is recorded, reported once, and after MAX_ERRORS the
+-- function is switched off so one broken module never takes the HUD down.
+function ns.Guard(tag, fn)
+    return function(...)
+        local n = errorCount[tag] or 0
+        if n >= MAX_ERRORS then return end
+        local ok, err = pcall(fn, ...)
+        if not ok then
+            n = n + 1
+            errorCount[tag] = n
+            local text = IsSecret(err) and "(secret error)" or tostring(err)
+            ns.errors[tag] = text
+            if n == 1 then
+                ns.Print("|cffff6060" .. tag .. "|r: " .. text)
+            elseif n == MAX_ERRORS then
+                ns.Print("|cffff6060" .. tag .. "|r disabled after repeated errors. /surin diag")
+            end
+        end
+    end
+end
+
+---------------------------------------------------------------------------
+-- Message bus (addon-internal)
+---------------------------------------------------------------------------
+local listeners = {}
+function ns.Listen(msg, fn)
+    local list = listeners[msg]
+    if not list then list = {} listeners[msg] = list end
+    list[#list + 1] = ns.Guard("msg:" .. msg .. "#" .. (#list + 1), fn)
+end
+function ns.Fire(msg, ...)
+    local list = listeners[msg]
+    if not list then return end
+    for i = 1, #list do list[i](...) end
+end
+
+---------------------------------------------------------------------------
+-- Game events
+---------------------------------------------------------------------------
+local eventFrame = CreateFrame("Frame")
+local handlers = {}
+ns.eventFrame = eventFrame
+
+function ns.On(event, fn)
+    local list = handlers[event]
+    if not list then
+        list = {}
+        handlers[event] = list
+        -- An event unknown to this client raises: keep going without it.
+        if not pcall(eventFrame.RegisterEvent, eventFrame, event) then
+            ns.missingEvents = ns.missingEvents or {}
+            ns.missingEvents[event] = true
+        end
+    end
+    list[#list + 1] = ns.Guard("event:" .. event .. "#" .. (#list + 1), fn)
+end
+
+eventFrame:SetScript("OnEvent", function(_, event, ...)
+    local list = handlers[event]
+    if not list then return end
+    for i = 1, #list do list[i](...) end
+end)
+
+-- Unit-filtered events (their own frame each: RegisterUnitEvent replaces
+-- earlier registrations of the same event on a frame).
+function ns.OnUnit(event, unit, fn, unit2)
+    local frame = CreateFrame("Frame")
+    local ok
+    if unit2 then
+        ok = pcall(frame.RegisterUnitEvent, frame, event, unit, unit2)
+    else
+        ok = pcall(frame.RegisterUnitEvent, frame, event, unit)
+    end
+    if not ok then
+        ns.missingEvents = ns.missingEvents or {}
+        ns.missingEvents[event] = true
+        return nil
+    end
+    local guarded = ns.Guard("unit:" .. event .. ":" .. unit, fn)
+    frame:SetScript("OnEvent", function(_, _, ...) guarded(...) end)
+    return frame
+end
+
+---------------------------------------------------------------------------
+-- Ticker: one OnUpdate for the whole addon
+---------------------------------------------------------------------------
+local tickers = {}
+function ns.Every(interval, tag, fn)
+    tickers[#tickers + 1] = { interval = interval, left = 0, fn = ns.Guard("tick:" .. tag, fn) }
+end
+local frameFns = {}
+function ns.EachFrame(tag, fn)
+    frameFns[#frameFns + 1] = ns.Guard("frame:" .. tag, fn)
+end
+
+local updateFrame = CreateFrame("Frame")
+updateFrame:SetScript("OnUpdate", function(_, elapsed)
+    if not ns.ready then return end
+    for i = 1, #frameFns do frameFns[i](elapsed) end
+    for i = 1, #tickers do
+        local t = tickers[i]
+        t.left = t.left - elapsed
+        if t.left <= 0 then
+            t.left = t.interval
+            t.fn()
+        end
+    end
+end)
+
+---------------------------------------------------------------------------
+-- Saved settings
+---------------------------------------------------------------------------
+ns.defaults = {
+    locked = true,
+    x = 0, y = -118,            -- offset of the HUD's top centre from the screen centre
+    scale = 1.0,
+    width = 228,
+    alphaCombat = 1.0,
+    alphaIdle = 0.45,           -- out of combat with no hostile target
+    visibility = "always",      -- "always" | "target" | "combat"
+    hideMounted = true,
+    theme = "auto",             -- "auto" | theme key (see Data.THEMES)
+    language = "auto",          -- "auto" | "enUS" | "frFR"
+    auraMode = "auto",          -- "auto" | "native" | "model"
+    modules = {
+        buffs = true,           -- active buffs + crowd control row
+        tiles = true,           -- maintenance tiles (Slice and Dice, Rupture...)
+        combo = true,
+        energy = true,
+        swing = true,
+        main = true,            -- rotation / burst icons
+        util = true,            -- utility icons
+        castbar = true,         -- target cast + interrupt alert
+        poisons = true,         -- missing poison reminder
+    },
+    sizes = {
+        buffs = 22, tiles = 34, combo = 11, energy = 17, swing = 5, main = 34, util = 25, castbar = 12,
+    },
+    energyText = true,
+    energyTicks = true,
+    energyCapGlow = true,
+    capThreshold = 0.9,
+    swingOffhand = true,
+    countdownNumbers = true,
+    showKeybinds = true,
+    glow = {
+        finisher = true, shank = true, missing = true, interrupt = true, riposte = true, garroteWindow = true,
+    },
+    glowColor = "gold",         -- highlight colour: see Widgets.HIGHLIGHTS, or "theme"
+    glowSize = 1.0,             -- halo size multiplier
+    finisherAt = 0,             -- 0 = automatic (from the detected build)
+    sound = { interrupt = false, finisher = false },
+    -- Per-build overrides: builds[buildKey].spells[key] / .tiles[key] = true / false
+    builds = {},
+    customBuffs = "",           -- extra spell ids (self buffs) for the buff row
+    customSpells = "",          -- extra spell ids (cooldowns) for the utility row
+}
+
+local function mergeDefaults(dst, src)
+    for k, v in pairs(src) do
+        if type(v) == "table" then
+            if type(dst[k]) ~= "table" then dst[k] = {} end
+            mergeDefaults(dst[k], v)
+        elseif dst[k] == nil then
+            dst[k] = v
+        end
+    end
+end
+
+function ns.LoadSettings()
+    if type(SurinCharDB) ~= "table" then SurinCharDB = {} end
+    if type(SurinDB) ~= "table" then SurinDB = {} end
+    mergeDefaults(SurinCharDB, ns.defaults)
+    ns.db = SurinCharDB
+end
+
+function ns.ResetSettings()
+    local keep = SurinCharDB
+    for k in pairs(keep) do keep[k] = nil end
+    mergeDefaults(keep, ns.defaults)
+    ns.db = keep
+end
+
+---------------------------------------------------------------------------
+-- Combat lockdown: layout work is only done out of combat (the native aura
+-- buttons the HUD hosts are protected), and queued otherwise.
+---------------------------------------------------------------------------
+function ns.InCombat()
+    return InCombatLockdown and InCombatLockdown() and true or false
+end
+
+local pendingRebuild = false
+local builtOnce = false
+function ns.RequestRebuild()
+    if not ns.ready then
+        pendingRebuild = true
+        return
+    end
+    local inCombat = ns.InCombat()
+    if inCombat and builtOnce then
+        pendingRebuild = true
+        return
+    end
+    -- The very first build may run in combat (login or /reload mid-fight):
+    -- nothing protected exists yet. It is done again when combat ends, to
+    -- attach the game's aura display.
+    pendingRebuild = inCombat
+    builtOnce = true
+    ns.Fire("REBUILD")
+end
+
+---------------------------------------------------------------------------
+-- Startup
+---------------------------------------------------------------------------
+local function isRogue()
+    local _, class = UnitClass("player")
+    return ns.Plain(class) == "ROGUE"
+end
+
+local started = false
+local function start()
+    if started then return end
+    started = true
+    ns.LoadSettings()
+    if not isRogue() then
+        ns.notRogue = true
+        return
+    end
+    ns.Fire("INIT")          -- modules create their frames
+    ns.ready = true
+    ns.RequestRebuild()
+end
+
+ns.On("PLAYER_LOGIN", start)
+ns.On("PLAYER_ENTERING_WORLD", function()
+    start()
+    if ns.ready then ns.RequestRebuild() end
+end)
+ns.On("PLAYER_REGEN_ENABLED", function()
+    ns.Fire("COMBAT", false)
+    if pendingRebuild and ns.ready then
+        pendingRebuild = false
+        ns.Fire("REBUILD")
+    end
+end)
+ns.On("PLAYER_REGEN_DISABLED", function()
+    ns.Fire("COMBAT", true)
+end)
+
+---------------------------------------------------------------------------
+-- Slash commands
+---------------------------------------------------------------------------
+local function diag()
+    ns.Print("v" .. ns.version .. "  interface " .. tostring(select(4, GetBuildInfo())))
+    if ns.notRogue then ns.Print("Not a rogue: HUD inactive.") return end
+    local b = ns.build
+    if b then ns.Print("Build: " .. tostring(b.label) .. "  finisher at " .. tostring(ns.FinisherAt and ns.FinisherAt())) end
+    ns.Print("Secrets API: " .. tostring(issecretvalue ~= nil) .. "  auras: " .. tostring(ns.auraPath or "?"))
+    if ns.auraNotes then
+        for k, v in pairs(ns.auraNotes) do ns.Print("  aura " .. k .. ": " .. tostring(v)) end
+    end
+    if ns.missingEvents then
+        local list = {}
+        for e in pairs(ns.missingEvents) do list[#list + 1] = e end
+        ns.Print("Unknown events: " .. table.concat(list, ", "))
+    end
+    local any = false
+    for tag, err in pairs(ns.errors) do
+        any = true
+        ns.Print("|cffff6060" .. tag .. "|r x" .. tostring(errorCount[tag]) .. ": " .. err)
+    end
+    if not any then ns.Print("No errors recorded.") end
+    ns.Fire("DIAG")
+end
+
+SLASH_SURIN1 = "/surin"
+SLASH_SURIN2 = "/srn"
+SlashCmdList["SURIN"] = function(msg)
+    msg = (msg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+    local cmd, arg = msg:match("^(%S+)%s*(.*)$")
+    cmd = cmd or ""
+    if ns.notRogue then ns.Print("This character is not a rogue.") return end
+    if cmd == "" or cmd == "options" or cmd == "config" then
+        ns.Fire("OPTIONS")
+    elseif cmd == "layout" or cmd == "ordre" or cmd == "order" then
+        ns.Fire("OPTIONS", 2)
+    elseif cmd == "lock" then
+        ns.db.locked = true
+        ns.Fire("LOCK", true)
+    elseif cmd == "unlock" or cmd == "move" then
+        ns.db.locked = false
+        ns.Fire("LOCK", false)
+    elseif cmd == "test" then
+        ns.Fire("TEST_TOGGLE")
+    elseif cmd == "reset" then
+        ns.ResetSettings()
+        ns.RequestRebuild()
+        ns.Print("Settings reset.")
+    elseif cmd == "scale" and tonumber(arg) then
+        ns.db.scale = math.max(0.5, math.min(2.5, tonumber(arg)))
+        ns.RequestRebuild()
+    elseif cmd == "auras" and (arg == "auto" or arg == "native" or arg == "model") then
+        ns.db.auraMode = arg
+        ns.RequestRebuild()
+        ns.Print("Aura display: " .. arg)
+    elseif cmd == "keys" then
+        ns.Fire("KEYS_DIAG")
+    elseif cmd == "diag" then
+        diag()
+    else
+        ns.Print("/surin  |  layout  |  lock  |  unlock  |  test  |  scale <0.5-2.5>  |  auras auto/native/model  |  keys  |  reset  |  diag")
+    end
+end

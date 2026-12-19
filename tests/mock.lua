@@ -1,0 +1,507 @@
+-- Minimal WoW Forever client mock for running Surin under Lua 5.1.
+-- Widget methods are checked against the real client's documented API
+-- (apidata.lua): calling a method that does not exist there is an error.
+-- Secret values are userdata that raise on arithmetic / concat / ordering /
+-- indexing, and widget methods reject them unless documented as accepting.
+dofile(TESTDIR .. "/apidata.lua")
+
+local M = { time = 1000, combat = false, timers = {}, frames = {}, log = {}, unknownGlobals = {} }
+MOCK = M
+
+---------------------------------------------------------------------------
+-- Secrets
+---------------------------------------------------------------------------
+local secretMT = {}
+local function boom(op) return function() error("SECRET VALUE used in " .. op, 2) end end
+for _, op in ipairs({ "__add", "__sub", "__mul", "__div", "__mod", "__pow", "__unm", "__concat", "__lt", "__le", "__call", "__index", "__newindex", "__len" }) do
+    secretMT[op] = boom(op)
+end
+secretMT.__tostring = function() error("SECRET VALUE used in tostring", 2) end
+local secrets = setmetatable({}, { __mode = "k" })
+function M.secret(real)
+    local u = newproxy(true)
+    local mt = getmetatable(u)
+    for k, v in pairs(secretMT) do mt[k] = v end
+    secrets[u] = { real = real }
+    return u
+end
+function issecretvalue(v) return type(v) == "userdata" and secrets[v] ~= nil end
+local function reveal(v) if issecretvalue(v) then return secrets[v].real end return v end
+local function S(v) if M.combat then return M.secret(v) end return v end
+
+local ACCEPT_SECRET = {
+    SetValue = true, SetMinMaxValues = true, SetFormattedText = true, SetText = true, SetAlpha = true,
+    SetTexture = true, SetCooldownFromDurationObject = true, SetTimerDuration = true, SetVertexColor = true,
+    SetAlphaFromBoolean = true,
+}
+
+---------------------------------------------------------------------------
+-- Widgets
+---------------------------------------------------------------------------
+local EXTRA_METHODS = { -- valid but outside the generated widget docs (Lua mixins / legacy)
+    SetShown = true, SetObeyStepOnDrag = true,
+}
+local Widget = {}
+local function newWidget(kind, parent, name)
+    local w = { __kind = kind, __parent = parent, __shown = true, __scripts = {}, __points = {}, __w = 0, __h = 0, __level = 1, __alpha = 1, __scale = 1 }
+    if name then _G[name] = w end
+    M.frames[#M.frames + 1] = w
+    return setmetatable(w, Widget)
+end
+
+local impl = {}
+function impl:CreateTexture() return newWidget("Texture", self) end
+function impl:CreateFontString() return newWidget("FontString", self) end
+function impl:CreateAnimationGroup() return newWidget("AnimationGroup", self) end
+function impl:CreateAnimation(kind) return newWidget(kind or "Animation", self) end
+function impl:SetScript(name, fn) self.__scripts[name] = fn end
+function impl:GetScript(name) return self.__scripts[name] end
+function impl:HookScript(name, fn) self.__scripts[name] = fn end
+function impl:RegisterEvent(event)
+    if not API_EVENTS[event] then error("Attempt to register unknown event \"" .. tostring(event) .. "\"", 2) end
+    self.__events = self.__events or {}
+    self.__events[event] = true
+end
+function impl:RegisterUnitEvent(event, unit1, unit2)
+    if not API_EVENTS[event] then error("Attempt to register unknown event \"" .. tostring(event) .. "\"", 2) end
+    self.__events = self.__events or {}
+    self.__events[event] = { [unit1] = true, [unit2 or unit1] = true }
+end
+function impl:UnregisterEvent(event) if self.__events then self.__events[event] = nil end end
+function impl:Show() self.__shown = true end
+function impl:Hide() self.__shown = false end
+function impl:SetShown(s) self.__shown = s and true or false end
+function impl:IsShown() return self.__shown end
+function impl:IsVisible() return self.__shown end
+function impl:SetSize(w, h) assert(type(w) == "number" and type(h) == "number", "SetSize needs numbers") self.__w, self.__h = w, h end
+function impl:SetWidth(w) assert(type(w) == "number") self.__w = w end
+function impl:SetHeight(h) assert(type(h) == "number") self.__h = h end
+function impl:GetWidth() return self.__w end
+function impl:GetHeight() return self.__h end
+function impl:GetSize() return self.__w, self.__h end
+function impl:SetPoint(point, ...) assert(type(point) == "string", "SetPoint: point must be a string") self.__points[#self.__points + 1] = { point, ... } end
+function impl:ClearAllPoints() self.__points = {} end
+function impl:SetAllPoints() self.__points = { { "ALL" } } end
+function impl:GetFrameLevel() return self.__level end
+function impl:SetFrameLevel(l) assert(type(l) == "number" and l >= 0, "bad frame level") self.__level = l end
+function impl:SetAlpha(a) self.__alpha = a end
+function impl:GetAlpha() return self.__alpha end
+function impl:SetScale(s) assert(type(s) == "number" and s > 0) self.__scale = s end
+function impl:GetScale() return self.__scale end
+function impl:GetEffectiveScale() return self.__scale end
+-- Geometry: enough of the anchoring rules to place the HUD's frames (scale 1).
+local function anchorXY(point, w, h)
+    local x, y = w / 2, h / 2
+    if point:find("LEFT") then x = 0 elseif point:find("RIGHT") then x = w end
+    if point:find("TOP") then y = h elseif point:find("BOTTOM") then y = 0 end
+    return x, y
+end
+local function rect(f, depth)
+    depth = depth or 0
+    if f == UIParent or f == nil or depth > 40 then return 0, 0, 1024, 768 end
+    local pts = f.__points
+    if not pts or #pts == 0 then
+        local l, b = rect(f.__parent, depth + 1)
+        return l, b, f.__w, f.__h
+    end
+    if pts[1][1] == "ALL" then return rect(f.__parent, depth + 1) end
+    local function resolve(p)
+        local point, a, b, c, d = p[1], p[2], p[3], p[4], p[5]
+        local rel, relPoint, x, y
+        if type(a) == "table" then
+            rel = a
+            if type(b) == "string" then relPoint, x, y = b, c or 0, d or 0 else relPoint, x, y = point, b or 0, c or 0 end
+        else
+            rel, relPoint, x, y = f.__parent, point, a or 0, b or 0
+        end
+        local rl, rb, rw, rh = rect(rel, depth + 1)
+        local ax, ay = anchorXY(relPoint, rw, rh)
+        return rl + ax + x, rb + ay + y
+    end
+    local px, py = resolve(pts[1])
+    local w, h = f.__w, f.__h
+    if #pts >= 2 then
+        local qx, qy = resolve(pts[2])
+        local p1, p2 = pts[1][1], pts[2][1]
+        if (p1:find("LEFT") and p2:find("RIGHT")) or (p1:find("RIGHT") and p2:find("LEFT")) then w = math.abs(qx - px) end
+        if (p1:find("TOP") and p2:find("BOTTOM")) or (p1:find("BOTTOM") and p2:find("TOP")) then h = math.abs(qy - py) end
+    end
+    local ox, oy = anchorXY(pts[1][1], w, h)
+    return px - ox, py - oy, w, h
+end
+M.rect = rect
+function impl:GetLeft() local l = rect(self) return l end
+function impl:GetBottom() local _, b = rect(self) return b end
+function impl:GetRight() local l, _, w = rect(self) return l + w end
+function impl:GetTop() local _, b, _, h = rect(self) return b + h end
+function impl:GetCenter() local l, b, w, h = rect(self) return l + w / 2, b + h / 2 end
+function impl:EnableMouse(on) self.__mouse = on and true or false end
+function impl:EnableMouseWheel(on) self.__wheel = on and true or false end
+function impl:IsMouseEnabled() return self.__mouse or false end
+function impl:GetParent() return self.__parent end
+function impl:GetStatusBarTexture() self.__fill = self.__fill or newWidget("Texture", self) return self.__fill end
+function impl:SetStatusBarTexture(t) self.__bartex = t end
+function impl:SetText(t) self.__text = t end
+function impl:GetText() return self.__text or "" end
+function impl:SetFormattedText(fmt, ...)
+    local args = { ... }
+    for i = 1, select("#", ...) do args[i] = reveal(args[i]) end
+    self.__text = string.format(fmt, unpack(args, 1, select("#", ...)))
+end
+function impl:SetFont(file, size, flags) assert(type(file) == "string" and type(size) == "number", "SetFont args") return true end
+function impl:GetFont() return "Fonts\\ARIALN.TTF", 12, "" end
+function impl:SetValue(v) self.__value = v end
+function impl:GetValue() return self.__value or 0 end
+function impl:SetMinMaxValues(a, b) self.__min, self.__max = a, b end
+function impl:Play() self.__playing = true end
+function impl:Stop() self.__playing = false end
+function impl:IsPlaying() return self.__playing or false end
+function impl:SetCooldown(start, duration)
+    assert(type(start) == "number" and type(duration) == "number", "SetCooldown needs plain numbers")
+    self.__cd = { start, duration }
+end
+function impl:Clear() self.__cd = nil end
+function impl:SetCooldownFromDurationObject(obj) assert(type(obj) == "table" and obj.__duration, "not a duration object") self.__cd = obj end
+function impl:SetTimerDuration(obj) assert(type(obj) == "table" and obj.__duration, "not a duration object") self.__timer = obj end
+function impl:SetTexture(t) self.__texture = t end
+function impl:SetColorTexture(r, g, b, a) assert(type(r) == "number" and type(g) == "number" and type(b) == "number", "SetColorTexture rgb") end
+function impl:SetVertexColor(r, g, b, a) assert(r ~= nil and g ~= nil and b ~= nil, "SetVertexColor rgb") end
+function impl:SetTextColor(r, g, b, a) assert(type(r) == "number" and type(g) == "number" and type(b) == "number", "SetTextColor rgb") end
+function impl:SetStatusBarColor(r, g, b, a) assert(type(r) == "number" and type(g) == "number" and type(b) == "number", "SetStatusBarColor rgb") end
+function impl:StartMoving() assert(not M.combat, "StartMoving in combat") self.__moving = true end
+function impl:StopMovingOrSizing()
+    if self.__moving then
+        self.__moving = false
+        -- the frame was following the cursor: it stays where it was dropped
+        self.__points = { { "CENTER", UIParent, "BOTTOMLEFT", M.cursor.x, M.cursor.y } }
+    end
+end
+function impl:SetThumbTexture(t) self.__thumb = t end
+function impl:SetPointsOffset() end
+function impl:GetObjectType() return self.__kind end
+
+M.swallowed = {}
+M.unknownMethods = {}
+local function fail(msg)
+    M.swallowed[#M.swallowed + 1] = msg
+    error(msg, 3)
+end
+Widget.__index = function(self, key)
+    if impl[key] then
+        return function(obj, ...)
+            if not ACCEPT_SECRET[key] then
+                for i = 1, select("#", ...) do
+                    if issecretvalue((select(i, ...))) then fail("secret value passed to " .. key) end
+                end
+            end
+            local results = { pcall(impl[key], obj, ...) }
+            if not results[1] then fail(key .. ": " .. tostring(results[2])) end
+            return unpack(results, 2, table.maxn(results))
+        end
+    end
+    if type(key) == "string" and key:sub(1, 2) ~= "__" and (WIDGET_METHODS[key] or EXTRA_METHODS[key]) then
+        return function(_, ...)
+            if not ACCEPT_SECRET[key] then
+                for i = 1, select("#", ...) do
+                    if issecretvalue((select(i, ...))) then fail("secret value passed to " .. key) end
+                end
+            end
+        end
+    end
+    if type(key) == "string" and key:match("^[A-Z]") then M.unknownMethods[key] = true end
+    return nil
+end
+
+-- Native aura container mock --------------------------------------------
+local auraButtonMethods = { SetIcon = true, SetDurationCooldown = true, SetDurationText = true, SetApplicationCount = true,
+    SetDurationBar = true }
+local function newAuraButton(box)
+    local b = newWidget("AuraButton", box)
+    for name in pairs(auraButtonMethods) do
+        b[name] = function(self, obj, options)
+            assert(type(obj) == "table" and obj.__kind, name .. ": needs a script object")
+            if name == "SetDurationText" and options ~= nil then assert(type(options) == "table") end
+            M.log[#M.log + 1] = "aura." .. name
+        end
+    end
+    return b
+end
+local function validateFilters(c)
+    assert(type(c) == "table" and type(c.includeSpellIDs) == "table")
+    for id, flag in pairs(c.includeSpellIDs) do assert(type(id) == "number" and flag == true, "includeSpellIDs must be a map id -> true") end
+end
+local function newAuraContainer(parent)
+    local box = newWidget("AuraContainer", parent)
+    box.slots, box.groups = {}, {}
+    function box:AddAuraSlot(key, filter, options)
+        assert(not M.combat, "AddAuraSlot in combat")
+        assert(type(key) == "string" and key ~= "" and not self.slots[key])
+        assert(filter == "HELPFUL|PLAYER" or filter == "HARMFUL|PLAYER", "filter " .. tostring(filter))
+        validateFilters(options.candidateFilters)
+        assert(options.sortMethod ~= nil)
+        local button = newAuraButton(self)
+        if options.initializeFrame then options.initializeFrame(button) end
+        self.slots[key] = { button = button, enabled = true }
+        return button
+    end
+    function box:AddAuraGroup(key, filter, options)
+        assert(not M.combat, "AddAuraGroup in combat")
+        assert(type(key) == "string" and not self.groups[key])
+        validateFilters(options.candidateFilters)
+        assert(type(options.layout) == "table")
+        local group = { frames = {} }
+        for i = 1, 10 do
+            group.frames[i] = newAuraButton(self)
+            if options.initializeFrame then options.initializeFrame(group.frames[i]) end
+        end
+        self.groups[key] = group
+    end
+    function box:SetAuraSlotEnabled(key, enabled) assert(self.slots[key], "no slot " .. tostring(key)) assert(type(enabled) == "boolean") self.slots[key].enabled = enabled end
+    function box:SetAuraGroupEnabled(key, enabled) assert(self.groups[key]) assert(type(enabled) == "boolean") end
+    function box:SetAuraGroupLayout(key, layout) assert(self.groups[key] and type(layout) == "table") end
+    function box:SetAuraGroupCandidateFilters(key, c) assert(self.groups[key]) validateFilters(c) end
+    function box:SetUnit(unit) assert(unit == "player" or unit == "target") self.unit = unit end
+    function box:SetEnabled(e) self.enabled = e end
+    function box:UpdateAllAuras() M.log[#M.log + 1] = "aura.UpdateAllAuras" end
+    return box
+end
+
+local TEMPLATES = { CooldownFrameTemplate = true, CustomAuraContainerTemplate = true, DisableUntrustedLayoutScriptsTemplate = true }
+function CreateFrame(kind, name, parent, template)
+    assert(type(kind) == "string", "CreateFrame: kind")
+    if template then
+        for part in tostring(template):gmatch("[^,%s]+") do
+            if not TEMPLATES[part] then error("CreateFrame: unknown template " .. part, 2) end
+        end
+    end
+    if kind == "AuraContainer" then
+        if M.noAuraContainer then error("Unknown frame type: AuraContainer", 2) end
+        return newAuraContainer(parent)
+    end
+    return newWidget(kind, parent, name)
+end
+function CreateFont(name) local f = newWidget("Font", nil, name) return f end
+function CreateColor(r, g, b, a) return { r = r, g = g, b = b, a = a } end
+
+UIParent = newWidget("Frame", nil, "UIParent")
+UIParent.__w, UIParent.__h = 1024, 768
+DEFAULT_CHAT_FRAME = { AddMessage = function(_, msg) M.log[#M.log + 1] = "chat: " .. tostring(msg) if M.echo then print("   [chat] " .. tostring(msg):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end end }
+NumberFontNormal = newWidget("Font")
+UISpecialFrames = {}
+SlashCmdList = {}
+STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF"
+SOUNDKIT = { RAID_WARNING = 8959, IG_MAINMENU_OPTION_CHECKBOX_ON = 856 }
+Enum = {
+    PowerType = { Energy = 3, ComboPoints = 4 },
+    PlayerSwingType = { MainHand = 0, OffHand = 1, Ranged = 2 },
+    LuaCurveType = { Linear = 0, Step = 1 },
+    DurationTextBindingProperty = { RemainingDuration = 0 },
+    StatusBarTimerDirection = { ElapsedTime = 0, RemainingTime = 1 },
+    StatusBarInterpolation = { Immediate = 0 },
+}
+AuraContainerSortMethod = { Default = 0, Expiration = 4, ExpirationOnly = 5 }
+
+---------------------------------------------------------------------------
+-- Game state and API
+---------------------------------------------------------------------------
+M.player = { class = "ROGUE", level = 60, energy = 100, maxEnergy = 100, cp = 0, stealth = false, mounted = false,
+    known = {}, talents = {}, mainHand = 12345, mainHandDagger = false, poisons = { true, true } }
+M.target = nil               -- { hostile = true, guid = "Creature-1", cast = nil }
+M.cooldowns = {}             -- spellID -> { start, duration }
+M.instance = false
+
+M.cursor = { x = 0, y = 0 }
+M.actions, M.macros, M.bindings = {}, {}, {}
+function GetCursorPosition() return M.cursor.x, M.cursor.y end
+function GetActionInfo(slot)
+    local a = M.actions[slot]
+    if not a then return nil end
+    return a[1], a[2], a[3]
+end
+function GetMacroSpell(index) return M.macros[index] end
+function GetBindingKey(command) return M.bindings[command] end
+GameTooltip = setmetatable({}, { __index = function(_, k) return function() end end })
+function GetTime() return M.time end
+function GetLocale() return M.locale or "enUS" end
+function GetBuildInfo() return "1.60.1", "71542", "Dec 18 2026", 16001 end
+function InCombatLockdown() return M.combat end
+function UnitAffectingCombat() return M.combat end
+function UnitClass() return "Rogue", M.player.class, 4 end
+function UnitLevel() return M.player.level end
+function UnitExists(unit) return unit == "player" or (unit == "target" and M.target ~= nil) end
+function UnitCanAttack(_, unit) return unit == "target" and M.target ~= nil and M.target.hostile or false end
+function UnitIsDeadOrGhost() return false end
+function UnitGUID(unit)
+    if unit == "target" and M.target then
+        if M.instance then return M.secret(M.target.guid) end
+        return M.target.guid
+    end
+    return "Player-1"
+end
+function UnitPower(_, kind)
+    if kind == 4 then return M.player.cp end
+    return S(M.player.energy)
+end
+function UnitPowerMax() return M.player.maxEnergy end
+function UnitPowerPercent(_, _, _, curve)
+    local pct = M.player.energy / M.player.maxEnergy
+    if curve then return S(curve.__eval(pct)) end
+    return S(pct)
+end
+function GetComboPoints() return M.player.cp end
+function IsStealthed() return M.player.stealth end
+function IsMounted() return M.player.mounted end
+function IsPlayerSpell(id) return M.player.known[id] or false end
+function PlaySound() end
+function GetInventoryItemID(_, slot) if slot == 16 then return M.player.mainHand end return 23456 end
+function GetInventoryItemTexture() return 135641 end
+function GetWeaponEnchantInfo()
+    if M.combat then return M.secret(true) end
+    return M.player.poisons[1], 1500000, 0, 7, M.player.poisons[2], 100000, 0, 7
+end
+function UnitCastingInfo(unit)
+    local t = unit == "target" and M.target
+    if not t or not t.cast then return nil end
+    return S("Fireball"), S("Fireball"), S(135812), S(M.time * 1000 - 500), S(M.time * 1000 + 2000), false, S("guid"), S(false), S(133)
+end
+function UnitChannelInfo() return nil end
+function UnitCastingDuration(unit)
+    if unit == "target" and M.target and M.target.cast then return { __duration = true } end
+end
+function UnitChannelDuration() end
+
+C_UnitAuras = { GetPlayerAuraBySpellID = function(id)
+    if M.combat then return end
+    if M.player.buffs and M.player.buffs[id] then return { spellId = id } end
+    return nil
+end }
+C_CVar = { GetCVar = function() return "0" end }
+C_Timer = { After = function(delay, fn) M.timers[#M.timers + 1] = { at = M.time + delay, fn = fn } end }
+C_AddOns = { LoadAddOn = function() return true end, IsAddOnLoaded = function() return true end,
+    GetAddOnMetadata = function(_, field) if field == "Version" then return M.tocVersion or "@project-version@" end end }
+C_Item = { GetItemInfoInstant = function(id) return id, "Weapon", "Dagger", "INVTYPE_WEAPON", 1, 2, M.player.mainHandDagger and 15 or 7 end }
+C_SpellBook = { IsSpellKnown = function(id) return M.player.known[id] or false end }
+C_ClassTalents = { GetActiveConfigID = function() if M.noTraits then return nil end return 268209 end }
+C_Traits = {
+    GetConfigInfo = function() return { treeIDs = { 1 } } end,
+    GetTreeNodes = function()
+        local nodes = {}
+        for spellID in pairs(M.player.talents) do nodes[#nodes + 1] = spellID end
+        return nodes
+    end,
+    GetNodeInfo = function(_, nodeID) return { activeRank = M.player.talents[nodeID], entryIDs = { nodeID } } end,
+    GetEntryInfo = function(_, entryID) return { definitionID = entryID } end,
+    GetDefinitionInfo = function(defID) return { spellID = defID } end,
+}
+C_CurveUtil = {
+    CreateCurve = function()
+        local c = { points = {} }
+        function c:SetType() end
+        function c:AddPoint(x, y) self.points[#self.points + 1] = { x, y } end
+        c.__eval = function(x)
+            local y = 0
+            for _, p in ipairs(c.points) do if x >= p[1] then y = p[2] end end
+            return y
+        end
+        return c
+    end,
+    CreateColorCurve = function()
+        local c = {}
+        function c:SetType() end
+        function c:AddPoint(x, color) assert(type(color) == "table") end
+        return c
+    end,
+}
+local COSTS = { [11294] = 40, [25300] = 60, [31016] = 35, [16511] = 35, [1241584] = 60, [1325758] = 25 }
+C_ActionBar = {
+    HasAction = function(slot) return M.actions[slot] ~= nil end,
+    GetBonusBarOffset = function() return M.player.stealth and 1 or 0 end,
+    GetActionBarPage = function() return 1 end,
+}
+-- The game's own action buttons: slot held right now + binding command.
+function M.makeBars()
+    local bars = { { "ActionButton", "ACTIONBUTTON", 0 }, { "MultiBarBottomLeftButton", "MULTIACTIONBAR1BUTTON", 60 },
+        { "MultiBarBottomRightButton", "MULTIACTIONBAR2BUTTON", 48 }, { "MultiBarRightButton", "MULTIACTIONBAR3BUTTON", 24 },
+        { "MultiBarLeftButton", "MULTIACTIONBAR4BUTTON", 36 } }
+    for _, bar in ipairs(bars) do
+        for i = 1, 12 do
+            rawset(_G, bar[1] .. i, { action = bar[3] + i, commandName = bar[2] .. i })
+        end
+    end
+    M.barsMade = true
+end
+function M.pageMainBar()             -- what the game does when stealth changes
+    if not M.barsMade then return end
+    for i = 1, 12 do _G["ActionButton" .. i].action = (M.player.stealth and 72 or 0) + i end
+end
+C_Spell = {
+    GetSpellTexture = function(id) return 130000 + (id % 1000) end,
+    GetSpellName = function(id) return "Spell" .. tostring(id) end,
+    GetSpellPowerCost = function(id)
+        local cost = (M.costs and M.costs[id]) or COSTS[id] or 25
+        -- Poised: the next ability costs 10 less at full energy out of combat
+        if M.poised and not M.combat and M.player.energy >= M.player.maxEnergy then cost = cost - 10 end
+        return { { type = 3, cost = S(cost) } }
+    end,
+    IsSpellUsable = function(id) return true, false end,
+    IsSpellInRange = function() return true end,
+    GetSpellCooldown = function(id)
+        local cd = M.cooldowns[id]
+        local active = cd ~= nil and (cd[1] + cd[2] > M.time)
+        if not active then cd = nil end
+        return {
+            startTime = S(cd and cd[1] or 0), duration = S(cd and cd[2] or 0),
+            isEnabled = true, isActive = active, modRate = S(1), isOnGCD = (active and cd[2] <= 1.5) or nil,
+        }
+    end,
+    GetSpellCooldownDuration = function(id) return { __duration = true } end,
+}
+
+---------------------------------------------------------------------------
+-- Drivers
+---------------------------------------------------------------------------
+function M.fire(event, ...)
+    for _, f in ipairs(M.frames) do
+        local reg = f.__events and f.__events[event]
+        local handler = f.__scripts.OnEvent
+        if reg and handler then
+            local unit = ...
+            if reg == true or reg[unit] then handler(f, event, ...) end
+        end
+    end
+end
+function M.advance(seconds, step)
+    step = step or 0.05
+    local n = math.floor(seconds / step + 0.5)
+    for _ = 1, n do
+        M.time = M.time + step
+        local due = {}
+        for i = #M.timers, 1, -1 do
+            if M.timers[i].at <= M.time then due[#due + 1] = table.remove(M.timers, i) end
+        end
+        for _, t in ipairs(due) do t.fn() end
+        for _, f in ipairs(M.frames) do
+            local onUpdate = f.__scripts.OnUpdate
+            if onUpdate then onUpdate(f, step) end
+        end
+    end
+end
+function M.setCombat(on)
+    M.combat = on
+    M.fire(on and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
+end
+function M.cast(id, cooldown)
+    if cooldown then M.cooldowns[id] = { M.time, cooldown } end
+    M.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "castguid", id)
+    M.fire("SPELL_UPDATE_COOLDOWN")
+end
+function M.click(widget, script, ...)
+    local fn = widget.__scripts[script or "OnClick"]
+    if fn then fn(widget, ...) end
+end
+
+-- Record reads of globals that do not exist (typos show up here).
+setmetatable(_G, { __index = function(_, key)
+    if type(key) == "string" then M.unknownGlobals[key] = true end
+    return nil
+end })

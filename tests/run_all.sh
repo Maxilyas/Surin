@@ -1,0 +1,39 @@
+#!/bin/sh
+# Runs every offline test of the addon against the mock client (Lua 5.1).
+# Usage: sh tests/run_all.sh        Exit code 0 = everything passed.
+T="$(cd "$(dirname "$0")" && pwd)"
+A="$(dirname "$T")"
+LUA="${LUA:-lua5.1}"
+failed=0
+
+run() {
+    name="$1"; shift
+    if out="$("$LUA" "$@" 2>&1)"; then
+        echo "ok    $name"
+    else
+        echo "FAIL  $name"
+        echo "$out" | grep -vE '^ +ok ' | sed 's/^/      /'
+        failed=1
+    fi
+}
+
+for f in "$A"/*.lua; do
+    if command -v luac5.1 >/dev/null 2>&1; then
+        luac5.1 -p "$f" || failed=1
+    fi
+done
+
+for scenario in combatVenom subDeathMark asnMutilate lowLevel noNative instance notRogue french; do
+    run "scenario $scenario" "$T/run.lua" "$T" "$A" "$scenario"
+done
+run "behaviour (native auras)" "$T/behaviour.lua" "$T" "$A" native
+run "behaviour (estimated timers)" "$T/behaviour.lua" "$T" "$A" model
+run "login in combat" "$T/combatlogin.lua" "$T" "$A"
+run "aura fallback" "$T/fallback.lua" "$T" "$A"
+run "edit mode, key labels, costs" "$T/edit.lua" "$T" "$A"
+run "key labels (game buttons)" "$T/keys.lua" "$T" "$A" buttons
+run "key labels (slot numbers)" "$T/keys.lua" "$T" "$A" slots
+run "layout tab" "$T/arrange.lua" "$T" "$A"
+
+if [ "$failed" -eq 0 ]; then echo "All tests passed."; else echo "Some tests FAILED."; fi
+exit "$failed"

@@ -1,0 +1,180 @@
+-- Behaviour checks: what the HUD shows in specific situations.
+TESTDIR = arg[1]
+local ADDONDIR = arg[2]
+local mode = arg[3] or "native"
+dofile(TESTDIR .. "/mock.lua")
+local M = MOCK
+local function know(ids) for _, id in ipairs(ids) do M.player.known[id] = true end end
+know({ 11294, 25300, 31016, 6774, 11275, 11290, 1833, 8643, 1769, 11286, 11305, 5277, 1857, 1787, 2094, 25302, 11198, 11269, 11297, 1725, 1329549, 438040, 13877, 14177, 14278, 16511, 1325758 })
+M.player.talents = { [1329328] = 1, [13877] = 1, [14165] = 3, [14177] = 1, [1329284] = 5, [14278] = 1 }
+if mode == "model" then M.noAuraContainer = true AuraContainerSortMethod = nil end
+
+local ns = {}
+for line in io.lines(ADDONDIR .. "/Surin.toc") do
+    line = line:gsub("\r", "")
+    if line:match("%.lua$") and not line:match("^#") then assert(loadfile(ADDONDIR .. "/" .. line))("Surin", ns) end
+end
+local fails = 0
+local function check(label, cond, detail)
+    print((cond and "  ok   " or "  FAIL ") .. label .. ((not cond and detail ~= nil) and ("  -> " .. tostring(detail)) or ""))
+    if not cond then fails = fails + 1 end
+end
+local function icon(rowName, key)
+    local row = ns.modules[rowName]
+    for _, i in ipairs(row.sets[row.activeSet]) do if i.key == key then return i end end
+end
+local function tile(key)
+    for _, t in ipairs(ns.modules.tiles.shown) do if t.key == key then return t end end
+end
+
+M.fire("PLAYER_LOGIN")
+M.advance(1)
+check("path " .. mode, ns.auraPath == mode, ns.auraPath)
+check("build combatVenom", ns.build.key == "combatVenom", ns.build.key)
+
+-- Idle visibility
+M.advance(1)
+check("idle alpha", math.abs(SurinHUD:GetAlpha() - ns.db.alphaIdle) < 0.01, SurinHUD:GetAlpha())
+M.target = { hostile = true, guid = "Creature-A" }
+M.fire("PLAYER_TARGET_CHANGED")
+M.advance(1)
+check("alpha with hostile target", math.abs(SurinHUD:GetAlpha() - ns.db.alphaCombat) < 0.01, SurinHUD:GetAlpha())
+
+M.setCombat(true)
+M.advance(0.3)
+
+-- Shank: ready in combat -> glow; cast -> cooling; back to ready after its cooldown
+local shank = icon("main", "shank")
+check("shank glows when ready in combat", shank.glowOn == true)
+local h = shank.highlight
+check("highlight built: frame shown, pulsing, ring growing", h ~= nil and h.frame:IsShown() and h.pulse:IsPlaying() and h.ping:IsShown() and h.pingAnim ~= nil and h.pingAnim:IsPlaying())
+check("highlight colour is gold by default", h and h.r == 1 and h.g == 0.78 and h.b == 0.05, h and (h.r .. "," .. h.g .. "," .. h.b))
+check("halo sits outside the icon, border inside", h and h.strips[1]:GetBottom() >= shank:GetTop() and h.border[1]:GetTop() <= shank:GetTop() + 0.01)
+M.cast(1329549, 7.5)
+M.advance(0.3)
+check("shank cooling after cast", shank.cdState == "cooling" and shank.look == "cooling", tostring(shank.cdState) .. "/" .. tostring(shank.look))
+check("shank glow off while cooling", shank.glowOn == false and not shank.highlight.frame:IsShown() and not shank.highlight.ping:IsShown())
+check("shank sweep fed by a duration object", type(shank.cd.__cd) == "table" and shank.cd.__cd.__duration == true)
+if mode == "model" then
+    local venom = tile("venom")
+    check("venom tile lit by shank (model)", venom.look == "ready" and venom.timeText:IsShown(), venom.look)
+end
+M.advance(7.6)
+check("shank ready again", shank.cdState == "ready" and shank.glowOn == true, shank.cdState)
+
+-- Combo points and Slice and Dice
+M.player.cp = 2
+M.fire("UNIT_POWER_UPDATE", "player", "COMBO_POINTS")
+M.advance(0.1)
+local pips = ns.modules.combo.frame.pips
+check("two pips lit", pips[1].fill:IsShown() and pips[2].fill:IsShown() and not pips[3].fill:IsShown())
+local snd = tile("snd")
+check("snd missing alert in combat: red look, alert layer pulsing", snd.alertOn == true and snd.look == "alert" and snd.alert:IsShown() and snd.alertPulse:IsPlaying(), snd.look)
+M.cast(6774)
+M.player.cp = 0
+M.fire("UNIT_POWER_UPDATE", "player", "COMBO_POINTS")
+M.advance(0.5)
+local left = ns.TimerLeft("snd")
+check("snd model = (6+3*2)*1.45 = 17.4s", math.abs(left - 17.4 + 0.5) < 0.2, left)
+if mode == "model" then
+    check("snd tile lit, alert off (model)", snd.look == "ready" and snd.alertOn == false, snd.look)
+else
+    check("snd placeholder keeps its alert look under the native button", snd.look == "alert", snd.look)
+end
+M.player.cp = 5
+M.fire("UNIT_POWER_UPDATE", "player", "COMBO_POINTS")
+M.advance(0.1)
+check("five pips, glowing and white-hot at the finisher threshold", pips[5].fill:IsShown() and pips[5].glow:IsShown() and pips[5].hot:IsShown() and pips[5].hotPulse:IsPlaying())
+
+-- Interrupt alert
+local kick = icon("util", "kick")
+M.target.cast = true
+M.fire("UNIT_SPELLCAST_START", "target")
+M.advance(0.2)
+check("cast bar visible", ns.modules.castbar.frame:GetAlpha() == 1)
+check("kick glows red while the target casts", kick.glowOn == true and kick.highlight.r == 1 and kick.highlight.g == 0.16)
+M.cast(1769, 10)
+M.target.cast = nil
+M.fire("UNIT_SPELLCAST_INTERRUPTED", "target")
+M.advance(0.3)
+check("cast bar hidden, kick cooling", ns.modules.castbar.frame:GetAlpha() == 0 and kick.cdState == "cooling" and kick.glowOn == false)
+
+-- Ghostly Strike window: openers come up without stealth
+M.cast(14278, 20)
+M.advance(0.3)
+check("opener set during ghostly window", ns.modules.util.activeSet == "opener", ns.modules.util.activeSet)
+local garrote = icon("util", "garrote")
+check("garrote glows in the window", garrote and garrote.glowOn == true)
+M.cast(11290)
+M.advance(0.3)
+check("window closed by garrote", ns.modules.util.activeSet == "normal", ns.modules.util.activeSet)
+
+-- Finisher miss: Rupture cast but the points stay
+M.player.cp = 0
+M.fire("UNIT_POWER_UPDATE", "player", "COMBO_POINTS")
+M.advance(1.0)
+M.player.cp = 4
+M.fire("UNIT_POWER_UPDATE", "player", "COMBO_POINTS")
+M.advance(0.1)
+M.cast(11275)
+M.advance(0.6)
+check("missed rupture leaves no timer", ns.TimerLeft("rupture") == 0, ns.TimerLeft("rupture"))
+M.cast(11275)
+M.player.cp = 0
+M.fire("UNIT_POWER_UPDATE", "player", "COMBO_POINTS")
+M.advance(0.6)
+check("landed rupture: 6+2*4 = 14s", math.abs(ns.TimerLeft("rupture") - 13.4) < 0.2, ns.TimerLeft("rupture"))
+M.target = { hostile = true, guid = "Creature-B" }
+M.fire("PLAYER_TARGET_CHANGED")
+M.advance(0.2)
+check("rupture timer not shown on another target", ns.TimerLeft("rupture") == 0)
+M.target = { hostile = true, guid = "Creature-A" }
+M.fire("PLAYER_TARGET_CHANGED")
+M.advance(0.2)
+check("rupture timer back on the first target", ns.TimerLeft("rupture") > 10, ns.TimerLeft("rupture"))
+
+-- Swing bars
+M.fire("PLAYER_SWING", 2.0, 0)
+M.advance(1.0)
+local swingBar
+for _, f in ipairs(M.frames) do
+    if f.__kind == "StatusBar" and f.__max == 2.0 then swingBar = f end
+end
+check("main-hand swing bar half way", swingBar and math.abs(swingBar.__value - 1.0) < 0.06, swingBar and swingBar.__value)
+
+-- Energy: secret value reaches the bar and the text, cap glow from the curve
+M.player.energy = 95
+M.fire("UNIT_POWER_FREQUENT", "player", "ENERGY")
+M.advance(0.1)
+local e = ns.modules.energy.frame
+check("energy bar got the secret value", issecretvalue(e.bar.__value))
+check("energy text", e.text.__text == "95", e.text.__text)
+check("cap glow opacity handed over by the game", issecretvalue(e.capGlow.__alpha))
+check("cap glow frame shown and pulsing in combat", e.capFrame:IsShown() and e.capPulse:IsPlaying())
+M.setCombat(false)
+M.player.energy = 100
+M.advance(0.5)
+check("no cap glow at rest, even at full energy", (not e.capFrame:IsShown()) and e.capGlow.__alpha == 0 and not e.capPulse:IsPlaying(), tostring(e.capGlow.__alpha))
+
+-- Poison reminder out of combat
+M.player.poisons = { false, true }
+M.advance(2.5)
+local marksShown = 0
+for _, f in ipairs(M.frames) do
+    if f.__parent == ns.modules.poisons.frame and f.__kind == "Frame" and f:IsShown() then marksShown = marksShown + 1 end
+end
+check("two markers: main hand missing, off hand about to expire", marksShown == 2, marksShown)
+
+-- Visibility modes
+M.target = nil
+M.fire("PLAYER_TARGET_CHANGED")
+ns.db.visibility = "combat"
+ns.Fire("VISIBILITY")
+M.advance(1)
+check("hidden out of combat in combat-only mode", SurinHUD:GetAlpha() == 0, SurinHUD:GetAlpha())
+
+local n = 0
+for tag, err in pairs(ns.errors) do n = n + 1 print("  ERROR " .. tag .. ": " .. err) end
+for _, msg in ipairs(M.swallowed) do print("  SWALLOWED " .. msg) n = n + 1 end
+print(mode .. ": " .. ((fails + n) == 0 and "all behaviour checks passed" or ("FAILED " .. (fails + n))))
+os.exit((fails + n) == 0 and 0 or 1)

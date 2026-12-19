@@ -1,0 +1,13 @@
+# Packaging rules for the BigWigs packager (https://github.com/BigWigsMods/packager).
+# The released zip holds a single folder named "Surin".
+package-as: Surin
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
+# Kept in the repository, left out of the zip players download.
+ignore:
+  - tests
+  - publication
+  - RELEASING.md

@@ -1,0 +1,31 @@
+## Interface: 16001
+## Title: |cff7dd3a0Surin|r - Rogue HUD
+## Notes: Modular Rogue HUD for WoW Forever: energy, combo points, swing timers, maintenance timers, cooldowns and alerts, adapted to your talents.
+## Notes-frFR: HUD Voleur modulaire pour WoW Forever : énergie, points de combo, swing, entretien, recharges et alertes, adapté à vos talents.
+## Author: Maxilyas
+## Version: @project-version@
+## X-License: MIT
+## IconTexture: Interface\Icons\Ability_Rogue_SliceDice
+## Category: Combat
+## Category-frFR: Combat
+# Once the CurseForge project exists, add its project id here (see the publication kit).
+## SavedVariables: SurinDB
+## SavedVariablesPerCharacter: SurinCharDB
+## OptionalDeps: Blizzard_AuraContainer
+
+Core.lua
+Locale.lua
+Data.lua
+Talents.lua
+State.lua
+Binds.lua
+Widgets.lua
+Resource.lua
+Swing.lua
+Icons.lua
+Auras.lua
+CastBar.lua
+Reminders.lua
+Layout.lua
+Edit.lua
+Options.lua

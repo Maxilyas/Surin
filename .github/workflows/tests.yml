@@ -1,0 +1,18 @@
+# Runs the offline tests (mock WoW client, Lua 5.1) on every push and pull request.
+name: Tests
+
+on:
+  push:
+    branches:
+      - '**'
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Lua 5.1
+        run: sudo apt-get update && sudo apt-get install -y lua5.1
+      - name: Run the tests
+        run: sh tests/run_all.sh
