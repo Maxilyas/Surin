@@ -14,11 +14,29 @@ local GAP = { buffs = 4, tiles = 5, combo = 3, energy = 3, swing = 6, main = 4, 
 ---------------------------------------------------------------------------
 -- Stack
 ---------------------------------------------------------------------------
-local function applyPosition()
+-- The root is only re-anchored when its place or scale really changes: a
+-- frame left without anchor (a refused move) is not drawn at all.
+local applied = {}
+local function applyPosition(force)
     local db = ns.db
+    if not force and applied.x == db.x and applied.y == db.y and applied.scale == db.scale then return end
     root:SetScale(db.scale)
     root:ClearAllPoints()
     root:SetPoint("TOP", UIParent, "CENTER", db.x / db.scale, db.y / db.scale)
+    applied.x, applied.y, applied.scale = db.x, db.y, db.scale
+end
+
+-- Each module lays itself out behind its own guard: an error in one row is
+-- reported and the other rows are still placed.
+local heights, placers, offsets = {}, {}, {}
+local function place(key, module, ...)
+    local placer = placers[key]
+    if not placer then
+        placer = ns.Guard("place:" .. key, function(m, ...) heights[key] = m:Place(...) or 0 end)
+        placers[key] = placer
+    end
+    placer(module, ...)
+    return heights[key] or 0
 end
 
 local function rebuild()
@@ -29,9 +47,12 @@ local function rebuild()
     for _, key in ipairs(STACK) do
         local module = ns.modules[key]
         if module and module.frame and module.Place then
-            local height = module:Place(width) or 0
-            module.frame:ClearAllPoints()
-            module.frame:SetPoint("TOP", root, "TOP", 0, -y)
+            local height = place(key, module, width)
+            if offsets[key] ~= y then
+                module.frame:ClearAllPoints()
+                module.frame:SetPoint("TOP", root, "TOP", 0, -y)
+                offsets[key] = y
+            end
             if height > 0 then
                 y = y + height + GAP[key]
             end
@@ -39,11 +60,11 @@ local function rebuild()
     end
     root:SetSize(width, math.max(20, y))
     local castbar, poisons, free = ns.modules.castbar, ns.modules.poisons, ns.modules.free
-    if castbar and castbar.Place then castbar:Place(width) end
-    if free and free.Place then free:Place(width) end
+    if castbar and castbar.Place then place("castbar", castbar, width) end
+    if free and free.Place then place("free", free, width) end
     if poisons and poisons.Place then
         local energy = ns.modules.energy
-        poisons:Place(width, energy and energy.enabled and energy.frame or root)
+        place("poisons", poisons, width, energy and energy.enabled and energy.frame or root)
     end
     ns.Fire("VISIBILITY")
     ns.Fire("LAYOUT_DONE")
@@ -98,7 +119,7 @@ local function savePosition()
     ns.db.y = top * scale - cy
 end
 ns.SavePosition = savePosition
-ns.ApplyPosition = applyPosition
+ns.ApplyPosition = function() applyPosition(true) end
 
 root:SetMovable(true)
 root:SetClampedToScreen(true)
@@ -152,6 +173,38 @@ ns.EachFrame("test", function(elapsed)
         ns.Fire("TEST_SWING", "main", 2.1)
         if testStep % 2 == 0 then ns.Fire("TEST_SWING", "off", 1.4) end
     end
+end)
+
+---------------------------------------------------------------------------
+-- Self-repair: if the root ever ends up without an anchor, or hidden, put
+-- it back as soon as moving it is allowed.
+---------------------------------------------------------------------------
+ns.Every(1, "anchor", function()
+    if not ns.ready or not ns.CanLayout() then return end
+    if ns.Num(ns.Call(root.GetNumPoints, root)) == 0 then applyPosition(true) end
+    if ns.Bool(ns.Call(root.IsShown, root)) == false then root:Show() end
+end)
+
+---------------------------------------------------------------------------
+-- /surin diag: where the HUD is and what it holds
+---------------------------------------------------------------------------
+ns.Listen("DIAG", function()
+    local state = ns.state
+    local x, y = ns.Call(root.GetCenter, root)
+    ns.Print(string.format("HUD: shown=%s visible=%s alpha=%.2f (target %.2f) scale=%.2f size=%dx%d anchors=%s centre=%s,%s",
+        tostring(ns.Call(root.IsShown, root)), tostring(ns.Call(root.IsVisible, root)), currentAlpha, targetAlpha,
+        ns.Num(ns.Call(root.GetScale, root)) or 0, ns.Num(ns.Call(root.GetWidth, root)) or 0, ns.Num(ns.Call(root.GetHeight, root)) or 0,
+        tostring(ns.Num(ns.Call(root.GetNumPoints, root))), tostring(ns.Num(x) and math.floor(x) or "?"), tostring(ns.Num(y) and math.floor(y) or "?")))
+    ns.Print(string.format("Visibility: mode=%s locked=%s combat=%s hostile=%s stealth=%s mounted=%s hideMounted=%s",
+        tostring(ns.db.visibility), tostring(ns.db.locked), tostring(state.combat), tostring(state.hostile),
+        tostring(state.stealth), tostring(state.mounted), tostring(ns.db.hideMounted)))
+    local function count(key)
+        local row = ns.modules[key]
+        local set = row and row.sets and row.sets[row.activeSet]
+        return set and #set or 0
+    end
+    ns.Print(string.format("Content: tiles=%d main=%d util=%d free=%d",
+        #(ns.modules.tiles and ns.modules.tiles.shown or {}), count("main"), count("util"), count("free")))
 end)
 
 ---------------------------------------------------------------------------

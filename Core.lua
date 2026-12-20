@@ -283,11 +283,43 @@ function ns.ResetSettings()
 end
 
 ---------------------------------------------------------------------------
--- Combat lockdown: layout work is only done out of combat (the native aura
--- buttons the HUD hosts are protected), and queued otherwise.
+-- When may the HUD be laid out? Its frames host the game's protected aura
+-- buttons: moving or resizing them is refused in combat, and in any other
+-- state where the client refuses protected calls. Layout work is done when
+-- allowed, and queued otherwise.
 ---------------------------------------------------------------------------
 function ns.InCombat()
     return InCombatLockdown and InCombatLockdown() and true or false
+end
+
+local RESTRICTIONS = { "Combat", "Encounter", "ChallengeMode", "PvPMatch" }
+
+-- Name of an active restriction (fight, boss encounter, PvP match...) during
+-- which the client hides combat data from addons, or nil. A battleground
+-- keeps "PvPMatch" active for the whole match, in and out of combat.
+function ns.Restriction()
+    local RA = C_RestrictedActions
+    local types = Enum and Enum.AddOnRestrictionType
+    if RA and RA.IsAddOnRestrictionActive and types then
+        for _, name in ipairs(RESTRICTIONS) do
+            local kind = types[name]
+            if kind ~= nil and ns.Bool(ns.Call(RA.IsAddOnRestrictionActive, kind)) == true then
+                return name
+            end
+        end
+    end
+    if ns.InCombat() then return "Combat" end
+    return nil
+end
+
+function ns.CanLayout()
+    if ns.InCombat() then return false end
+    local RA = C_RestrictedActions
+    if RA and RA.CheckAllowProtectedFunctions and ns.root then
+        local allowed = ns.Call(RA.CheckAllowProtectedFunctions, ns.root, true)
+        if not ns.IsSecret(allowed) and allowed == false then return false end
+    end
+    return true
 end
 
 local pendingRebuild = false
@@ -297,17 +329,27 @@ function ns.RequestRebuild()
         pendingRebuild = true
         return
     end
-    local inCombat = ns.InCombat()
-    if inCombat and builtOnce then
+    local blocked = not ns.CanLayout()
+    if blocked and builtOnce then
         pendingRebuild = true
         return
     end
-    -- The very first build may run in combat (login or /reload mid-fight):
-    -- nothing protected exists yet. It is done again when combat ends, to
-    -- attach the game's aura display.
-    pendingRebuild = inCombat
+    -- The very first build may run while blocked (login or /reload in the
+    -- middle of a fight): nothing protected exists yet. It is done again
+    -- later, to attach the game's aura display.
+    pendingRebuild = blocked
     builtOnce = true
     ns.Fire("REBUILD")
+end
+
+local function retryRebuild()
+    if pendingRebuild and ns.ready and ns.CanLayout() then
+        pendingRebuild = false
+        ns.Fire("REBUILD")
+    end
+end
+function ns.RebuildPending()
+    return pendingRebuild
 end
 
 ---------------------------------------------------------------------------
@@ -339,14 +381,16 @@ ns.On("PLAYER_ENTERING_WORLD", function()
 end)
 ns.On("PLAYER_REGEN_ENABLED", function()
     ns.Fire("COMBAT", false)
-    if pendingRebuild and ns.ready then
-        pendingRebuild = false
-        ns.Fire("REBUILD")
-    end
+    retryRebuild()
 end)
 ns.On("PLAYER_REGEN_DISABLED", function()
     ns.Fire("COMBAT", true)
 end)
+ns.On("ADDON_RESTRICTION_STATE_CHANGED", function()
+    ns.Fire("RESTRICTION")
+    retryRebuild()
+end)
+ns.Every(2, "pendingRebuild", retryRebuild)
 
 ---------------------------------------------------------------------------
 -- Slash commands
@@ -357,6 +401,11 @@ local function diag()
     local b = ns.build
     if b then ns.Print("Build: " .. tostring(b.label) .. "  finisher at " .. tostring(ns.FinisherAt and ns.FinisherAt())) end
     ns.Print("Secrets API: " .. tostring(issecretvalue ~= nil) .. "  auras: " .. tostring(ns.auraPath or "?"))
+    local inInstance, instanceType = ns.Call(IsInInstance)
+    ns.Print("Restriction: " .. tostring(ns.Restriction() or "none") .. "  combat lockdown: " .. tostring(ns.InCombat())
+        .. "  layout allowed: " .. tostring(ns.CanLayout()) .. "  rebuild waiting: " .. tostring(ns.RebuildPending())
+        .. "  instance: " .. tostring(ns.Plain(instanceType) or ns.Plain(inInstance)))
+    ns.Print("Talents read exactly: " .. tostring(ns.talentsExact))
     if ns.auraNotes then
         for k, v in pairs(ns.auraNotes) do ns.Print("  aura " .. k .. ": " .. tostring(v)) end
     end
