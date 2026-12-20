@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1
+
+- The CurseForge app now recognises the installed addon (project id added to the TOC).
+- First version built and uploaded automatically from the repository. No change in game.
+
 ## 1.3.0
 
 - Highlights rebuilt so they stand out on any background: thick bright border, solid-colour halo, expanding ring.
