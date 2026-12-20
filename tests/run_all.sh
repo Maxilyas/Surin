@@ -34,6 +34,8 @@ run "edit mode, key labels, costs" "$T/edit.lua" "$T" "$A"
 run "key labels (game buttons)" "$T/keys.lua" "$T" "$A" buttons
 run "key labels (slot numbers)" "$T/keys.lua" "$T" "$A" slots
 run "layout tab" "$T/arrange.lua" "$T" "$A"
+run "battleground (entered from the world)" "$T/battleground.lua" "$T" "$A" enter
+run "battleground (interface loaded in the match)" "$T/battleground.lua" "$T" "$A" reload
 
 if [ "$failed" -eq 0 ]; then echo "All tests passed."; else echo "Some tests FAILED."; fi
 exit "$failed"

@@ -27,7 +27,8 @@ function M.secret(real)
 end
 function issecretvalue(v) return type(v) == "userdata" and secrets[v] ~= nil end
 local function reveal(v) if issecretvalue(v) then return secrets[v].real end return v end
-local function S(v) if M.combat then return M.secret(v) end return v end
+-- Hidden values: in combat, and for the whole of a restricted place (PvP match).
+local function S(v) if M.combat or M.restricted then return M.secret(v) end return v end
 
 local ACCEPT_SECRET = {
     SetValue = true, SetMinMaxValues = true, SetFormattedText = true, SetText = true, SetAlpha = true,
@@ -135,6 +136,7 @@ function impl:GetBottom() local _, b = rect(self) return b end
 function impl:GetRight() local l, _, w = rect(self) return l + w end
 function impl:GetTop() local _, b, _, h = rect(self) return b + h end
 function impl:GetCenter() local l, b, w, h = rect(self) return l + w / 2, b + h / 2 end
+function impl:GetNumPoints() return #self.__points end
 function impl:EnableMouse(on) self.__mouse = on and true or false end
 function impl:EnableMouseWheel(on) self.__wheel = on and true or false end
 function impl:IsMouseEnabled() return self.__mouse or false end
@@ -186,7 +188,27 @@ local function fail(msg)
     M.swallowed[#M.swallowed + 1] = msg
     error(msg, 3)
 end
+-- The game's aura buttons, and everything created inside them, are closed to
+-- addon code while auras are hidden: in combat and for a whole PvP match.
+local function forbidden(w)
+    if not (M.combat or M.restricted) then return false end
+    local depth = 0
+    while w and depth < 20 do
+        if rawget(w, "__kind") == "AuraButton" then return true end
+        w = rawget(w, "__parent")
+        depth = depth + 1
+    end
+    return false
+end
+local function forbid(key)
+    local msg = "calling '" .. tostring(key) .. "' on bad self (Attempt to access forbidden object from code tainted by an AddOn)"
+    M.forbiddenHits = (M.forbiddenHits or 0) + 1
+    error(msg, 3)
+end
 Widget.__index = function(self, key)
+    if type(key) == "string" and key:sub(1, 2) ~= "__" and (impl[key] or WIDGET_METHODS[key] or EXTRA_METHODS[key]) and forbidden(self) then
+        return function() forbid(key) end
+    end
     if impl[key] then
         return function(obj, ...)
             if not ACCEPT_SECRET[key] then
@@ -219,6 +241,7 @@ local function newAuraButton(box)
     local b = newWidget("AuraButton", box)
     for name in pairs(auraButtonMethods) do
         b[name] = function(self, obj, options)
+            if forbidden(self) then forbid(name) end
             assert(type(obj) == "table" and obj.__kind, name .. ": needs a script object")
             if name == "SetDurationText" and options ~= nil then assert(type(options) == "table") end
             M.log[#M.log + 1] = "aura." .. name
@@ -292,6 +315,7 @@ SlashCmdList = {}
 STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF"
 SOUNDKIT = { RAID_WARNING = 8959, IG_MAINMENU_OPTION_CHECKBOX_ON = 856 }
 Enum = {
+    AddOnRestrictionType = { Combat = 0, Encounter = 1, ChallengeMode = 2, PvPMatch = 3, Map = 4, Chat = 5 },
     PowerType = { Energy = 3, ComboPoints = 4 },
     PlayerSwingType = { MainHand = 0, OffHand = 1, Ranged = 2 },
     LuaCurveType = { Linear = 0, Step = 1 },
@@ -370,6 +394,16 @@ function UnitCastingDuration(unit)
 end
 function UnitChannelDuration() end
 
+C_RestrictedActions = {
+    IsAddOnRestrictionActive = function(kind)
+        if kind == 0 then return M.combat end
+        if kind == 3 then return M.restricted or false end
+        return false
+    end,
+    -- protected calls are refused in combat, and when the test says so
+    CheckAllowProtectedFunctions = function() return not (M.combat or M.protectedBlocked) end,
+}
+function IsInInstance() if M.restricted then return true, "pvp" end return false, "none" end
 C_UnitAuras = { GetPlayerAuraBySpellID = function(id)
     if M.combat then return end
     if M.player.buffs and M.player.buffs[id] then return { spellId = id } end

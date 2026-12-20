@@ -59,8 +59,8 @@ function UI.SetFont(fontString, size, flags)
     if not pcall(fontString.SetFont, fontString, fontFile(), size, flags or "OUTLINE") then
         pcall(fontString.SetFontObject, fontString, "GameFontHighlightSmall")
     end
-    fontString:SetShadowColor(0, 0, 0, 0.9)
-    fontString:SetShadowOffset(1, -1)
+    pcall(fontString.SetShadowColor, fontString, 0, 0, 0, 0.9)
+    pcall(fontString.SetShadowOffset, fontString, 1, -1)
 end
 
 function UI.Text(parent, size, layer, flags)

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.2
+
+- Battlegrounds: the HUD no longer breaks when entering a match. The game closes its aura buttons to addons for the whole match; Surin now leaves them alone until the match ends instead of failing while laying itself out.
+- If the interface is loaded inside a match (login or /reload), buff and debuff timers are estimated until the match ends, then the game's own display is attached.
+- An error in one row of the HUD no longer stops the other rows from being placed.
+- `/surin diag` also reports the active restriction, the HUD's position and visibility, and what each row holds.
+
 ## 1.3.1
 
 - The CurseForge app now recognises the installed addon (project id added to the TOC).

@@ -146,13 +146,39 @@ local function styleNative(button, size, tag)
     return parts
 end
 
+-- The game's aura buttons, and everything created inside them, are closed
+-- to addon code while auras are hidden: in combat, and for the whole of a
+-- restricted place such as a battleground. Touching them then raises an
+-- error, so they are only set up, resized or moved when nothing is
+-- restricted; what could not be done is redone when the restriction ends.
+local function canTouchNative()
+    return ns.Restriction() == nil
+end
+
 local function resizeNative(button, parts, size)
-    Method(button, "SetSize", size, size)
-    if parts then
-        if parts.duration then UI.SetFont(parts.duration, math.max(9, math.floor(size * 0.40))) end
-        if parts.count then UI.SetFont(parts.count, math.max(8, math.floor(size * 0.34))) end
-        if parts.border then parts.border:SetColor(UI.ThemeAccent()) end
+    if not canTouchNative() then
+        native.stale = true
+        return
     end
+    pcall(function()
+        button:SetSize(size, size)
+        if parts then
+            if parts.duration then UI.SetFont(parts.duration, math.max(9, math.floor(size * 0.40))) end
+            if parts.count then UI.SetFont(parts.count, math.max(8, math.floor(size * 0.34))) end
+            if parts.border then parts.border:SetColor(UI.ThemeAccent()) end
+        end
+    end)
+end
+
+local function anchorNative(button, tile)
+    if not canTouchNative() then
+        native.stale = true
+        return
+    end
+    pcall(function()
+        button:ClearAllPoints()
+        button:SetPoint("CENTER", tile, "CENTER", 0, 0)
+    end)
 end
 
 local function newBox(name, unit)
@@ -429,8 +455,7 @@ function tilesModule:Place(width)
             Method(slot.box, "SetAuraSlotEnabled", slot.slotKey, live and true or false)
             if live then
                 resizeNative(slot.button, slot.parts, size)
-                Method(slot.button, "ClearAllPoints")
-                Method(slot.button, "SetPoint", "CENTER", tile, "CENTER", 0, 0)
+                anchorNative(slot.button, tile)
             end
         end
     end
@@ -564,6 +589,7 @@ end
 local mismatches = 0
 local function verifyNative()
     if mode ~= "native" or native.broken or ns.InCombat() or ns.db.auraMode ~= "auto" then return end
+    if not canTouchNative() then return end
     local get = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID
     if not get then return end
     for key, slot in pairs(native.slots) do
@@ -613,8 +639,13 @@ ns.Listen("INIT", function()
             end
         end
     end)
-    ns.On("ADDON_RESTRICTION_STATE_CHANGED", function()
+    local function afterRestriction()
         targetDirty = true
+        if (native.waiting or native.stale) and canTouchNative() then ns.RequestRebuild() end
+    end
+    ns.Listen("RESTRICTION", afterRestriction)
+    ns.Every(2, "nativeCatchUp", function()
+        if (native.waiting or native.stale) and canTouchNative() then ns.RequestRebuild() end
     end)
 
     ns.Every(0.1, "auras", function()
@@ -645,8 +676,12 @@ end)
 ns.Listen("REBUILD", function()
     local want = ns.db.auraMode
     if want == "native" then native.broken = false end
-    -- The containers can only be created out of combat.
-    local allowed = native.tried or not ns.InCombat()
+    -- The containers can only be created, and their buttons set up, while
+    -- nothing is restricted. Until then the timers are estimated; the
+    -- game's display is attached when the restriction ends.
+    native.stale = false
+    local allowed = native.tried or canTouchNative()
+    native.waiting = (want ~= "model") and not native.broken and not allowed
     if want ~= "model" and not native.broken and allowed and ensureNative() then
         mode = "native"
     else
