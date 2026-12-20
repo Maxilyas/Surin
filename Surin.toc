@@ -8,7 +8,7 @@
 ## IconTexture: Interface\Icons\Ability_Rogue_SliceDice
 ## Category: Combat
 ## Category-frFR: Combat
-# Once the CurseForge project exists, add its project id here (see the publication kit).
+## X-Curse-Project-ID: 1887200
 ## SavedVariables: SurinDB
 ## SavedVariablesPerCharacter: SurinCharDB
 ## OptionalDeps: Blizzard_AuraContainer

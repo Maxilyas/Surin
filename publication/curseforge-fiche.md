@@ -15,10 +15,6 @@
 | Type de fichier | Beta pour le premier envoi, Release une fois validé en combat et en donjon |
 | Notes de version | la section la plus récente de `CHANGELOG.md` |
 
-## À compléter avant le premier envoi
-
-- Une fois le projet créé : son identifiant numérique (affiché sur la page du projet, « Project ID ») à ajouter dans `Surin/Surin.toc` sous la forme `## X-Curse-Project-ID: 123456`. L'application CurseForge s'en sert pour reconnaître l'addon installé.
-
 ## À fournir toi-même
 
 - Deux ou trois captures d'écran en jeu : le HUD en combat, l'onglet Layout, le mode édition.
