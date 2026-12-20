@@ -4,7 +4,7 @@ Une version = une étiquette git (tag). La pousser déclenche `.github/workflows
 
 ## À faire une seule fois
 
-1. Dans `Surin.toc`, la ligne `## X-Curse-Project-ID: <identifiant du projet CurseForge>`.
+1. Dans `Surin.toc`, la ligne `## X-Curse-Project-ID: 1887200` (identifiant du projet CurseForge) : déjà en place.
 2. Sur GitHub : Settings → Secrets and variables → Actions → New repository secret, nom `CF_API_KEY`, valeur = un jeton d'API créé dans le compte auteur CurseForge.
 
 ## Pour chaque version
