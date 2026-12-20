@@ -1,21 +1,31 @@
 # Publier une version
 
-Une version = une étiquette git (tag). La pousser déclenche `.github/workflows/release.yml` : tests, construction du zip, envoi sur CurseForge, release GitHub.
-
-## À faire une seule fois
-
-1. Dans `Surin.toc`, la ligne `## X-Curse-Project-ID: 1887200` (identifiant du projet CurseForge) : déjà en place.
-2. Sur GitHub : Settings → Secrets and variables → Actions → New repository secret, nom `CF_API_KEY`, valeur = un jeton d'API créé dans le compte auteur CurseForge.
+Une version se publie en **fusionnant une pull request** qui change le fichier `VERSION`. Personne n'a de tag à créer à la main.
 
 ## Pour chaque version
 
-1. Ajouter en haut de `CHANGELOG.md` une section `## X.Y.Z` avec les changements.
-2. Fusionner les changements dans `main`.
-3. Créer et pousser le tag :
+Dans une pull request :
+
+1. Mettre le numéro dans `VERSION` :
    - `1.4.0` → fichier de type Release sur CurseForge ;
    - `1.4.0-beta1` → Beta ; `1.4.0-alpha1` → Alpha.
+2. Ajouter en haut de `CHANGELOG.md` une section `## 1.4.0` avec les changements (sans le suffixe beta).
+3. Fusionner la pull request dans `main`.
+
+À la fusion, le workflow « Publish on merge » vérifie qu'aucun tag de ce nom n'existe, lance les tests, crée le tag, puis démarre le workflow « Release » : construction du zip, envoi sur CurseForge, release GitHub.
+
+Une fusion qui ne change pas `VERSION` ne publie rien.
 
 Le numéro de version affiché en jeu vient du tag : la ligne `## Version: @project-version@` de `Surin.toc` est remplacée au moment de la construction du zip. Une copie de travail affiche « dev ».
+
+## Réglages faits une fois
+
+1. Dans `Surin.toc`, la ligne `## X-Curse-Project-ID: 1887200` (identifiant du projet CurseForge).
+2. Sur GitHub : Settings → Secrets and variables → Actions, le secret `CF_API_KEY` (jeton d'API du compte auteur CurseForge).
+
+## À la main, si besoin
+
+Créer un tag depuis GitHub (Releases → Create a new release → nouveau tag sur `main`) démarre aussi le workflow « Release ».
 
 ## Quand le jeu change de version
 

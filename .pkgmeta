@@ -11,3 +11,4 @@ ignore:
   - tests
   - publication
   - RELEASING.md
+  - VERSION

@@ -1,0 +1,51 @@
+# Every push to main (in practice: a merged pull request) is checked against
+# the VERSION file. If no tag of that name exists yet, the tests run, the tag
+# is created and the Release workflow is started on it.
+#
+# To publish: change VERSION (for example 1.4.0, or 1.4.0-beta1 for a beta),
+# add the matching "## 1.4.0" section at the top of CHANGELOG.md, and merge.
+# A merge that leaves VERSION alone publishes nothing.
+name: Publish on merge
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: publish-on-merge
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Read the version to publish
+        id: plan
+        run: sh .github/scripts/plan-release.sh
+      - name: Install Lua 5.1
+        if: steps.plan.outputs.publish == 'true'
+        run: sudo apt-get update && sudo apt-get install -y lua5.1
+      - name: Run the tests
+        if: steps.plan.outputs.publish == 'true'
+        run: sh tests/run_all.sh
+      - name: Create the tag and start the release
+        if: steps.plan.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$VERSION" -m "Surin $VERSION"
+          git push origin "refs/tags/$VERSION"
+          # A tag pushed by a workflow does not start other workflows by
+          # itself: the release is started explicitly, on the new tag.
+          gh workflow run release.yml --ref "$VERSION"
