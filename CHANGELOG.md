@@ -2,8 +2,11 @@
 
 ## 1.6.0
 
+- New look for every highlight (icons, Kick, energy bar, maintenance tiles, combo points): one soft glow with rounded corners and a thin border, breathing slowly, with nothing drawn over the icon any more. Highlight colour and size still apply. A new texture is included: restart the game after updating, `/reload` is not enough.
 - Slice and Dice and Rupture are highlighted in orange during their last 3 seconds, while you have a combo point to refresh them. Can be switched off in the Alerts tab.
-- The poison tile hides by itself when your weapons only carry Instant Poison, which leaves nothing on the target. Ambush hides without a dagger in the main hand. Ticking them in the Spells tab still shows them.
+- The poison tile only shows when a weapon carries a poison that leaves something on the target: not with Instant Poison, nor without any poison. Ambush hides without a dagger in the main hand. Ticking them in the Spells tab still shows them.
+- Target cast bar: a cast that cannot be interrupted (grey with a shield on the game's bar) now shows in grey, and Kick no longer lights up for it. For the others, Kick gets a steady red halo.
+- Energy and swing bars: the white light at the tip of a bar no longer stays stuck on its edge when energy is full or no swing is running.
 - `/surin diag` also reports the dagger and the poison found.
 
 ## 1.5.2

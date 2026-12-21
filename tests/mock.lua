@@ -92,6 +92,13 @@ function impl:GetFrameLevel() return self.__level end
 function impl:SetFrameLevel(l) assert(type(l) == "number" and l >= 0, "bad frame level") self.__level = l end
 function impl:SetAlpha(a) self.__alpha = a end
 function impl:GetAlpha() return self.__alpha end
+-- M.alpha255: a client where these two opacities go from 0 to 255.
+function impl:SetAlphaFromBoolean(value, ifTrue, ifFalse)
+    local chosen = reveal(value) and (ifTrue or 1) or (not reveal(value) and (ifFalse or 0)) or 0
+    if M.alpha255 then chosen = chosen / 255 end
+    chosen = math.max(0, math.min(1, chosen))
+    self.__alpha = issecretvalue(value) and M.secret(chosen) or chosen
+end
 function impl:SetScale(s) assert(type(s) == "number" and s > 0) self.__scale = s end
 function impl:GetScale() return self.__scale end
 function impl:GetEffectiveScale() return self.__scale end
@@ -420,7 +427,7 @@ end
 function UnitCastingInfo(unit)
     local t = unit == "target" and M.target
     if not t or not t.cast then return nil end
-    return S("Fireball"), S("Fireball"), S(135812), S(M.time * 1000 - 500), S(M.time * 1000 + 2000), false, S("guid"), S(false), S(133)
+    return S("Fireball"), S("Fireball"), S(135812), S(M.time * 1000 - 500), S(M.time * 1000 + 2000), false, S("guid"), S(t.cast == "protected"), S(133)
 end
 function UnitChannelInfo() return nil end
 function UnitCastingDuration(unit)

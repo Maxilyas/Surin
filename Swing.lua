@@ -20,6 +20,13 @@ end
 local bars = {}          -- [swingType] = holder
 local lastSwing = 0
 
+-- The light at the tip of the bar is only there while the bar is filling.
+local function showSpark(holder, shown)
+    if holder.sparkShown == shown then return end
+    holder.sparkShown = shown
+    holder.spark:SetShown(shown)
+end
+
 local function startSwing(kind, duration)
     local holder = bars[kind]
     if not holder or not duration or duration <= 0 then return end
@@ -40,12 +47,14 @@ local function onUpdate()
             if elapsed >= holder.duration then
                 -- Swing due: hold the bar full until the next swing starts.
                 holder.bar:SetValue(holder.duration)
+                showSpark(holder, false)
                 if elapsed > holder.duration + 1.5 then
                     holder.active = false
                     holder.bar:SetValue(0)
                 end
             else
                 holder.bar:SetValue(elapsed)
+                showSpark(holder, true)
             end
         end
     end
@@ -65,6 +74,7 @@ ns.Listen("INIT", function()
     for _, kind in ipairs({ MAIN, OFF }) do
         local holder = UI.Bar(f)
         holder.spark = UI.Spark(holder, 12)
+        showSpark(holder, false)
         local label = UI.Text(holder.over, 8)
         label:SetPoint(kind == MAIN and "LEFT" or "RIGHT", holder, kind == MAIN and "LEFT" or "RIGHT", kind == MAIN and 2 or -2, 0)
         label:SetAlpha(0)

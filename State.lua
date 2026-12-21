@@ -18,6 +18,7 @@ local state = {
     hostile = false,
     mounted = false,
     targetCasting = false,
+    castProtected = nil, -- the target's cast cannot be interrupted (maybe a secret)
 }
 ns.state = state
 

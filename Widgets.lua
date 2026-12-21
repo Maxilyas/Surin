@@ -10,6 +10,7 @@ UI.WHITE = "Interface\\Buttons\\WHITE8x8"
 UI.TEX = {
     bar = MEDIA .. "bar",
     glow = MEDIA .. "glow",
+    halo = MEDIA .. "halo",
     pip = MEDIA .. "pip",
     pipGlow = MEDIA .. "pipglow",
     spark = MEDIA .. "spark",
@@ -187,9 +188,17 @@ function UI.Bar(parent)
 end
 
 -- A bright vertical spark that follows the edge of a status bar's fill.
+-- It only makes sense while the bar is moving: at either end it looks like a
+-- stain on the edge. It sits in a frame of its own (spark.mount), under the
+-- border and the text, so that the energy bar can hide it with an opacity
+-- given by the game.
 function UI.Spark(holder, height)
     local fill = holder.bar:GetStatusBarTexture()
-    local spark = holder.over:CreateTexture(nil, "OVERLAY", nil, 4)
+    local mount = CreateFrame("Frame", nil, holder)
+    mount:SetAllPoints()
+    mount:SetFrameLevel(holder.bar:GetFrameLevel() + 1)
+    local spark = mount:CreateTexture(nil, "OVERLAY", nil, 4)
+    spark.mount = mount
     spark:SetTexture(UI.TEX.spark)
     spark:SetBlendMode("ADD")
     spark:SetSize(12, height or 24)
@@ -202,12 +211,14 @@ function UI.Spark(holder, height)
 end
 
 ---------------------------------------------------------------------------
--- Highlight: made to be seen on any ground, bright sand included.
---   a thick bright border with a white core and a black outline
---   a halo in solid colour fading outwards (plain blending: additive light
---     disappears on a bright background)
---   a ring that grows and fades, for motion
---   a white shine pulsing over the icon
+-- Highlight: one look for everything that asks for attention (icons, tiles,
+-- energy bar).
+--   a soft glow with rounded corners around the frame, in solid colour
+--     (additive light disappears on a bright background)
+--   a thin border in a lighter shade of the same colour
+-- Nothing is drawn over the picture itself. Icons breathe slowly, after one
+-- short wave when the highlight comes on; what depends on a value the game
+-- hides stays steady (see Resource.setCapAlpha).
 ---------------------------------------------------------------------------
 UI.HIGHLIGHTS = {
     gold = { 1.00, 0.78, 0.05 }, white = { 1, 1, 1 }, red = { 1.00, 0.16, 0.12 },
@@ -222,134 +233,147 @@ function UI.HighlightColor()
     return c[1], c[2], c[3]
 end
 
-local function solid(parent, sublevel)
-    local t = parent:CreateTexture(nil, "OVERLAY", nil, sublevel or 3)
-    t:SetColorTexture(1, 1, 1, 1)
-    return t
-end
+-- The glow is Media/halo.tga cut in eight: four corners, and four sides
+-- stretched from the lines through its middle. INNER: how much of it lies
+-- over the framed edge, as a share of the spread (see gen_halo.py).
+local HALO_INNER = 0.25
+local MID_A, MID_B = 31.5 / 64, 32.5 / 64
+local HALO_CUT = {
+    { 0, 0.5, 0, 0.5 }, { 0.5, 1, 0, 0.5 }, { 0, 0.5, 0.5, 1 }, { 0.5, 1, 0.5, 1 },      -- corners
+    { MID_A, MID_B, 0, 0.5 }, { MID_A, MID_B, 0.5, 1 },                                  -- top, bottom
+    { 0, 0.5, MID_A, MID_B }, { 0.5, 1, MID_A, MID_B },                                  -- left, right
+}
 
--- Colours a strip from full colour on its inner side to nothing outside.
-local function paintStrip(strip, r, g, b)
-    local inner, outer = 0.95, 0
-    if strip.SetGradient and CreateColor then
-        local low, high = CreateColor(r, g, b, strip.lowIsInner and inner or outer), CreateColor(r, g, b, strip.lowIsInner and outer or inner)
-        if pcall(strip.SetGradient, strip, strip.orientation, low, high) then return end
+local function makeGlow(parent)
+    local glow = {}
+    for i, cut in ipairs(HALO_CUT) do
+        local t = parent:CreateTexture(nil, "OVERLAY", nil, 2)
+        t:SetTexture(UI.TEX.halo)
+        t:SetTexCoord(cut[1], cut[2], cut[3], cut[4])
+        glow[i] = t
     end
-    strip:SetVertexColor(r, g, b, 0.5)
+    return glow
 end
 
-local function frameEdges(parent, sublevel)
-    local edges = {}
-    for i = 1, 4 do edges[i] = solid(parent, sublevel) end
-    return edges
+local function layGlow(glow, host, spread)
+    local inner = spread * HALO_INNER
+    local corner = spread + inner
+    for i = 1, 8 do glow[i]:ClearAllPoints() end
+    for i = 1, 4 do glow[i]:SetSize(corner, corner) end
+    glow[1]:SetPoint("TOPLEFT", host, "TOPLEFT", -spread, spread)
+    glow[2]:SetPoint("TOPRIGHT", host, "TOPRIGHT", spread, spread)
+    glow[3]:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT", -spread, -spread)
+    glow[4]:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", spread, -spread)
+    glow[5]:SetPoint("TOPLEFT", host, "TOPLEFT", inner, spread)
+    glow[5]:SetPoint("BOTTOMRIGHT", host, "TOPRIGHT", -inner, -inner)
+    glow[6]:SetPoint("TOPLEFT", host, "BOTTOMLEFT", inner, inner)
+    glow[6]:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", -inner, -spread)
+    glow[7]:SetPoint("TOPLEFT", host, "TOPLEFT", -spread, -inner)
+    glow[7]:SetPoint("BOTTOMRIGHT", host, "BOTTOMLEFT", inner, inner)
+    glow[8]:SetPoint("TOPLEFT", host, "TOPRIGHT", -inner, -inner)
+    glow[8]:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", spread, inner)
 end
 
--- Lays four edge textures as a frame of `thickness`, `inset` px inside
--- `host` (negative = outside).
-local function layEdges(edges, host, thickness, inset)
+-- Four edge textures as a frame of `thickness` just inside `host`. They
+-- meet without overlapping, so no corner stands out when they are faded.
+local function layEdges(edges, host, thickness)
     local top, bottom, left, right = edges[1], edges[2], edges[3], edges[4]
     for i = 1, 4 do edges[i]:ClearAllPoints() end
-    top:SetPoint("TOPLEFT", host, "TOPLEFT", inset, -inset)
-    top:SetPoint("TOPRIGHT", host, "TOPRIGHT", -inset, -inset)
+    top:SetPoint("TOPLEFT", host, "TOPLEFT", 0, 0)
+    top:SetPoint("TOPRIGHT", host, "TOPRIGHT", 0, 0)
     top:SetHeight(thickness)
-    bottom:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT", inset, inset)
-    bottom:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", -inset, inset)
+    bottom:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT", 0, 0)
+    bottom:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", 0, 0)
     bottom:SetHeight(thickness)
-    left:SetPoint("TOPLEFT", host, "TOPLEFT", inset, -inset)
-    left:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT", inset, inset)
+    left:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -thickness)
+    left:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT", 0, thickness)
     left:SetWidth(thickness)
-    right:SetPoint("TOPRIGHT", host, "TOPRIGHT", -inset, -inset)
-    right:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", -inset, inset)
+    right:SetPoint("TOPRIGHT", host, "TOPRIGHT", 0, -thickness)
+    right:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", 0, thickness)
     right:SetWidth(thickness)
 end
 
--- A hollow halo around `host`, drawn in `frame`: a bright border of
--- `thickness` and strips of solid colour fading out over `spread`. Returns
--- its textures, so the caller can drive their opacity.
-function UI.Halo(frame, host, r, g, b, spread, thickness)
-    local parts = {}
-    local edges = frameEdges(frame, 5)
-    layEdges(edges, host, thickness, 0)
-    for i = 1, 4 do
-        edges[i]:SetColorTexture(r * 0.4 + 0.6, g * 0.4 + 0.6, b * 0.4 + 0.6, 1)
-        parts[#parts + 1] = edges[i]
+-- Glow and border around `host`, drawn in `frame`. halo.parts: all its
+-- textures. halo:Layout(spread, thickness), halo:Paint(r, g, b).
+local HaloMixin = {}
+function HaloMixin:Layout(spread, thickness)
+    if self.spread == spread and self.thickness == thickness then return end
+    self.spread, self.thickness = spread, thickness
+    layGlow(self.glow, self.host, spread)
+    layEdges(self.edges, self.host, thickness)
+end
+function HaloMixin:Paint(r, g, b)
+    for i = 1, 8 do self.glow[i]:SetVertexColor(r, g, b) end
+    for i = 1, 4 do self.edges[i]:SetColorTexture(r * 0.70 + 0.30, g * 0.70 + 0.30, b * 0.70 + 0.30, 0.95) end
+end
+function UI.Halo(frame, host)
+    local halo = { host = host, glow = makeGlow(frame), edges = {}, parts = {} }
+    for k, v in pairs(HaloMixin) do halo[k] = v end
+    for i = 1, 4 do halo.edges[i] = frame:CreateTexture(nil, "OVERLAY", nil, 5) end
+    for _, t in ipairs(halo.glow) do halo.parts[#halo.parts + 1] = t end
+    for _, t in ipairs(halo.edges) do halo.parts[#halo.parts + 1] = t end
+    return halo
+end
+
+-- Spread and border of a halo around an icon of this size.
+function UI.HaloSize(size)
+    local scale = (ns.db and ns.db.glowSize) or 1
+    return math.max(4, math.floor(size * 0.36 * scale + 0.5)), math.max(2, math.floor(size * 0.055 + 0.5))
+end
+
+-- Shows a frame or not according to a yes/no the game may hide: hidden, the
+-- game itself picks the opacity. Returns false when that is not possible.
+-- Nothing may be animated above such a frame (see Resource.setCapAlpha).
+local opaque
+function UI.ShowFromBoolean(frame, value, whenTrue, whenFalse)
+    if not ns.IsSecret(value) then
+        local show = whenFalse
+        if value then show = whenTrue end
+        frame:SetAlpha(show and 1 or 0)
+        return true
     end
-    for i = 1, 4 do
-        local strip = solid(frame, 2)
-        strip.orientation = (i <= 2) and "VERTICAL" or "HORIZONTAL"
-        strip.lowIsInner = (i == 1) or (i == 4)
-        if i == 1 then
-            strip:SetPoint("BOTTOMLEFT", host, "TOPLEFT", -spread, 0)
-            strip:SetPoint("BOTTOMRIGHT", host, "TOPRIGHT", spread, 0)
-            strip:SetHeight(spread)
-        elseif i == 2 then
-            strip:SetPoint("TOPLEFT", host, "BOTTOMLEFT", -spread, 0)
-            strip:SetPoint("TOPRIGHT", host, "BOTTOMRIGHT", spread, 0)
-            strip:SetHeight(spread)
-        elseif i == 3 then
-            strip:SetPoint("TOPRIGHT", host, "TOPLEFT", 0, 0)
-            strip:SetPoint("BOTTOMRIGHT", host, "BOTTOMLEFT", 0, 0)
-            strip:SetWidth(spread)
-        else
-            strip:SetPoint("TOPLEFT", host, "TOPRIGHT", 0, 0)
-            strip:SetPoint("BOTTOMLEFT", host, "BOTTOMRIGHT", 0, 0)
-            strip:SetWidth(spread)
-        end
-        paintStrip(strip, r, g, b)
-        parts[#parts + 1] = strip
+    if not frame.SetAlphaFromBoolean then return false end
+    if not opaque then
+        -- Is full opacity 1 or 255 here? Measured once on a plain value.
+        opaque = 1
+        local probe = CreateFrame("Frame")
+        pcall(probe.SetAlphaFromBoolean, probe, true, 1, 0)
+        local alpha = ns.Num(ns.Call(probe.GetAlpha, probe))
+        if alpha and alpha > 0 and alpha < 0.5 then opaque = 255 end
+        probe:Hide()
+        UI.opaqueAlpha = opaque
     end
-    return parts
+    return (pcall(frame.SetAlphaFromBoolean, frame, value, whenTrue and opaque or 0, whenFalse and opaque or 0))
 end
 
 local HighlightMixin = {}
 
 function HighlightMixin:Layout(size)
-    local host = self.host
-    local scale = (ns.db and ns.db.glowSize) or 1
-    local thickness = math.max(2, math.floor(size * 0.09 + 0.5))
-    local spread = math.max(4, math.floor(size * 0.30 * scale + 0.5))
     self.size = size
-    layEdges(self.outline, host, 1, -1)
-    layEdges(self.border, host, thickness, 0)
-    layEdges(self.core, host, 1, thickness)
-    layEdges(self.ring, self.ping, 2, 0)
-    local s = self.strips
-    for i = 1, 4 do s[i]:ClearAllPoints() end
-    s[1]:SetPoint("BOTTOMLEFT", host, "TOPLEFT", -spread, 1)        -- above
-    s[1]:SetPoint("BOTTOMRIGHT", host, "TOPRIGHT", spread, 1)
-    s[1]:SetHeight(spread)
-    s[2]:SetPoint("TOPLEFT", host, "BOTTOMLEFT", -spread, -1)       -- below
-    s[2]:SetPoint("TOPRIGHT", host, "BOTTOMRIGHT", spread, -1)
-    s[2]:SetHeight(spread)
-    s[3]:SetPoint("TOPRIGHT", host, "TOPLEFT", -1, 1)               -- left
-    s[3]:SetPoint("BOTTOMRIGHT", host, "BOTTOMLEFT", -1, -1)
-    s[3]:SetWidth(spread - 1)
-    s[4]:SetPoint("TOPLEFT", host, "TOPRIGHT", 1, 1)                -- right
-    s[4]:SetPoint("BOTTOMLEFT", host, "BOTTOMRIGHT", 1, -1)
-    s[4]:SetWidth(spread - 1)
+    local spread, thickness = UI.HaloSize(size)
+    self.halo:Layout(spread, thickness)
+    layGlow(self.wave, self.ping, spread)
 end
 
 function HighlightMixin:Paint(r, g, b)
     if self.r == r and self.g == g and self.b == b then return end
     self.r, self.g, self.b = r, g, b
-    for i = 1, 4 do
-        paintStrip(self.strips[i], r, g, b)
-        self.border[i]:SetColorTexture(r, g, b, 1)
-        self.ring[i]:SetColorTexture(r * 0.5 + 0.5, g * 0.5 + 0.5, b * 0.5 + 0.5, 1)
-    end
+    self.halo:Paint(r, g, b)
+    for i = 1, 8 do self.wave[i]:SetVertexColor(r, g, b) end
 end
 
 function HighlightMixin:Start()
     self.frame:Show()
-    self.ping:Show()
     self.pulse:Play()
-    self.shinePulse:Play()
-    if self.pingAnim then self.pingAnim:Play() end
+    if self.pingAnim then
+        self.ping:Show()
+        self.pingAnim:Stop()
+        self.pingAnim:Play()
+    end
 end
 
 function HighlightMixin:Stop()
     self.pulse:Stop()
-    self.shinePulse:Stop()
     if self.pingAnim then self.pingAnim:Stop() end
     self.ping:Hide()
     self.frame:Hide()
@@ -367,55 +391,32 @@ function UI.Highlight(host)
     frame:SetFrameLevel(parent:GetFrameLevel() + 2)
     frame:Hide()
     h.frame = frame
+    h.halo = UI.Halo(frame, host)
+    h.pulse = UI.Pulse(frame, 0.50, 1, 0.75)
 
-    h.strips = {}
-    for i = 1, 4 do
-        local strip = solid(frame, 2)
-        strip.orientation = (i <= 2) and "VERTICAL" or "HORIZONTAL"
-        -- gradient "low" end = bottom / left: is that the side touching the icon?
-        strip.lowIsInner = (i == 1) or (i == 4)
-        h.strips[i] = strip
-    end
-    h.outline = frameEdges(frame, 4)
-    for i = 1, 4 do h.outline[i]:SetColorTexture(0, 0, 0, 0.9) end
-    h.border = frameEdges(frame, 5)
-    h.core = frameEdges(frame, 6)
-    for i = 1, 4 do h.core[i]:SetColorTexture(1, 1, 1, 0.95) end
-
-    local shine = frame:CreateTexture(nil, "OVERLAY", nil, 1)
-    shine:SetAllPoints(host)
-    shine:SetColorTexture(1, 1, 1, 1)
-    shine:SetBlendMode("ADD")
-    shine:SetAlpha(0)
-    h.shinePulse = UI.Pulse(shine, 0, 0.30, 0.30)
-    h.pulse = UI.Pulse(frame, 0.55, 1, 0.30)
-
-    -- The ring that grows and fades.
+    -- One wave of the same glow when it comes on, then nothing more moves
+    -- but the slow breathing.
     local ping = CreateFrame("Frame", nil, parent)
     ping:SetAllPoints(host)
-    ping:SetFrameLevel(parent:GetFrameLevel() + 3)
+    ping:SetFrameLevel(parent:GetFrameLevel() + 1)
+    ping:SetAlpha(0)
     ping:Hide()
     h.ping = ping
-    h.ring = frameEdges(ping, 6)
+    h.wave = makeGlow(ping)
     local group = ping:CreateAnimationGroup()
-    group:SetLooping("REPEAT")
     local grow = group:CreateAnimation("Scale")
     local fade = group:CreateAnimation("Alpha")
-    local okScale = pcall(function()
+    if pcall(function()
         grow:SetScaleFrom(1, 1)
-        grow:SetScaleTo(1.75, 1.75)
+        grow:SetScaleTo(1.45, 1.45)
         grow:SetOrigin("CENTER", 0, 0)
-        grow:SetDuration(0.6)
-        grow:SetEndDelay(0.25)
-    end)
-    fade:SetFromAlpha(1)
-    fade:SetToAlpha(0)
-    fade:SetDuration(0.6)
-    ns.Method(fade, "SetEndDelay", 0.25)
-    if okScale then
+        grow:SetDuration(0.45)
+        fade:SetFromAlpha(0.85)
+        fade:SetToAlpha(0)
+        fade:SetDuration(0.45)
+        group:SetScript("OnFinished", function() ping:Hide() end)
+    end) then
         h.pingAnim = group
-    else
-        for i = 1, 4 do h.ring[i]:Hide() end
     end
 
     h:Layout(ns.Num(host:GetWidth()) or 32)
