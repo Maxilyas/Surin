@@ -866,7 +866,7 @@ local function buildStage(parent)
     hint:SetJustifyH("CENTER")
     local hovered
 
-    preview = Preview.New(stage, STAGE - 12, HEIGHT - HEAD - FOOT - 44, {
+    preview = Preview.New(stage, STAGE - 12, HEIGHT - HEAD - FOOT - 38 - 20, {
         onPart = selectPart,
         onHover = function(key)
             hovered = key
@@ -883,6 +883,11 @@ local function buildStage(parent)
         end,
     })
     preview.frame:SetPoint("TOP", stage, "TOP", 0, -38)
+    local short = C.Label(stage, 10, { 0.66, 0.58, 0.52 }, "PREVIEW_SHORT")
+    short:SetPoint("BOTTOM", stage, "BOTTOM", 0, FOOT + 6)
+    short:SetWidth(STAGE - 16)
+    short:SetJustifyH("CENTER")
+    short:SetWordWrap(false)
 
     local page = C.NewPage()
     local states = C.Segments(page, foot, STAGE - 32, { { "rest", "STATE_rest" }, { "combat", "STATE_combat" }, { "stealth", "STATE_stealth" } },
@@ -913,6 +918,7 @@ local function buildStage(parent)
         end
         preview:Draw({ state = shown.state, all = hud, selected = hud and shown.part or nil, arrange = hud and shown.order,
             picked = shown.picked and shown.picked.itemID, opacity = opacity, zoom = zoom })
+        short:SetShown(preview.shortened)
     end)
     stage.page = page
 end

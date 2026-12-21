@@ -106,6 +106,11 @@ else
     elseif scene == "stealth" then clickPart("util") clickValue("stealth")
     elseif scene == "look" then clickValue("look")
     elseif scene == "more" then clickValue("more")
+    elseif scene == "far" then           -- a player's real screen: utilities up on the left, items over the portrait
+        ns.db.rowLayout.util = { mode = "row", perLine = 2, x = -240, y = 350 }
+        ns.db.rowLayout.items = { mode = "row", x = -208, y = 50 }
+        ns.RequestRebuild()
+        clickPart("util")
     elseif scene == "off" then           -- few parts, another colour, rows and icons out of the HUD
         ns.db.theme = "subtlety"
         for _, key in ipairs({ "buffs", "swing", "castbar" }) do ns.db.modules[key] = false end

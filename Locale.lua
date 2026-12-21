@@ -30,6 +30,7 @@ local enUS = {
     -- Options window
     TAB_HUD = "My HUD", TAB_LOOK = "Appearance", TAB_MORE = "Advanced",
     HUD_HINT = "Click a part of the HUD to set it up.",
+    PREVIEW_SHORT = "Distances shortened here. Your HUD keeps the real ones.",
     STATE_rest = "At rest", STATE_combat = "In combat", STATE_stealth = "Stealthed",
     MOVE_MOUSE = "Move with the mouse", MOVE_LOCK = "Lock the HUD",
     PART_castbar = "Target's cast", DESC_castbar = "What the target is casting, and when to use Kick.",
@@ -129,6 +130,7 @@ local frFR = {
     -- Fenêtre des options
     TAB_HUD = "Mon HUD", TAB_LOOK = "Apparence", TAB_MORE = "Avancé",
     HUD_HINT = "Cliquez sur une partie du HUD pour la régler.",
+    PREVIEW_SHORT = "Distances raccourcies ici. Votre HUD garde les vraies.",
     STATE_rest = "Au repos", STATE_combat = "En combat", STATE_stealth = "Camouflé",
     MOVE_MOUSE = "Déplacer à la souris", MOVE_LOCK = "Verrouiller le HUD",
     PART_castbar = "Incantation de la cible", DESC_castbar = "Ce que la cible incante, et quand utiliser Coup de pied.",

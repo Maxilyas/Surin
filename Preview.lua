@@ -221,12 +221,19 @@ function PreviewMixin:Put(part, x, y, w, h)
     part:SetSize(math.max(1, w), math.max(1, h))
     part:ClearAllPoints()
     part:SetPoint("TOPLEFT", self.hud, "TOP", x, y)
-    local box = self.box
-    box.left = math.min(box.left, x)
-    box.right = math.max(box.right, x + w)
-    box.top = math.max(box.top, y)
-    box.bottom = math.min(box.bottom, y - h)
+    self:Grow(x, y, w, h)
     part:Show()
+end
+function PreviewMixin:Grow(x, y, w, h)
+    local box = self.box
+    box.left, box.right = math.min(box.left, x), math.max(box.right, x + w)
+    box.top, box.bottom = math.max(box.top, y), math.min(box.bottom, y - h)
+end
+
+-- Largest scale at which a box fits in the drawing.
+function PreviewMixin:Fit(box, zoom)
+    local margin = 8
+    return math.min(zoom, self.width / (box.right - box.left + margin * 2), self.height / (box.top - box.bottom + margin * 2))
 end
 
 -- A part with nothing in it still has to be found and clicked.
@@ -438,6 +445,83 @@ function PreviewMixin:DrawCast(part, width, height)
 end
 
 ---------------------------------------------------------------------------
+-- What stands away from the HUD. Drawn at its real place as long as the
+-- whole stays readable. Further away, the empty space is shortened: each
+-- piece keeps its side of the HUD and its order, and none covers another.
+---------------------------------------------------------------------------
+local READABLE = 1.05                                      -- scale wanted for the drawing
+local SHORTER = { 1, 0.8, 0.6, 0.45, 0.3, 0.2, 0.1, 0 }    -- share of the empty space kept
+local SPACE = 8                                            -- least space between two pieces
+
+-- Empty space between two stretches of an axis; negative when they overlap.
+local function between(a1, a2, b1, b2)
+    return math.max(b1 - a2, a1 - b2)
+end
+
+local function shorten(low, high, from, to, share)
+    if high <= from then return from - (from - high) * share - (high - low) end
+    if low >= to then return to + (low - to) * share end
+    return low
+end
+
+-- Returns true when distances had to be shortened.
+function PreviewMixin:Spread(apart, zoom)
+    if #apart == 0 then return false end
+    local hud = self.box
+    local wanted = math.min(zoom, READABLE, self:Fit(hud, zoom))
+    -- Nearest to the HUD first: the others make room for them.
+    for _, p in ipairs(apart) do
+        p.far = math.max(0, between(p.x, p.x + p.w, hud.left, hud.right)) + math.max(0, between(p.y - p.h, p.y, hud.bottom, hud.top))
+    end
+    table.sort(apart, function(a, b)
+        if a.far ~= b.far then return a.far < b.far end
+        if a.x ~= b.x then return a.x < b.x end
+        return a.y > b.y
+    end)
+    local best, bestScale, bestShare
+    for _, share in ipairs(SHORTER) do
+        local box = { left = hud.left, right = hud.right, top = hud.top, bottom = hud.bottom }
+        local spots = {}
+        for i, p in ipairs(apart) do
+            local x = shorten(p.x, p.x + p.w, hud.left - SPACE, hud.right + SPACE, share)
+            local bottom = shorten(p.y - p.h, p.y, hud.bottom - SPACE, hud.top + SPACE, share)
+            if share < 1 then
+                for _ = 1, #apart do
+                    local moved = false
+                    for j = 1, i - 1 do
+                        local q, spot = apart[j], spots[j]
+                        local gapX = between(x, x + p.w, spot.x, spot.x + q.w)
+                        local gapY = between(bottom, bottom + p.h, spot.y - q.h, spot.y)
+                        if gapX < 0 and gapY < 0 then
+                            -- Apart in reality: apart here, on the same side.
+                            local realX = between(p.x, p.x + p.w, q.x, q.x + q.w)
+                            local realY = between(p.y - p.h, p.y, q.y - q.h, q.y)
+                            if realX >= 0 or realY >= 0 then
+                                if realX >= realY then
+                                    x = p.x < q.x and spot.x - SPACE - p.w or spot.x + q.w + SPACE
+                                else
+                                    bottom = p.y > q.y and spot.y + SPACE or spot.y - q.h - SPACE - p.h
+                                end
+                                moved = true
+                            end
+                        end
+                    end
+                    if not moved then break end
+                end
+            end
+            spots[i] = { x = x, y = bottom + p.h }
+            box.left, box.right = math.min(box.left, x), math.max(box.right, x + p.w)
+            box.top, box.bottom = math.max(box.top, bottom + p.h), math.min(box.bottom, bottom)
+        end
+        local scale = self:Fit(box, zoom)
+        if not best or scale > bestScale then best, bestScale, bestShare = spots, scale, share end
+        if scale >= wanted then break end
+    end
+    for i, p in ipairs(apart) do p.place(best[i].x, best[i].y) end
+    return bestShare < 1
+end
+
+---------------------------------------------------------------------------
 -- Drawing
 --   view.state     "rest" | "combat" | "stealth"
 --   view.calm      no alert and no timer (the models of the welcome page)
@@ -544,8 +628,24 @@ function PreviewMixin:Draw(view)
         end
     end
 
-    -- Detached rows: at their real place, kept close enough to be drawn.
-    local reach = width / 2 + 120
+    -- Left of the energy bar: a weapon without poison.
+    if wanted("poisons") then
+        local part, size = self:Part("poisons"), 20
+        local b = nextIcon(self, part)
+        local texture = ns.Plain(ns.Call(GetInventoryItemTexture, "player", 16))
+        local resting = view.state ~= "combat" or view.calm
+        paintIcon(b, { itemID = "poisons", texture = texture }, size,
+            { gray = true, dim = resting and 1 or 0.45, edge = resting and RED or nil })
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", part, "TOPLEFT", 0, 0)
+        b:EnableMouse(false)
+        self:Put(part, -width / 2 - 8 - size, -(energyY or 0) - sizes.energy / 2 + size / 2, size, size)
+        finish(part)
+    end
+
+    -- What stands on its own: detached rows, and icons dropped anywhere.
+    -- entry: x, y (top-left corner from the HUD's top centre), w, h, place.
+    local apart = {}
     for _, d in ipairs(detached) do
         local size, part = d.size, d.part
         local w, h = size, size
@@ -562,59 +662,44 @@ function PreviewMixin:Draw(view)
             top = 0
             if d.key == "main" then x = -half - w elseif d.key == "items" then x, top = -w / 2, -d.y - 16 else x = half end
         end
-        x = math.max(-reach, math.min(reach - w, x))
-        top = math.max(-y - 90 + h, math.min(90, top))
-        self:Put(part, x, top, w, h)
-        finish(part)
+        apart[#apart + 1] = { x = x, y = top, w = w, h = h, place = function(px, py)
+            self:Put(part, px, py, w, h)
+            finish(part)
+        end }
     end
-
-    -- Icons dropped anywhere with the mouse.
     local free = ns.Edit.RowItems("free")
     if #free > 0 and not view.modules then
         local part = self:Part("free")
-        self:Put(part, 0, 0, 1, 1)
+        part:SetSize(1, 1)
+        part:ClearAllPoints()
+        part:SetPoint("TOPLEFT", self.hud, "TOP", 0, 0)
+        part:SetAlpha(1)
+        part.mark:Hide()
+        part:Show()
         for i, item in ipairs(free) do
             local place = item.place or {}
             local size = place.size or (string.sub(item.itemID, 1, 5) == "tile:" and sizes.tiles or sizes.main)
             local b = nextIcon(self, part)
             if self.onPart then b:EnableMouse(true) end
             paintIcon(b, item, size, self:Look("free", item, i, #free))
-            local x = math.max(-reach, math.min(reach, place.x or 0))
-            local iy = math.max(-y - 90, math.min(90, place.y or 0))
-            b:ClearAllPoints()
-            b:SetPoint("CENTER", self.hud, "TOP", x, iy)
-            local box = self.box
-            box.left, box.right = math.min(box.left, x - size / 2), math.max(box.right, x + size / 2)
-            box.top, box.bottom = math.max(box.top, iy + size / 2), math.min(box.bottom, iy - size / 2)
             if view.selected == "free" and not view.arrange then
                 local r, g, bl = C.Accent()
                 b.border:SetColor(r, g, bl, 1)
             end
+            apart[#apart + 1] = { x = (place.x or 0) - size / 2, y = (place.y or 0) + size / 2, w = size, h = size,
+                place = function(px, py)
+                    b:ClearAllPoints()
+                    b:SetPoint("TOPLEFT", self.hud, "TOP", px, py)
+                    self:Grow(px, py, size, size)
+                end }
         end
-        part:SetAlpha(1)
-        part.mark:Hide()
     end
+    local zoom = view.zoom or self.zoom
+    self.shortened = self:Spread(apart, zoom)
 
-    -- Left of the energy bar: a weapon without poison.
-    if wanted("poisons") then
-        local part, size = self:Part("poisons"), 20
-        local b = nextIcon(self, part)
-        local texture = ns.Plain(ns.Call(GetInventoryItemTexture, "player", 16))
-        local resting = view.state ~= "combat" or view.calm
-        paintIcon(b, { itemID = "poisons", texture = texture }, size,
-            { gray = true, dim = resting and 1 or 0.45, edge = resting and RED or nil })
-        b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", part, "TOPLEFT", 0, 0)
-        b:EnableMouse(false)
-        self:Put(part, -width / 2 - 8 - size, -(energyY or 0) - sizes.energy / 2 + size / 2, size, size)
-        finish(part)
-    end
-
-    -- Scale: everything drawn fits, and never larger than self.zoom.
-    local box, margin = self.box, 8
-    local boxWidth, boxHeight = box.right - box.left + margin * 2, box.top - box.bottom + margin * 2
-    local scale = math.min(view.zoom or self.zoom, self.width / boxWidth, self.height / boxHeight)
-    local hud = self.hud
+    -- Scale: everything drawn fits, and never larger than the zoom.
+    local scale = self:Fit(self.box, zoom)
+    local box, hud = self.box, self.hud
     hud:SetScale(scale)
     hud:ClearAllPoints()
     hud:SetPoint("TOP", self.frame, "CENTER", -(box.left + box.right) / 2, -(box.top + box.bottom) / 2)

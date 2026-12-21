@@ -47,7 +47,7 @@ Bijoux et consommables : l'icône est celle de l'objet, avec sa recharge. Si le 
 
 `/surin` ouvre la fenêtre. Trois pages :
 
-- **Mon HUD** : votre HUD est dessiné à gauche. Cliquez sur une partie (énergie, rotation, incantation de la cible...) et tout ce qui la concerne s'ouvre à droite : affichée ou non, taille, place, icônes, alertes. Sous le dessin, trois boutons le montrent au repos, en combat (avec les surbrillances) ou en camouflage. Une partie désactivée reste dessinée, en pâle, pour pouvoir la réactiver.
+- **Mon HUD** : votre HUD est dessiné à gauche. Cliquez sur une partie (énergie, rotation, incantation de la cible...) et tout ce qui la concerne s'ouvre à droite : affichée ou non, taille, place, icônes, alertes. Sous le dessin, trois boutons le montrent au repos, en combat (avec les surbrillances) ou en camouflage. Une partie désactivée reste dessinée, en pâle, pour pouvoir la réactiver. Une rangée posée loin du HUD est dessinée du bon côté ; si elle est trop loin, seule la distance est raccourcie, et la fenêtre le dit.
 - **Apparence** : taille, largeur, couleurs, opacité, quand afficher le HUD, décompte et raccourcis sur les icônes.
 - **Avancé** : suivre d'autres sorts, buffs ou objets par leur numéro, source des timers, langue, outils et réinitialisations.
 

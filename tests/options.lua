@@ -243,6 +243,52 @@ pressText("FREE_RESET")
 check("all free icons back at once", onHud("util", "blind") and part("free") == nil and part("main").mark:IsShown())
 check("places saved per build", SurinCharDB.builds.subDeathMark.place.kick.row == "main")
 
+-- Rows placed far from the HUD: seen in game, two of them were drawn on top
+-- of each other and the HUD was pushed aside.
+local function spot(p)                       -- place and size in the drawing
+    local at = p.__points[1]
+    return { x = at[4], y = at[5], w = p.__w, h = p.__h }
+end
+local function cover(a, b)
+    return a.x < b.x + b.w and b.x < a.x + a.w and a.y > b.y - b.h and b.y > a.y - a.h
+end
+local function note()
+    for _, f in ipairs(M.frames) do
+        if f.__kind == "FontString" and f.__text == ns.L.PREVIEW_SHORT then return f.__shown end
+    end
+end
+local function separate(util, items)
+    ns.db.rowLayout.util = { mode = "row", perLine = 2, x = util[1], y = util[2] }
+    ns.db.rowLayout.items = { mode = "row", x = items[1], y = items[2] }
+    ns.RequestRebuild() M.advance(0.1)
+    return spot(part("util")), spot(part("items")), spot(part("energy")), part("util").__parent.__scale
+end
+local u, i, hud, scale = separate({ -240, 350 }, { -208, 50 })
+check("far rows do not cover each other", not cover(u, i) and not cover(u, hud) and not cover(i, hud))
+check("they keep their side: utilities up on the left, items below them", u.x < hud.x and u.y - u.h >= i.y and i.x < hud.x and i.y > hud.y)
+check("the HUD stays readable", scale >= 1, scale)
+check("the window says that distances are shortened", note() == true)
+u, i, hud = separate({ 124, 0 }, { 124, -130 })
+check("near rows are drawn exactly in place", u.x == 124 and u.y == 0 and i.x == 124 and i.y == -130 and not note())
+math.randomseed(7)
+local covered, smallest = 0, 9
+for _ = 1, 120 do
+    local a, b = { math.random(-700, 650), math.random(-350, 450) }, { math.random(-700, 650), math.random(-350, 450) }
+    local du, di, _, s = separate(a, b)
+    local real = cover({ x = a[1], y = a[2], w = du.w, h = du.h }, { x = b[1], y = b[2], w = di.w, h = di.h })
+    if cover(du, di) and not real then covered = covered + 1 end
+    for _, key in ipairs({ "energy", "tiles", "main" }) do
+        local own = spot(part(key))
+        if cover(du, own) and not cover({ x = a[1], y = a[2], w = du.w, h = du.h }, own) then covered = covered + 1 end
+        if cover(di, own) and not cover({ x = b[1], y = b[2], w = di.w, h = di.h }, own) then covered = covered + 1 end
+    end
+    smallest = math.min(smallest, s)
+end
+check("120 layouts: nothing covered that is apart on screen", covered == 0, covered)
+check("120 layouts: never drawn too small", smallest >= 0.8, smallest)
+ns.db.rowLayout.util, ns.db.rowLayout.items = { mode = "stack" }, { mode = "stack" }
+ns.RequestRebuild() M.advance(0.1)
+
 -- Tools: two clicks for what loses settings
 press(find(function(f) return rawget(f, "value") == "more" end), "advanced")
 pressText("RESET_LAYOUT")
