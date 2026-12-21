@@ -377,7 +377,12 @@ function IsStealthed() return M.player.stealth end
 function IsMounted() return M.player.mounted end
 function IsPlayerSpell(id) return M.player.known[id] or false end
 function PlaySound() end
-function GetInventoryItemID(_, slot) if slot == 16 then return M.player.mainHand end return 23456 end
+function GetInventoryItemID(_, slot)
+    if slot == 16 then return M.player.mainHand end
+    local worn = M.player.equipped and M.player.equipped[slot]
+    if worn ~= nil then return worn or nil end      -- false: empty slot
+    return 23456
+end
 function GetInventoryItemTexture() return 135641 end
 function GetWeaponEnchantInfo()
     if M.combat then return M.secret(true) end
@@ -413,7 +418,26 @@ C_CVar = { GetCVar = function() return "0" end }
 C_Timer = { After = function(delay, fn) M.timers[#M.timers + 1] = { at = M.time + delay, fn = fn } end }
 C_AddOns = { LoadAddOn = function() return true end, IsAddOnLoaded = function() return true end,
     GetAddOnMetadata = function(_, field) if field == "Version" then return M.tocVersion or "@project-version@" end end }
-C_Item = { GetItemInfoInstant = function(id) return id, "Weapon", "Dagger", "INVTYPE_WEAPON", 1, 2, M.player.mainHandDagger and 15 or 7 end }
+-- Items: M.items[itemID] = { name, spell = use spell id or nil }.
+-- M.itemCooldowns[itemID] = { start, duration } (hidden in combat).
+M.items, M.itemCooldowns = {}, {}
+C_Item = {
+    GetItemInfoInstant = function(id) return id, "Weapon", "Dagger", "INVTYPE_WEAPON", 1, 2, M.player.mainHandDagger and 15 or 7 end,
+    GetItemSpell = function(id)
+        local item = M.items[id]
+        if item and item.spell then return "Spell" .. item.spell, item.spell end
+        return nil
+    end,
+    GetItemCooldown = function(id)
+        local cd = M.itemCooldowns[id]
+        if not cd or cd[1] + cd[2] <= M.time then return S(0), S(0), S(1) end
+        return S(cd[1]), S(cd[2]), S(1)
+    end,
+    IsUsableItem = function(id) return true, false end,
+    GetItemIconByID = function(id) return 140000 + (id % 1000) end,
+    GetItemNameByID = function(id) local item = M.items[id] return item and item.name or nil end,
+    IsItemDataCachedByID = function() return true end,
+}
 C_SpellBook = { IsSpellKnown = function(id) return M.player.known[id] or false end }
 C_ClassTalents = { GetActiveConfigID = function() if M.noTraits then return nil end return 268209 end }
 C_Traits = {

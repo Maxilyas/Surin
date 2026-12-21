@@ -130,8 +130,15 @@ local function dropInRow(frame, container, cx, cy)
         if item ~= frame then
             local ix, iy = item:GetCenter()
             local half = (item:GetHeight() or 0) / 2 + 2
-            -- Before this item: on a line above it, or left of it on its line.
-            if ix and iy and (cy > iy + half or (cy >= iy - half and cx < ix)) then
+            -- Before this item: in a column, above its middle; in a row, on
+            -- a line above it, or left of it on its line.
+            local isBefore
+            if container.vertical then
+                isBefore = iy and cy > iy
+            else
+                isBefore = ix and iy and (cy > iy + half or (cy >= iy - half and cx < ix))
+            end
+            if isBefore then
                 before = item.itemID
                 break
             end
@@ -219,9 +226,13 @@ function Edit.Register(frame, kind)
         self.editEdge:SetColor(1, 0.85, 0.3, 1)
         if GameTooltip and self.spellID then
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            if not pcall(GameTooltip.SetSpellByID, GameTooltip, self.spellID) then
-                GameTooltip:SetText("Surin")
+            local shown
+            if self.trinket then
+                shown = pcall(GameTooltip.SetInventoryItem, GameTooltip, "player", self.trinket.slot)
+            else
+                shown = pcall(GameTooltip.SetSpellByID, GameTooltip, self.spellID)
             end
+            if not shown then GameTooltip:SetText("Surin") end
             GameTooltip:AddLine(L.EDIT_TIP, 0.6, 1, 0.75, true)
             GameTooltip:Show()
         end
@@ -231,6 +242,107 @@ function Edit.Register(frame, kind)
         if GameTooltip then GameTooltip:Hide() end
     end)
 end
+
+---------------------------------------------------------------------------
+-- Handles of the detached spell rows: drag = move the row, right-click =
+-- row / column, wheel = icon size.
+---------------------------------------------------------------------------
+local ROW_KEYS = { "main", "util" }
+local ROW_SIZES = { main = { 20, 56 }, util = { 16, 48 } }
+local rowHandles = {}
+
+-- Saves where a dragged row was dropped: its top-left corner, from the
+-- HUD's top centre (both in the HUD's own units).
+local function saveRowPlace(row)
+    local left, top = row.frame:GetLeft(), row.frame:GetTop()
+    local rx = root:GetCenter()
+    local rtop = root:GetTop()
+    if not (left and top and rx and rtop) then return end
+    local layout = ns.RowLayout(row.key)
+    layout.x = math.floor(left - rx + 0.5)
+    layout.y = math.floor(top - rtop + 0.5)
+end
+
+local function rowHandle(row)
+    local h = rowHandles[row.key]
+    if h then return h end
+    h = CreateFrame("Frame", nil, root)
+    h:SetHeight(12)
+    h:SetFrameStrata("DIALOG")
+    h:EnableMouse(true)
+    h:EnableMouseWheel(true)
+    h:RegisterForDrag("LeftButton")
+    local back = h:CreateTexture(nil, "BACKGROUND")
+    back:SetAllPoints()
+    back:SetColorTexture(0.10, 0.36, 0.22, 0.92)
+    UI.Border(h, 0.3, 1, 0.6, 0.95)
+    local label = UI.Text(h, 9)
+    label:SetPoint("CENTER", h, "CENTER", 0, 0)
+    label:SetTextColor(0.75, 1, 0.85)
+    h.label = label
+    row.frame:SetMovable(true)
+    if row.frame.SetDontSavePosition then row.frame:SetDontSavePosition(true) end
+
+    h:SetScript("OnDragStart", function()
+        if not active or ns.InCombat() then return end
+        h.moving = true
+        row.frame:StartMoving()
+    end)
+    h:SetScript("OnDragStop", function()
+        if not h.moving then return end
+        h.moving = false
+        row.frame:StopMovingOrSizing()
+        if not ns.InCombat() then saveRowPlace(row) end
+        ns.RequestRebuild()
+    end)
+    h:SetScript("OnMouseUp", function(_, button)
+        if not active or button ~= "RightButton" or ns.InCombat() then return end
+        local layout = ns.RowLayout(row.key)
+        layout.mode = (layout.mode == "column") and "row" or "column"
+        ns.RequestRebuild()
+        ns.Fire("OPTIONS_REFRESH")
+    end)
+    h:SetScript("OnMouseWheel", function(_, delta)
+        if not active or ns.InCombat() then return end
+        local sizes, range = ns.db.sizes, ROW_SIZES[row.key]
+        local size = (sizes[row.key] or range[1]) + (delta > 0 and 2 or -2)
+        sizes[row.key] = math.max(range[1], math.min(range[2], size))
+        ns.RequestRebuild()
+        ns.Fire("OPTIONS_REFRESH")
+    end)
+    h:SetScript("OnEnter", function()
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(h, "ANCHOR_TOP")
+        GameTooltip:SetText(L["ROW_" .. row.key])
+        GameTooltip:AddLine(L.ROW_HANDLE_TIP, 0.6, 1, 0.75, true)
+        GameTooltip:Show()
+    end)
+    h:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    rowHandles[row.key] = h
+    return h
+end
+
+local function showRowHandles(want)
+    for _, key in ipairs(ROW_KEYS) do
+        local row = ns.modules[key]
+        local show = want and row and row.enabled and row.detached and row.frame and row.frame:IsShown()
+        if show then
+            local h = rowHandle(row)
+            h:ClearAllPoints()
+            h:SetPoint("BOTTOMLEFT", row.frame, "TOPLEFT", 0, 3)
+            h:SetWidth(math.max(70, row.frame:GetWidth() or 0))
+            h.label:SetText(L["ROW_" .. key])
+            h:Show()
+        elseif rowHandles[key] then
+            if rowHandles[key].moving then
+                rowHandles[key].moving = false
+                row.frame:StopMovingOrSizing()
+            end
+            rowHandles[key]:Hide()
+        end
+    end
+end
+Edit.RowHandles = rowHandles
 
 ---------------------------------------------------------------------------
 -- Handle and outline of the HUD
@@ -334,6 +446,7 @@ function Edit.Sync()
         frame.editEdge:SetShown(want)
     end
     showHandle(want)
+    showRowHandles(want)
 end
 
 function Edit.IsActive()
@@ -363,6 +476,7 @@ ns.Listen("COMBAT", function(inCombat)
             frame.editEdge:SetShown(false)
         end
         showHandle(false)
+        showRowHandles(false)
     else
         Edit.Sync()
     end

@@ -13,6 +13,7 @@ local GetTime = GetTime
 
 local GCD_MAX = 1.6
 local castAt = {}            -- spell key -> GetTime() of the last cast
+local usedItem = {}          -- trinket key -> item id used at castAt[key]
 local rows = {}
 
 ---------------------------------------------------------------------------
@@ -73,6 +74,80 @@ local function cooldownState(key, id, def)
     return "ready"
 end
 
+-- Trinkets. The item's cooldown is read when the game shows it (out of
+-- combat at least); when it is hidden, our own record of the use is used,
+-- with the cooldown length learned from an earlier reading (kept per item,
+-- account-wide).
+local function learnedLengths()
+    if type(SurinDB) ~= "table" then return {} end
+    if type(SurinDB.itemCooldowns) ~= "table" then SurinDB.itemCooldowns = {} end
+    return SurinDB.itemCooldowns
+end
+
+local function readItemCooldown(trinket)
+    local start, duration
+    if C_Item and C_Item.GetItemCooldown then
+        start, duration = Call(C_Item.GetItemCooldown, trinket.itemID)
+    elseif GetInventoryItemCooldown then
+        start, duration = Call(GetInventoryItemCooldown, "player", trinket.slot)
+    end
+    return Num(start), Num(duration)
+end
+
+local function trinketState(key, trinket)
+    local now = GetTime()
+    -- A use only counts for the trinket worn then (not after a swap).
+    local cast = usedItem[key] == trinket.itemID and castAt[key] or nil
+    local lengths = learnedLengths()
+    local start, duration = readItemCooldown(trinket)
+    if start and duration then
+        if duration > GCD_MAX and start > 0 and start + duration > now then
+            -- Only the trinket's own use teaches its length (another
+            -- trinket's use may lock this one for a shorter while).
+            if cast and math.abs(start - cast) < 1.5 then lengths[trinket.itemID] = duration end
+            return "cooling", start, duration
+        end
+        return "ready"
+    end
+    local length = lengths[trinket.itemID]
+    if cast and length and now < cast + length then return "cooling", cast, length end
+    if cast and not length and ns.state.combat then
+        -- Used in this fight, length still unknown: cooling until the game
+        -- shows the real value again.
+        return "cooling"
+    end
+    return "ready"
+end
+
+local function updateTrinket(icon, force)
+    local key, trinket = icon.key, icon.trinket
+    local cdState, start, duration = trinketState(key, trinket)
+    if cdState ~= icon.cdState or force then
+        icon.cdState = cdState
+        if cdState == "cooling" and start and duration then
+            icon:SetCooldownNumbers(start, duration)
+        else
+            ns.Method(icon.cd, "Clear")
+        end
+    end
+    local usable
+    if C_Item and C_Item.IsUsableItem then usable = Bool(Call(C_Item.IsUsableItem, trinket.itemID)) end
+    local look = "ready"
+    if cdState == "cooling" then
+        look = "cooling"
+    elseif usable == false then
+        look = "unusable"
+    end
+    icon:SetLook(look)
+    local r, g, b = UI.ThemeAccent()
+    if look == "ready" then
+        icon:SetBorderColor(r * 0.55, g * 0.55, b * 0.55, 1)
+    else
+        icon:SetBorderColor(0, 0, 0, 1)
+    end
+    icon:SetGlow(false)
+end
+
 -- Is this spell off cooldown right now? (used by the alerts)
 function ns.SpellReady(key)
     local id = ns.KnownSpell(key)
@@ -118,6 +193,7 @@ local function glowFor(key, cdState, usable)
 end
 
 local function updateIcon(icon, force)
+    if icon.trinket then return updateTrinket(icon, force) end
     local key, id, def = icon.key, icon.spellID, icon.def
     local cdState, start, duration = cooldownState(key, id, def)
 
@@ -198,8 +274,18 @@ local function acquire(row, poolKey, entry)
     end
     icon.key, icon.def = entry.key, entry.def
     icon.itemID, icon.place, icon.extra = entry.itemID, entry.place, entry.extra
+    icon.trinket = entry.trinket
     icon.rowName = row.key
     icon:SetSpell(entry.id)
+    icon.iconTexture = nil
+    if entry.trinket then
+        -- The item's own picture rather than its spell's.
+        local texture = C_Item and C_Item.GetItemIconByID and Call(C_Item.GetItemIconByID, entry.trinket.itemID)
+        if not Present(texture) and GetInventoryItemTexture then
+            texture = Call(GetInventoryItemTexture, "player", entry.trinket.slot)
+        end
+        if Present(texture) and pcall(icon.icon.SetTexture, icon.icon, texture) then icon.iconTexture = texture end
+    end
     icon.cdState = nil
     icon.look = nil
     return icon
@@ -228,6 +314,14 @@ local function buildSet(row, rowName, setName)
                 extra = true, order = (extraPlace and extraPlace.order) or ns.OPENER_EXTRA[key] }
         end
     end
+    for _, slot in ipairs(ns.TRINKET_SLOTS) do
+        local trinket = ns.trinkets[slot.key]
+        local home, place = homeRow(slot.key, "main")
+        if trinket and home == rowName and setName ~= "opener" and ns.TrinketShown(slot.key) then
+            entries[#entries + 1] = { itemID = slot.key, key = slot.key, id = trinket.spellID, def = nil, place = place,
+                trinket = trinket, order = (place and place.order) or slot.order }
+        end
+    end
     for index, id in ipairs(parseIDs(ns.db.customSpells)) do
         if ns.SPELL_BY_ID[id] == nil then
             local itemID = "custom" .. id
@@ -254,6 +348,16 @@ local function keyTextFor(icon)
     return ns.KeybindFor(icon.key)
 end
 
+-- Where a spell row goes: { mode = "stack" | "row" | "column", x, y }
+-- (the saved table itself: callers may change it).
+function ns.RowLayout(name)
+    local all = ns.db.rowLayout
+    if type(all) ~= "table" then all = {} ns.db.rowLayout = all end
+    local layout = all[name]
+    if type(layout) ~= "table" then layout = { mode = "stack" } all[name] = layout end
+    return layout
+end
+
 local function showSet(row, setName)
     if not row.sets[setName] or #row.sets[setName] == 0 then setName = "normal" end
     row.activeSet = setName
@@ -268,6 +372,16 @@ local function showSet(row, setName)
             icon:ClearAllPoints()
             icon:SetPoint("CENTER", ns.root, "TOP", place.x or 0, place.y or 0)
         end
+    elseif row.vertical then
+        -- Detached column: the frame is exactly as big as its icons.
+        height = UI.ColumnRow(row.frame, set, row.size, row.gap)
+        row.frame:SetSize(row.size, math.max(1, height))
+    elseif row.detached then
+        -- Detached row: a single line, as long as it needs.
+        local n = #set
+        local lineWidth = math.max(row.size, n * row.size + (n - 1) * row.gap)
+        height = UI.CenterRow(row.frame, set, row.size, row.gap, lineWidth)
+        row.frame:SetSize(lineWidth, math.max(1, height))
     else
         height = UI.CenterRow(row.frame, set, row.size, row.gap, row.width)
     end
@@ -299,14 +413,40 @@ local function makeRow(name, spellRow, free)
         end
         self.size = free and db.sizes.main or db.sizes[name]
         self.width = width
+        local layout = (not free) and ns.RowLayout(name) or nil
+        self.detached = layout ~= nil and (layout.mode == "row" or layout.mode == "column")
+        self.vertical = self.detached and layout.mode == "column"
         self.sets.normal = buildSet(self, spellRow, "normal")
         self.sets.opener = (name == "util") and buildSet(self, "opener", "opener") or nil
-        self.frame:SetSize(free and 1 or width, free and 1 or self.size)
+        if not self.detached then self.frame:SetSize(free and 1 or width, free and 1 or self.size) end
         self.frame:Show()
         local height = showSet(self, "normal")
-        if not free then self.frame:SetHeight(math.max(1, height)) end
         if name == "util" then self:PickSet() end
+        if self.detached then
+            -- Placed on its own: it takes no room in the HUD's stack.
+            self:AnchorDetached(layout)
+            return 0
+        end
+        if not free then self.frame:SetHeight(math.max(1, height)) end
         return height
+    end
+
+    -- Top-left corner at the saved place, from the HUD's top centre. Never
+    -- moved yet: beside the HUD, level with its top (utility on the right,
+    -- rotation on the left).
+    function row:AnchorDetached(layout)
+        local x, y = layout.x, layout.y
+        if type(x) ~= "number" or type(y) ~= "number" then
+            local half = ns.db.width / 2 + 16
+            if name == "main" then
+                x = -half - (self.frame:GetWidth() or self.size)
+            else
+                x = half
+            end
+            x, y = math.floor(x + 0.5), 0
+        end
+        self.frame:ClearAllPoints()
+        self.frame:SetPoint("TOPLEFT", ns.root, "TOP", x, y)
     end
 
     -- The utility row shows the openers while stealthed, or while Ghostly
@@ -341,7 +481,14 @@ ns.Listen("INIT", function()
         updateAll(true)
     end)
     ns.Listen("CAST_ANY", function(id)
-        if not ns.SPELL_BY_ID[id] then castAt["custom" .. id] = GetTime() end
+        local trinketKey = ns.trinketBySpell[id]
+        if trinketKey then
+            castAt[trinketKey] = GetTime()
+            usedItem[trinketKey] = ns.trinkets[trinketKey] and ns.trinkets[trinketKey].itemID
+            updateAll(true)
+        elseif not ns.SPELL_BY_ID[id] then
+            castAt["custom" .. id] = GetTime()
+        end
     end)
     ns.Listen("STEALTH", function() rows.util:PickSet() end)
     ns.Listen("BINDS", function()
@@ -361,6 +508,8 @@ ns.Listen("INIT", function()
 
     local refresh = function() updateAll(true) end
     ns.On("SPELL_UPDATE_COOLDOWN", refresh)
+    -- Item cooldowns (trinkets) change without a spell cooldown event.
+    ns.On("BAG_UPDATE_COOLDOWN", refresh)
     ns.On("SPELL_UPDATE_USABLE", function() updateAll(false) end)
 
     ns.Every(0.1, "icons", function()
