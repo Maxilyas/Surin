@@ -34,13 +34,14 @@ De haut en bas :
 4. **Points de combo** : s'embrasent au seuil du coup de grâce.
 5. **Énergie** : valeur, repère blanc au coût du builder, repère doré au coût du finisher (coût réel en combat, talents compris, sans la réduction passagère de Poised), lueur rouge avant de plafonner (en combat uniquement, et pas sur une monture).
 6. **Swing** main droite et main gauche.
-7. **Rotation et burst** : Shank, Ghostly Strike, Death Mark, Riposte, Cold Blood, Blade Flurry, Adrenaline Rush, Premeditation, Preparation, Vanish — uniquement ceux que vous connaissez — puis vos **bijoux utilisables** (n'importe quel bijou avec un effet « Utiliser : », dans l'un ou l'autre emplacement ; les bijoux passifs sont ignorés).
+7. **Rotation et burst** : Shank, Ghostly Strike, Death Mark, Riposte, Cold Blood, Blade Flurry, Adrenaline Rush, Premeditation, Preparation, Vanish — uniquement ceux que vous connaissez.
 8. **Utilitaires** : Kick, Gouge, Kidney Shot, Blind, Evasion, Sprint, Feint, Redirect. En camouflage, ou pendant la fenêtre de Ghostly Strike, la ligne passe aux ouvertures : Premeditation, Garrote, Ambush, Cheap Shot, Sap, Distract.
-9. **Rappel de poison** (à gauche de la barre d'énergie, hors combat) : arme sans poison, ou poison à moins de 5 minutes.
+9. **Bijoux et consommables** : vos bijoux utilisables (n'importe quel bijou avec un effet « Utiliser : » ; les bijoux passifs sont ignorés), puis ce que vous avez dans les sacs, avec le nombre restant : la meilleure potion de soins, la pierre de soins, le meilleur bandage, Thé de chardon, potions de libre action, d'invulnérabilité limitée, de rapidité et de restauration.
+10. **Rappel de poison** (à gauche de la barre d'énergie, hors combat) : arme sans poison, ou poison à moins de 5 minutes.
 
 Les icônes sont grisées en recharge, bleutées si l'énergie manque, rouges hors de portée. Le raccourci lié au sort s'affiche en petit en haut à droite de son icône (lu sur vos barres d'action, macros comprises ; désactivable dans Modules).
 
-Bijoux : l'icône est celle de l'objet, avec sa recharge. Si le jeu cache la recharge des objets en combat, Surin la reprend de votre utilisation et de la durée lue la fois précédente (apprise une fois par bijou, pour tous vos personnages). Un bijou se masque dans l'onglet Sorts, colonne Utilitaires, rubrique « Bijoux utilisables ».
+Bijoux et consommables : l'icône est celle de l'objet, avec sa recharge. Si le jeu cache la recharge des objets en combat, Surin la reprend de votre utilisation et de la durée lue la fois précédente (apprise une fois par objet, pour tous vos personnages) ; toutes les potions partagent la même recharge. Dans l'onglet Sorts, la colonne « Bijoux et consommables » masque un objet, et le champ « Objets à ajouter » en suit d'autres par leur identifiant. La rangée entière se désactive dans l'onglet Modules.
 
 ## Ranger les icônes : onglet Disposition
 
@@ -49,17 +50,21 @@ Bijoux : l'icône est celle de l'objet, avec sa recharge. Si le jeu cache la rec
 1. Cliquez l'icône à déplacer (elle s'entoure de doré).
 2. Cliquez l'icône **devant** laquelle la placer, ou le **+** en bout de ligne pour la mettre à la fin.
 
-L'icône peut changer de ligne au passage (rotation, utilitaires, ouvertures). Les tuiles d'entretien se rangent entre elles de la même façon. Le HUD se met à jour aussitôt (à la fin du combat si vous êtes en combat).
+L'icône peut changer de ligne au passage (rotation, utilitaires, ouvertures, bijoux et consommables). Les tuiles d'entretien se rangent entre elles de la même façon. Le HUD se met à jour aussitôt (à la fin du combat si vous êtes en combat).
+
+### Nombre d'icônes par ligne
+
+Sur les bandes « Rotation / burst », « Utilitaires » et « Bijoux et consommables », les boutons **−** et **+** fixent le nombre d'icônes par ligne ; le reste passe à la ligne suivante. Pour une colonne détachée, c'est le nombre d'icônes par colonne ; le reste forme une colonne de plus à droite. « Auto » : autant que la largeur du HUD le permet, ou tout sur une ligne (ou colonne) si la rangée est détachée.
 
 ### Sortir une ligne du HUD
 
-Sur les bandes « Rotation / burst » et « Utilitaires », un bouton à droite choisit où va la ligne ; chaque clic passe au choix suivant :
+Sur ces mêmes bandes, un bouton à droite choisit où va la ligne ; chaque clic passe au choix suivant :
 
 - **Dans le HUD** (par défaut) : la ligne reste empilée sous la barre d'énergie, comme avant.
 - **Ligne détachée** : la ligne quitte le HUD et se place où vous voulez, sur une seule rangée.
 - **Colonne détachée** : pareil, mais les icônes s'empilent de haut en bas.
 
-Une ligne détachée apparaît d'abord à côté du HUD (utilitaires à droite, rotation à gauche). Déplacez-la ensuite en mode édition (voir plus bas). Elle suit le HUD : déplacer le HUD ou changer son échelle l'emporte avec lui. La ligne des ouvertures suit celle des utilitaires. Ce choix vaut pour le personnage, quel que soit le build.
+Une ligne détachée apparaît d'abord à côté du HUD (utilitaires à droite, rotation à gauche, bijoux et consommables en dessous). Déplacez-la ensuite en mode édition (voir plus bas). Elle suit le HUD : déplacer le HUD ou changer son échelle l'emporte avec lui. La ligne des ouvertures suit celle des utilitaires. Ce choix vaut pour le personnage, quel que soit le build.
 
 ## Déplacer les icônes à la souris (mode édition)
 
@@ -71,7 +76,7 @@ Une ligne détachée apparaît d'abord à côté du HUD (utilitaires à droite, 
 - **Clic droit sur une icône** : retour à sa place automatique.
 - Les **tuiles d'entretien** se réordonnent et se détachent de la même façon.
 - En camouflage, la ligne des ouvertures se réordonne aussi.
-- **Barre verte au-dessus d'une ligne détachée** : glisser pour déplacer la ligne, clic droit pour passer de ligne à colonne (et inversement), molette pour la taille de ses icônes. Pour la remettre dans le HUD : onglet Disposition.
+- **Barre verte au-dessus d'une ligne détachée** : glisser pour déplacer la ligne, clic droit pour passer de ligne à colonne (et inversement), molette pour la taille de ses icônes, Maj + molette pour le nombre d'icônes par ligne ou par colonne. Pour la remettre dans le HUD : onglet Disposition.
 
 Les places sont enregistrées par build. « Réinitialiser la place des icônes (ce build) » dans l'onglet Général remet tout par défaut.
 

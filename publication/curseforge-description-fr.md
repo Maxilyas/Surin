@@ -13,6 +13,7 @@ Conçu pour **WoW Forever** (1.60.x), où WeakAuras n'est pas disponible.
 - **Buffs actifs et contrôles** : Blade Flurry, Adrenaline Rush, Cold Blood, Evasion, Sprint... et vos étourdissements sur la cible, visibles seulement tant qu'ils durent.
 - **Icônes de rotation et de burst** : Shank, Ghostly Strike, Death Mark, Riposte, Cold Blood, Blade Flurry, Adrenaline Rush, Premeditation, Preparation, Vanish. Uniquement ceux que vous connaissez.
 - **Icônes utilitaires** : Kick, Gouge, Kidney Shot, Blind, Evasion, Sprint, Feint, Redirect. En camouflage, la ligne passe à vos ouvertures.
+- **Bijoux et consommables** : bijoux utilisables, potions, pierre de soins, bandages, Thé de chardon, avec leur recharge et le nombre restant.
 - **Barre d'incantation de la cible**, avec Kick qui s'illumine en rouge pendant l'incantation.
 - **Rappel de poison manquant** hors combat.
 - **Raccourcis clavier** dans le coin de chaque icône, lus sur vos barres d'action (macros comprises).
@@ -34,8 +35,9 @@ Un changement de talents ou de double spécialisation reconstruit le HUD tout se
 
 - **Onglet Disposition** (`/surin layout`) : les lignes sont dessinées sous forme de bandes d'icônes. Cliquez une icône, cliquez l'endroit où la mettre. Deux clics, n'importe quel ordre, n'importe quelle ligne.
 - **Mode édition à la souris** (`/surin unlock`) : déplacez tout le HUD, ou glissez une icône sur une ligne ou n'importe où à l'écran.
+- **Lignes ou colonnes** : la rotation, les utilitaires et les objets restent dans le HUD ou se détachent en ligne ou en colonne, où vous voulez, avec le nombre d'icônes par ligne de votre choix.
 - Chaque ligne se désactive ou se redimensionne. Échelle, largeur, opacité en combat et au repos, thème de couleur, couleur et taille des surbrillances.
-- Affichez ou masquez chaque sort par build. Ajoutez vos propres identifiants de sort (raciaux, bijoux à recharge).
+- Affichez ou masquez chaque sort par build. Ajoutez vos propres identifiants de sort (raciaux) ou d'objet.
 - Interface en français et en anglais.
 
 ## Commandes
@@ -58,7 +60,7 @@ Les timers de buffs et de débuffs viennent de l'affichage d'auras du jeu : ils 
 - Voleur uniquement : l'addon reste inactif sur les autres classes.
 - Un changement de disposition fait en combat est appliqué à la fin du combat.
 - Pas de chiffres sur les icônes de recharge ? Activez « Afficher les chiffres des temps de recharge » dans les options du jeu (Barres d'action).
-- Pas encore couvert : Thé de chardon et autres objets, procs de bijoux, conseil unique « prochain sort ».
+- Pas encore couvert : procs de bijoux, conseil unique « prochain sort ».
 
 ## Retours
 

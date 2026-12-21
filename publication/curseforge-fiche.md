@@ -15,6 +15,6 @@
 | Type de fichier | Beta pour le premier envoi, Release une fois validé en combat et en donjon |
 | Notes de version | la section la plus récente de `CHANGELOG.md` |
 
-## À fournir toi-même
+## Captures d'écran
 
-- Deux ou trois captures d'écran en jeu : le HUD en combat, l'onglet Layout, le mode édition.
+Dans `screenshots/` : le HUD (`hud-combat.png`) et chaque onglet des options (`options-*.png`), pris en version 1.3.2-beta1. L'onglet Layout est à refaire après la 1.5.0 (nouveaux boutons), et le mode édition reste à prendre.

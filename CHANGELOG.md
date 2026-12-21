@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0
+
+- New row for trinkets and consumables, under the utility row: on-use trinkets (moved out of the rotation row), then what you carry, with the number left: best healing potion, healthstone, best bandage, Thistle Tea, Free Action, Limited Invulnerability, Swiftness and Restorative potions. All potions share one cooldown. Hide any of them in the Spells tab, add others by item id, or switch the whole row off in the Modules tab.
+- Icons per line: in the Layout tab, the - and + buttons set how many icons the rotation, utility and items rows put on each line, or in each column for a detached column; the rest goes to the next line or column. Shift + wheel on a detached row's green bar does the same.
+- The items row can be detached as a row or a column, like the two others.
+
 ## 1.4.0
 
 - On-use trinkets: any trinket with a "Use:" effect, in either slot, gets an icon in the rotation / burst row after Vanish, with the item's picture, its cooldown and its key. Passive trinkets are left out. If the game hides item cooldowns in combat, Surin follows your use and the length read the previous time (learned once per trinket, for all your characters). A trinket can be hidden in the Spells tab.

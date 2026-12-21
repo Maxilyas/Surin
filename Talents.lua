@@ -129,13 +129,17 @@ local function mainHandIsDagger()
 end
 
 ---------------------------------------------------------------------------
--- Trinkets: the on-use trinkets worn right now.
--- ns.trinkets[key] = { slot, key, order, itemID, spellID } (key: "trinket13")
--- A trinket without a "Use:" spell (passive) is left out.
+-- Items: the on-use trinkets worn, the consumables carried and the extra
+-- items the player listed. ns.items[key] = { key, kind, order, group,
+-- itemID, spellID, slot, def } with kind "trinket" | "consumable" |
+-- "custom". Keys: "trinket13" / "trinket14" (slot), the consumable kind
+-- ("healingPotion"...), "item" .. id for an extra item.
 ---------------------------------------------------------------------------
-ns.trinkets = {}
-ns.trinketBySpell = {}        -- use spell id -> trinket key (casts)
-ns.trinketsPending = false    -- an item whose data was not loaded yet
+ns.items = {}
+ns.itemBySpell = {}           -- use spell id -> item key (casts)
+ns.itemKeyByID = {}           -- item id -> item key (key labels, any rank)
+ns.itemsPending = false       -- an item whose data was not loaded yet
+ns.itemsHidden = false        -- the game hid the bag counts at the last look
 
 local function itemSpell(itemID)
     local getSpell = (C_Item and C_Item.GetItemSpell) or GetItemSpell
@@ -144,30 +148,100 @@ local function itemSpell(itemID)
     return Num(spellID)
 end
 
-local function refreshTrinkets()
-    local list, bySpell = ns.trinkets, ns.trinketBySpell
-    for k in pairs(list) do list[k] = nil end
+-- An item whose data is not loaded yet is read again once it arrives.
+local function waitFor(itemID)
+    if C_Item and C_Item.IsItemDataCachedByID and Bool(Call(C_Item.IsItemDataCachedByID, itemID)) == false then
+        ns.itemsPending = true
+        if C_Item.RequestLoadItemDataByID then Call(C_Item.RequestLoadItemDataByID, itemID) end
+    end
+end
+
+-- How many are in the bags: a number, or false when the game hides it.
+local function bagCount(itemID)
+    local getCount = (C_Item and C_Item.GetItemCount) or GetItemCount
+    if not getCount then return 0 end
+    local n = Num(Call(getCount, itemID))
+    if n == nil then
+        ns.itemsHidden = true
+        return false
+    end
+    return n
+end
+
+local function parseIDs(text)
+    local list = {}
+    for token in tostring(text or ""):gmatch("%d+") do
+        local id = tonumber(token)
+        if id and id > 0 then list[#list + 1] = id end
+    end
+    return list
+end
+
+local function refreshItems()
+    local previous, list = ns.items, {}
+    local bySpell, byID = ns.itemBySpell, ns.itemKeyByID
     for k in pairs(bySpell) do bySpell[k] = nil end
-    ns.trinketsPending = false
+    for k in pairs(byID) do byID[k] = nil end
+    ns.itemsPending, ns.itemsHidden = false, false
+    local function add(item)
+        list[item.key] = item
+        bySpell[item.spellID] = item.key
+        byID[item.itemID] = byID[item.itemID] or item.key
+    end
     for _, slot in ipairs(ns.TRINKET_SLOTS) do
         local itemID = Num(Call(GetInventoryItemID, "player", slot.slot))
         if itemID then
             local spellID = itemSpell(itemID)
             if spellID then
-                list[slot.key] = { slot = slot.slot, key = slot.key, order = slot.order, itemID = itemID, spellID = spellID }
-                bySpell[spellID] = slot.key
-            elseif C_Item and C_Item.IsItemDataCachedByID and Bool(Call(C_Item.IsItemDataCachedByID, itemID)) == false then
-                -- Not loaded yet: its spell is read again once the data arrives.
-                ns.trinketsPending = true
-                if C_Item.RequestLoadItemDataByID then Call(C_Item.RequestLoadItemDataByID, itemID) end
+                add({ key = slot.key, kind = "trinket", order = slot.order, group = slot.key, slot = slot.slot,
+                    itemID = itemID, spellID = spellID })
+            else
+                waitFor(itemID)
             end
         end
     end
+    for _, def in ipairs(ns.CONSUMABLES) do
+        for _, id in ipairs(def.ids) do byID[id] = def.key end
+        local chosen
+        for _, id in ipairs(def.ids) do
+            local count = bagCount(id)
+            if count == false then
+                -- Counts hidden right now: keep what was shown.
+                chosen = previous[def.key] and previous[def.key].itemID
+                break
+            end
+            if count > 0 then chosen = id break end
+        end
+        if chosen then
+            local spellID = itemSpell(chosen)
+            if spellID then
+                add({ key = def.key, kind = "consumable", order = def.order, group = def.group, itemID = chosen,
+                    spellID = spellID, def = def })
+            else
+                waitFor(chosen)
+            end
+        end
+    end
+    for index, id in ipairs(parseIDs(ns.db and ns.db.customItems)) do
+        local key = "item" .. id
+        local count = bagCount(id)
+        local have = (count == false and previous[key] ~= nil) or (count and count > 0)
+            or (C_Item and C_Item.IsEquippedItem and Bool(Call(C_Item.IsEquippedItem, id)) == true)
+        if have and not list[key] then
+            local spellID = itemSpell(id)
+            if spellID then
+                add({ key = key, kind = "custom", order = 100 + index, group = key, itemID = id, spellID = spellID })
+            else
+                waitFor(id)
+            end
+        end
+    end
+    ns.items = list
 end
 
--- Is the icon of this trinket slot shown? Unticked in the Spells tab = never.
-function ns.TrinketShown(key)
-    if not ns.trinkets[key] then return false end
+-- Is this item's icon shown? Unticked in the Spells tab = never.
+function ns.ItemShown(key)
+    if not ns.items[key] then return false end
     return ns.BuildDB().spells[key] ~= false
 end
 
@@ -266,10 +340,10 @@ local function signature()
     for key in pairs(ns.TALENTS) do parts[#parts + 1] = key .. ":" .. tostring(ns.talents[key] or 0) end
     table.sort(parts)
     parts[#parts + 1] = ns.daggers and "D" or "d"
-    for _, slot in ipairs(ns.TRINKET_SLOTS) do
-        local t = ns.trinkets[slot.key]
-        parts[#parts + 1] = slot.key .. "=" .. (t and (t.itemID .. ":" .. t.spellID) or "-")
-    end
+    local items = {}
+    for key, item in pairs(ns.items) do items[#items + 1] = key .. "=" .. item.itemID .. ":" .. item.spellID end
+    table.sort(items)
+    parts[#parts + 1] = table.concat(items, ";")
     return table.concat(parts, ",")
 end
 
@@ -279,7 +353,7 @@ local function refreshAll()
     refreshTalents()
     refreshKnown()
     ns.daggers = mainHandIsDagger()
-    refreshTrinkets()
+    refreshItems()
     ns.build = detectBuild()
     ns.builderKey = ns.build.builder(ns.talents, ns.daggers)
     lastSignature = signature()
@@ -330,7 +404,15 @@ ns.On("PLAYER_EQUIPMENT_CHANGED", function(slot)
     slot = Num(slot)
     if slot == nil or slot == 16 or slot == 17 or slot == 13 or slot == 14 then queueCheck() end
 end)
--- A trinket's data arrived after it was first read.
+-- An item's data arrived after it was first read.
 ns.On("GET_ITEM_INFO_RECEIVED", function()
-    if ns.trinketsPending then queueCheck() end
+    if ns.itemsPending then queueCheck() end
 end)
+-- Consumables used up, looted or bought.
+ns.On("BAG_UPDATE_DELAYED", queueCheck)
+-- Bag counts hidden during a fight or a match: look again afterwards.
+local function lookAgain()
+    if ns.itemsHidden and not ns.Restriction() then queueCheck() end
+end
+ns.Listen("COMBAT", function(inCombat) if not inCombat then lookAgain() end end)
+ns.Listen("RESTRICTION", lookAgain)

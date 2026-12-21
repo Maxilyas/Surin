@@ -115,11 +115,30 @@ ns.OPENER_EXTRA = { premeditation = 1, distract = 6, sprint = 7 }
 
 -- On-use trinkets: one icon per trinket slot, shown while the item worn
 -- there has a "Use:" effect, whatever the item. Keyed by slot ("trinket13",
--- "trinket14") so a place chosen for it survives a trinket swap. They join
--- the rotation / burst row after Vanish.
+-- "trinket14") so a place chosen for it survives a trinket swap. They open
+-- the items row.
 ns.TRINKET_SLOTS = {
-    { slot = 13, key = "trinket13", order = 11 },
-    { slot = 14, key = "trinket14", order = 12 },
+    { slot = 13, key = "trinket13", order = 1 },
+    { slot = 14, key = "trinket14", order = 2 },
+}
+
+-- Consumables, in the items row after the trinkets: one icon per kind,
+-- shown while one is in the bags, for the first of its list found there
+-- (best first; battleground-only versions last). group: kinds that share
+-- one cooldown (every potion shares the potion cooldown). label: text key
+-- when the kind covers several items; else the item's own name is used.
+ns.CONSUMABLES = {
+    { key = "healingPotion", order = 3, group = "potion", label = "HEALING_POTION",
+        ids = { 13446, 3928, 1710, 929, 858, 118, 18839, 17348, 17349 } },
+    { key = "healthstone", order = 4, group = "healthstone", label = "HEALTHSTONE",
+        ids = { 19013, 19012, 9421, 19011, 19010, 5510, 19009, 19008, 5509, 19007, 19006, 5511, 19005, 19004, 5512 } },
+    { key = "bandage", order = 5, group = "bandage", label = "BANDAGE",
+        ids = { 14530, 14529, 8545, 8544, 6451, 6450, 3531, 3530, 2581, 1251, 19307, 19066, 19067, 19068 } },
+    { key = "thistleTea", order = 6, group = "thistleTea", ids = { 7676 } },
+    { key = "freeAction", order = 7, group = "potion", ids = { 5634 } },
+    { key = "invulnerability", order = 8, group = "potion", ids = { 3387 } },
+    { key = "swiftness", order = 9, group = "potion", ids = { 2459 } },
+    { key = "restorative", order = 10, group = "potion", ids = { 9030 } },
 }
 
 -- Reverse map: any rank id -> spell key.

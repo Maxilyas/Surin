@@ -13,6 +13,7 @@ Made for **WoW Forever** (1.60.x), where WeakAuras is not available.
 - **Active buffs and crowd control**: Blade Flurry, Adrenaline Rush, Cold Blood, Evasion, Sprint... and your stuns on the target, shown only while they last.
 - **Rotation and burst icons**: Shank, Ghostly Strike, Death Mark, Riposte, Cold Blood, Blade Flurry, Adrenaline Rush, Premeditation, Preparation, Vanish. Only the ones you know.
 - **Utility icons**: Kick, Gouge, Kidney Shot, Blind, Evasion, Sprint, Feint, Redirect. While stealthed the row switches to your openers.
+- **Trinkets and consumables**: on-use trinkets, potions, healthstone, bandages, Thistle Tea, with their cooldown and how many are left.
 - **Target cast bar**, with Kick lighting up in red while the target casts.
 - **Missing poison reminder** out of combat.
 - **Key bindings** in the corner of each icon, read from your action bars (macros included).
@@ -34,8 +35,9 @@ Switching talents or dual spec rebuilds the HUD on its own. Each build keeps its
 
 - **Layout tab** (`/surin layout`): the rows are shown as strips of icons. Click an icon, click where it should go. Two clicks, any order, any row.
 - **Mouse edit mode** (`/surin unlock`): drag the whole HUD, or drag any single icon onto a row or anywhere on screen.
+- **Rows or columns**: rotation, utility and items stay in the HUD or detach as a row or a column, anywhere, with as many icons per line as you like.
 - Every row can be switched off or resized. Scale, width, opacity in and out of combat, colour theme, highlight colour and size.
-- Show or hide any spell per build. Add your own spell ids (racials, trinkets with a cooldown).
+- Show or hide any spell per build. Add your own spell ids (racials) or item ids.
 - English and French interface.
 
 ## Commands
@@ -58,7 +60,7 @@ Buff and debuff timers come from the game's own aura display, so they follow mis
 - Rogue only: the addon stays idle on other classes.
 - Layout changes made in combat are applied when combat ends.
 - No numbers on the cooldown icons? Enable "Show Numbers for Cooldowns" in the game's Action Bars options.
-- Not covered yet: Thistle Tea and other items, trinket procs, a single "next spell" suggestion.
+- Not covered yet: trinket procs, a single "next spell" suggestion.
 
 ## Feedback
 

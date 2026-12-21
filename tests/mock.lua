@@ -420,7 +420,14 @@ C_AddOns = { LoadAddOn = function() return true end, IsAddOnLoaded = function() 
     GetAddOnMetadata = function(_, field) if field == "Version" then return M.tocVersion or "@project-version@" end end }
 -- Items: M.items[itemID] = { name, spell = use spell id or nil }.
 -- M.itemCooldowns[itemID] = { start, duration } (hidden in combat).
-M.items, M.itemCooldowns = {}, {}
+-- M.bags[itemID] = how many are carried (hidden in combat).
+M.items, M.itemCooldowns, M.bags, M.macroItems = {}, {}, {}, {}
+function GetMacroItem(index)
+    local id = M.macroItems[index]
+    if not id then return nil end
+    return "item", "|cffffffff|Hitem:" .. id .. "::::::::60:::::|h[item]|h|r"
+end
+function IsShiftKeyDown() return M.shift or false end
 C_Item = {
     GetItemInfoInstant = function(id) return id, "Weapon", "Dagger", "INVTYPE_WEAPON", 1, 2, M.player.mainHandDagger and 15 or 7 end,
     GetItemSpell = function(id)
@@ -430,8 +437,14 @@ C_Item = {
     end,
     GetItemCooldown = function(id)
         local cd = M.itemCooldowns[id]
+        if cd == "held" then return 0, 0, 0 end      -- used, the cooldown starts later
         if not cd or cd[1] + cd[2] <= M.time then return S(0), S(0), S(1) end
         return S(cd[1]), S(cd[2]), S(1)
+    end,
+    GetItemCount = function(id) return S(M.bags[id] or 0) end,
+    IsEquippedItem = function(id)
+        for _, worn in pairs(M.player.equipped or {}) do if worn == id then return true end end
+        return false
     end,
     IsUsableItem = function(id) return true, false end,
     GetItemIconByID = function(id) return 140000 + (id % 1000) end,

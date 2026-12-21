@@ -280,10 +280,10 @@ local function buildGeneral(panel)
     resetLayout:SetPoint("TOPLEFT", panel, "TOPLEFT", 290, y - 90)
 end
 
-local MODULE_ORDER = { "buffs", "tiles", "combo", "energy", "swing", "main", "util", "castbar", "poisons" }
+local MODULE_ORDER = { "buffs", "tiles", "combo", "energy", "swing", "main", "util", "items", "castbar", "poisons" }
 local SIZE_RANGE = {
     buffs = { 14, 40 }, tiles = { 20, 56 }, combo = { 6, 24 }, energy = { 8, 32 }, swing = { 3, 14 },
-    main = { 20, 56 }, util = { 16, 48 }, castbar = { 8, 24 },
+    main = { 20, 56 }, util = { 16, 48 }, items = { 16, 48 }, castbar = { 8, 24 },
 }
 
 local function buildModules(panel)
@@ -334,7 +334,7 @@ local function fillSpells(panel)
             row = check(panel, text, function() return holder.get() end, function(v) holder.set(v) end,
                 function() return holder.auto() end)
             row.holder = holder
-            row:SetSize(170, 16)
+            row:SetSize(136, 16)
             spellRows[used] = row
         end
         row.holder.get, row.holder.set, row.holder.auto = get, set, autoValue
@@ -357,10 +357,10 @@ local function fillSpells(panel)
 
     local groups = {
         { title = L.ROW_main, row = "main", x = 0 },
-        { title = L.ROW_util, row = "util", x = 185 },
-        { title = L.ROW_opener, row = "opener", x = 370 },
+        { title = L.ROW_util, row = "util", x = 141 },
+        { title = L.ROW_opener, row = "opener", x = 282 },
     }
-    local lowest, utilBottom = 0, -40
+    local lowest = 0
     for _, group in ipairs(groups) do
         header(group.title, group.x, -22)
         local list = {}
@@ -383,41 +383,47 @@ local function fillSpells(panel)
             row:SetPoint("TOPLEFT", panel, "TOPLEFT", group.x, y)
             y = y - 17
         end
-        if group.row == "util" then utilBottom = y end
         if y < lowest then lowest = y end
     end
 
-    -- On-use trinkets worn now, under the utility column: shown unless unticked.
-    local any = false
-    for _, slot in ipairs(ns.TRINKET_SLOTS) do
-        if ns.trinkets[slot.key] then any = true end
+    -- Items: trinkets worn, consumables, extra items. Shown unless unticked;
+    -- the potion / healthstone / bandage kinds are listed even when none is
+    -- carried, the others only while they are there.
+    header(L.ROW_items, 423, -22)
+    local items, listed = {}, {}
+    for key, item in pairs(ns.items) do
+        items[#items + 1] = { key = key, order = item.order, itemID = item.itemID, label = item.def and item.def.label }
+        listed[key] = true
     end
-    local trinketHeader = panel["header185.5"]
-    if trinketHeader then trinketHeader:Hide() end
-    if any then
-        local ty = utilBottom - 8
-        header(L.TRINKETS, 185.5, ty)
-        panel["header185.5"]:Show()
-        ty = ty - 18
-        for _, slot in ipairs(ns.TRINKET_SLOTS) do
-            local trinket, key = ns.trinkets[slot.key], slot.key
-            if trinket then
-                local name = C_Item and C_Item.GetItemNameByID and ns.Plain(ns.Call(C_Item.GetItemNameByID, trinket.itemID))
-                local row = nextRow(name or (L.TRINKET .. " #" .. trinket.itemID),
-                    function() return ns.BuildDB().spells[key] end,
-                    function(v) ns.BuildDB().spells[key] = v apply() end,
-                    function() return true end)
-                row:ClearAllPoints()
-                row:SetPoint("TOPLEFT", panel, "TOPLEFT", 185, ty)
-                ty = ty - 17
-            end
+    for _, def in ipairs(ns.CONSUMABLES) do
+        if def.label and not listed[def.key] then
+            items[#items + 1] = { key = def.key, order = def.order, label = def.label }
         end
-        if ty < lowest then lowest = ty end
     end
+    table.sort(items, function(a, b)
+        if a.order ~= b.order then return a.order < b.order end
+        return a.key < b.key
+    end)
+    local iy = -40
+    for _, entry in ipairs(items) do
+        local key = entry.key
+        local text = entry.label and L[entry.label]
+        if not text and C_Item and C_Item.GetItemNameByID then
+            text = ns.Plain(ns.Call(C_Item.GetItemNameByID, entry.itemID))
+        end
+        local row = nextRow(text or ("#" .. tostring(entry.itemID)),
+            function() return ns.BuildDB().spells[key] end,
+            function(v) ns.BuildDB().spells[key] = v apply() end,
+            function() return true end)
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", panel, "TOPLEFT", 423, iy)
+        iy = iy - 17
+    end
+    if iy < lowest then lowest = iy end
 
     -- Maintenance tiles under the opener column
     local y = -40 - 17 * 5
-    header(L.ROW_tiles, 370.5, y)
+    header(L.ROW_tiles, 282.5, y)
     y = y - 18
     for _, key in ipairs(ns.TILE_ORDER) do
         local def = ns.AURAS[key]
@@ -435,7 +441,7 @@ local function fillSpells(panel)
                     return false
                 end)
             row:ClearAllPoints()
-            row:SetPoint("TOPLEFT", panel, "TOPLEFT", 370, y)
+            row:SetPoint("TOPLEFT", panel, "TOPLEFT", 282, y)
             y = y - 17
         end
     end
@@ -449,8 +455,10 @@ local function buildSpells(panel)
     help:SetWidth(540)
     local buffs = edit(panel, L.CUSTOM_BUFFS, function() return ns.db.customBuffs end, function(v) ns.db.customBuffs = v apply() end)
     local spells = edit(panel, L.CUSTOM_SPELLS, function() return ns.db.customSpells end, function(v) ns.db.customSpells = v apply() end)
-    buffs:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 0, 44)
-    spells:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 0, 0)
+    local items = edit(panel, L.CUSTOM_ITEMS, function() return ns.db.customItems end, function(v) ns.db.customItems = v apply() end)
+    buffs:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 0, 84)
+    spells:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 0, 42)
+    items:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 0, 0)
     controls[#controls + 1] = function()
         if panel:IsShown() then fillSpells(panel) end
     end
@@ -499,8 +507,8 @@ end
 -- Layout tab: the HUD's rows drawn as strips of icons. Two clicks move an
 -- icon: the icon to move, then the icon it goes in front of (or "+").
 ---------------------------------------------------------------------------
-local arrange = { buttons = {}, headers = {}, modes = {}, selected = nil, bad = false }
-local STRIPS = { "tiles", "main", "util", "opener", "free" }
+local arrange = { buttons = {}, headers = {}, modes = {}, steppers = {}, selected = nil, bad = false }
+local STRIPS = { "tiles", "main", "util", "opener", "items", "free" }
 local STRIP_SIZE, STRIP_GAP = 28, 4
 
 local function fillArrange() end     -- defined below
@@ -525,6 +533,41 @@ local function modeButton(panel, rowName)
     b:SetHeight(16)
     arrange.modes[rowName] = b
     return b
+end
+
+-- "-  4 per line  +": icons per line (or per column) of a spell row.
+local MAX_PER_LINE = 20
+local function perLineText(rowName)
+    local layout = ns.RowLayout(rowName)
+    local n = tonumber(layout.perLine) or 0
+    if n <= 0 then return L.PER_LINE_AUTO end
+    return string.format(layout.mode == "column" and L.PER_COLUMN or L.PER_LINE, n)
+end
+local function perLineStepper(panel, rowName)
+    local s = arrange.steppers[rowName]
+    if s then return s end
+    s = CreateFrame("Frame", nil, panel)
+    s:SetSize(140, 16)
+    local function step(delta)
+        local layout = ns.RowLayout(rowName)
+        local n = (tonumber(layout.perLine) or 0) + delta
+        layout.perLine = math.max(0, math.min(MAX_PER_LINE, n))
+        s.text:SetText(perLineText(rowName))
+        apply()
+    end
+    local minus = button(s, "-", 18, function() step(-1) end)
+    minus:SetHeight(16)
+    minus:SetPoint("LEFT", s, "LEFT", 0, 0)
+    local plus = button(s, "+", 18, function() step(1) end)
+    plus:SetHeight(16)
+    plus:SetPoint("RIGHT", s, "RIGHT", 0, 0)
+    local text = label(s, "", 10, 0.85, 0.87, 0.9)
+    text:SetPoint("LEFT", minus, "RIGHT", 2, 0)
+    text:SetPoint("RIGHT", plus, "LEFT", -2, 0)
+    text:SetJustifyH("CENTER")
+    s.text = text
+    arrange.steppers[rowName] = s
+    return s
 end
 
 local function arrangeClick(b)
@@ -574,9 +617,15 @@ local function arrangeButton(panel, index)
     b.plus = plus
     b:SetScript("OnClick", arrangeClick)
     b:SetScript("OnEnter", function(self)
-        if GameTooltip and self.item and self.item.trinket then
+        if GameTooltip and self.item and self.item.item then
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            if pcall(GameTooltip.SetInventoryItem, GameTooltip, "player", self.item.trinket.slot) then GameTooltip:Show() end
+            local item, shown = self.item.item, nil
+            if item.slot then
+                shown = pcall(GameTooltip.SetInventoryItem, GameTooltip, "player", item.slot)
+            else
+                shown = pcall(GameTooltip.SetItemByID, GameTooltip, item.itemID)
+            end
+            if shown then GameTooltip:Show() end
         elseif GameTooltip and self.item and self.item.spellID then
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
             if pcall(GameTooltip.SetSpellByID, GameTooltip, self.item.spellID) then GameTooltip:Show() end
@@ -593,7 +642,8 @@ fillArrange = function()
     if not panel or not Edit or not ns.modules.main or not ns.modules.main.sets then return end
     for _, b in ipairs(arrange.buttons) do b:Hide() end
     local selected = arrange.selected
-    local titles = { tiles = L.ROW_tiles, main = L.ROW_main, util = L.ROW_util, opener = L.ROW_opener, free = L.ROW_free }
+    local titles = { tiles = L.ROW_tiles, main = L.ROW_main, util = L.ROW_util, opener = L.ROW_opener,
+        items = L.ROW_items, free = L.ROW_free }
     local perLine = math.max(1, math.floor((560 + STRIP_GAP) / (STRIP_SIZE + STRIP_GAP)))
     local used, y = 0, -46
     local stillThere = false
@@ -611,12 +661,17 @@ fillArrange = function()
             header:ClearAllPoints()
             header:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, y)
             header:Show()
-            if rowName == "main" or rowName == "util" then
+            if rowName == "main" or rowName == "util" or rowName == "items" then
                 local mode = modeButton(panel, rowName)
                 mode.text:SetText(L["ROW_MODE_" .. (ns.RowLayout(rowName).mode or "stack")])
                 mode:ClearAllPoints()
                 mode:SetPoint("TOPRIGHT", panel, "TOPLEFT", 556, y + 2)
                 mode:Show()
+                local stepper = perLineStepper(panel, rowName)
+                stepper.text:SetText(perLineText(rowName))
+                stepper:ClearAllPoints()
+                stepper:SetPoint("TOPRIGHT", panel, "TOPLEFT", 352, y + 2)
+                stepper:Show()
             end
             y = y - 16
             local count = 0
@@ -630,7 +685,7 @@ fillArrange = function()
             for _, item in ipairs(items) do
                 used = used + 1
                 local b = arrangeButton(panel, used)
-                b.item = { itemID = item.itemID, extra = item.extra, spellID = item.spellID, trinket = item.trinket }
+                b.item = { itemID = item.itemID, extra = item.extra, spellID = item.spellID, item = item.item }
                 b.rowName = rowName
                 local texture = item.iconTexture
                     or (item.spellID and C_Spell and C_Spell.GetSpellTexture and ns.Call(C_Spell.GetSpellTexture, item.spellID))
@@ -734,7 +789,7 @@ end
 
 local function createWindow()
     window = CreateFrame("Frame", "SurinOptions", UIParent)
-    window:SetSize(600, 500)
+    window:SetSize(600, 560)
     window:SetPoint("CENTER", UIParent, "CENTER", 0, 60)
     window:SetFrameStrata("DIALOG")
     window:SetMovable(true)

@@ -1,4 +1,5 @@
--- On-use trinkets, and spell rows detached from the HUD (row or column).
+-- The items row (on-use trinkets, consumables), icons per line, and rows
+-- detached from the HUD (row or column).
 TESTDIR = arg[1]
 local ADDONDIR = arg[2]
 dofile(TESTDIR .. "/mock.lua")
@@ -10,9 +11,21 @@ M.player.talents = { [13877] = 1, [13750] = 1 }      -- Combat - Sinister Strike
 M.items[50001] = { name = "Earthstrike", spell = 60001 }
 M.items[50002] = { name = "Hand of Justice" }
 M.player.equipped = { [13] = 50001, [14] = 50002 }
--- The on-use trinket sits on the bottom-left bar (slot 64), bound to T.
+-- Consumables: two healing potions (Major is the best), a bandage, a Free
+-- Action Potion; no healthstone.
+M.items[13446] = { name = "Major Healing Potion", spell = 17534 }
+M.items[3928] = { name = "Superior Healing Potion", spell = 11387 }
+M.items[14530] = { name = "Heavy Runecloth Bandage", spell = 18610 }
+M.items[5634] = { name = "Free Action Potion", spell = 6615 }
+M.items[9421] = { name = "Major Healthstone", spell = 11732 }
+M.items[8529] = { name = "Noggenfogger Elixir", spell = 16589 }
+M.bags = { [13446] = 2, [3928] = 5, [14530] = 12, [5634] = 1 }
+-- The on-use trinket sits on the bottom-left bar (slot 64), bound to T; the
+-- potion is used by a macro (slot 65), bound to Y.
 M.actions[64] = { "item", 50001 }
-M.bindings = { MULTIACTIONBAR1BUTTON4 = "T" }
+M.actions[65] = { "macro", 3 }
+M.macroItems[3] = 13446
+M.bindings = { MULTIACTIONBAR1BUTTON4 = "T", MULTIACTIONBAR1BUTTON5 = "Y" }
 
 local ns = {}
 for line in io.lines(ADDONDIR .. "/Surin.toc") do
@@ -39,15 +52,18 @@ local function rebuild()
 end
 local function near(a, b) return a and b and math.abs(a - b) < 0.6 end
 
+-- Settings saved by 1.4.0: the rotation row had been reordered, trinket included.
+SurinCharDB = { builds = { combatSwords = { place = { trinket13 = { row = "main", order = 3 } } } } }
 M.fire("PLAYER_LOGIN")
 M.advance(1)
 print("main: " .. keys("main") .. " | util: " .. keys("util"))
 
 -- 1. Trinkets --------------------------------------------------------------------
-local t = icon("main", "trinket13")
-check("on-use trinket shown in the rotation row", t ~= nil, keys("main"))
-check("passive trinket not shown", icon("main", "trinket14") == nil)
-check("trinket comes after Vanish", keys("main"):find("vanish trinket13", 1, true) ~= nil, keys("main"))
+local t = icon("items", "trinket13")
+check("on-use trinket shown in the items row, not in the rotation", t ~= nil and not keys("main"):find("trinket"), keys("main"))
+check("passive trinket not shown", icon("items", "trinket14") == nil)
+check("items row: trinket, best potion, bandage, other potions carried",
+    keys("items") == "trinket13 healingPotion bandage freeAction", keys("items"))
 check("trinket shows the item's picture", t and t.icon.__texture == 140001, t and t.icon.__texture)
 check("trinket key label from the bar (item action)", t and t.keyText.__text == "T", t and t.keyText.__text)
 check("trinket ready", t and t.cdState == "ready" and t.look == "ready", t and t.cdState)
@@ -86,20 +102,154 @@ M.advance(0.5)
 -- Unticked in the Spells tab: never shown.
 ns.BuildDB().spells.trinket13 = false
 rebuild()
-check("unticked trinket hidden", icon("main", "trinket13") == nil, keys("main"))
+check("unticked trinket hidden", icon("items", "trinket13") == nil, keys("items"))
 ns.BuildDB().spells.trinket13 = nil
 rebuild()
-check("trinket back when set to automatic", icon("main", "trinket13") ~= nil)
+check("trinket back when set to automatic", icon("items", "trinket13") ~= nil)
 
 -- Swapping trinkets: the on-use one goes to the bottom slot.
 M.player.equipped = { [13] = 50002, [14] = 50001 }
 M.fire("PLAYER_EQUIPMENT_CHANGED", 13)
 M.fire("PLAYER_EQUIPMENT_CHANGED", 14)
 M.advance(1)
-check("after a swap: bottom slot shown, top slot gone", icon("main", "trinket14") ~= nil and icon("main", "trinket13") == nil, keys("main"))
+check("after a swap: bottom slot shown, top slot gone", icon("items", "trinket14") ~= nil and icon("items", "trinket13") == nil, keys("items"))
 M.player.equipped = { [13] = 50001, [14] = 50002 }
 M.fire("PLAYER_EQUIPMENT_CHANGED", 13)
 M.advance(1)
+
+-- 1b. Consumables --------------------------------------------------------------
+local potion, bandage, fap = icon("items", "healingPotion"), icon("items", "bandage"), icon("items", "freeAction")
+check("best healing potion chosen, with its count", potion.item.itemID == 13446 and potion.label.__text == "2", potion.label.__text)
+check("bandage count", bandage.label.__text == "12", bandage.label.__text)
+check("no count on a trinket", (icon("items", "trinket13").label.__text or "") == "")
+check("potion key read through its macro", potion.keyText.__text == "Y", potion.keyText.__text)
+check("no healthstone carried: no icon", icon("items", "healthstone") == nil)
+
+-- Drunk out of combat: every potion shares the cooldown, and it is learned.
+M.itemCooldowns[13446], M.itemCooldowns[5634] = { M.time, 120 }, { M.time, 120 }
+M.bags[13446] = 1
+M.cast(17534)
+M.fire("BAG_UPDATE_DELAYED")
+M.advance(1)
+check("potion cooling, one left", potion.cdState == "cooling" and potion.label.__text == "1", potion.label.__text)
+check("the other potion cools too, the bandage does not", fap.cdState == "cooling" and bandage.cdState == "ready")
+M.advance(121)
+check("potions ready again", potion.cdState == "ready" and fap.cdState == "ready")
+
+-- Drunk in a fight: cooldowns and counts are hidden there.
+M.setCombat(true)
+M.advance(0.3)
+M.itemCooldowns[13446], M.itemCooldowns[5634] = { M.time, 120 }, { M.time, 120 }
+M.bags[13446] = 0
+M.cast(17534)
+M.fire("BAG_UPDATE_DELAYED")
+M.advance(1)
+check("in combat: both potions cool from our record", potion.cdState == "cooling" and fap.cdState == "cooling", fap.cdState)
+check("in combat: hidden count still written", potion.label.__text == "0", potion.label.__text)
+check("in combat: the row keeps its icons", keys("items") == "trinket13 healingPotion bandage freeAction", keys("items"))
+M.setCombat(false)
+M.advance(1)
+potion = icon("items", "healingPotion")
+check("after the fight: next best potion takes over", potion and potion.item.itemID == 3928 and potion.label.__text == "5",
+    potion and potion.item.itemID)
+M.advance(121)
+
+-- A potion whose cooldown only starts later is not shown as ready.
+M.itemCooldowns[3928] = "held"
+M.fire("BAG_UPDATE_COOLDOWN")
+M.advance(0.2)
+check("potion held: not ready", potion.cdState == "cooling" and potion.look == "cooling", potion.cdState)
+M.itemCooldowns[3928] = nil
+M.advance(0.2)
+
+-- A warlock hands out a healthstone; an extra item is listed by its id.
+M.bags[9421], M.bags[8529] = 1, 3
+ns.db.customItems = "8529, 99999"
+M.fire("BAG_UPDATE_DELAYED")
+M.advance(1)
+check("healthstone and extra item appear", keys("items") == "trinket13 healingPotion healthstone bandage freeAction item8529", keys("items"))
+ns.db.customItems, M.bags[8529] = "", nil
+ns.BuildDB().spells.freeAction = false
+rebuild()
+check("unticked consumable hidden", icon("items", "freeAction") == nil, keys("items"))
+ns.BuildDB().spells.freeAction = nil
+rebuild()
+
+-- 1c. Icons per line -------------------------------------------------------------
+local function lines(rowName)          -- icons on each line, top to bottom
+    local row, order, count = ns.modules[rowName], {}, {}
+    for _, i in ipairs(row.sets[row.activeSet]) do
+        local _, y = i:GetCenter()
+        y = math.floor(y + 0.5)
+        if not count[y] then count[y] = 0 order[#order + 1] = y end
+        count[y] = count[y] + 1
+    end
+    local out = {}
+    for _, y in ipairs(order) do out[#out + 1] = count[y] end
+    return table.concat(out, "+")
+end
+local function columns(rowName)        -- icons in each column, left to right
+    local row, order, count = ns.modules[rowName], {}, {}
+    for _, i in ipairs(row.sets[row.activeSet]) do
+        local x = math.floor(i:GetCenter() + 0.5)
+        if not count[x] then count[x] = 0 order[#order + 1] = x end
+        count[x] = count[x] + 1
+    end
+    local out = {}
+    for _, x in ipairs(order) do out[#out + 1] = count[x] end
+    return table.concat(out, "+")
+end
+check("8 utility icons on one line by default", lines("util") == "8", lines("util"))
+local oneLine = SurinHUD:GetHeight()
+ns.RowLayout("util").perLine = 3
+rebuild()
+check("3 per line in the HUD: 3+3+2", lines("util") == "3+3+2", lines("util"))
+check("the HUD makes room for the extra lines", SurinHUD:GetHeight() > oneLine)
+check("the items row moves down, no overlap", ns.modules.items.frame:GetTop() <= ns.modules.util.frame:GetBottom() + 0.01)
+ns.RowLayout("util").mode = "row"
+rebuild()
+check("3 per line, detached row", lines("util") == "3+3+2", lines("util"))
+check("detached frame as big as the grid", ns.modules.util.frame:GetWidth() == 3 * 25 + 2 * 3 and ns.modules.util.frame:GetHeight() == 3 * 25 + 2 * 3)
+ns.RowLayout("util").mode = "column"
+rebuild()
+check("3 per column: three columns", columns("util") == "3+3+2", columns("util"))
+-- Dropping an icon in the second column.
+ns.db.locked = false
+ns.Fire("LOCK", false)
+M.advance(0.2)
+do
+    local set = ns.modules.util.sets.normal
+    local moved, target = set[8], set[5]
+    local tx, ty = target:GetCenter()
+    M.cursor.x, M.cursor.y = tx, ty + 5
+    moved.__scripts.OnDragStart(moved)
+    moved.__scripts.OnDragStop(moved)
+    M.advance(0.2)
+    check("icon dropped inside the second column", ns.modules.util.sets.normal[5].key == moved.key, keys("util"))
+    local h = ns.Edit.RowHandles.util
+    M.shift = true
+    h.__scripts.OnMouseWheel(h, 1)
+    M.shift = false
+    M.advance(0.2)
+    check("shift + wheel on the handle: 4 per column", ns.RowLayout("util").perLine == 4 and columns("util") == "4+4", columns("util"))
+end
+-- All three rows detached: none lands on another.
+ns.RowLayout("util").perLine = 0
+ns.RowLayout("main").mode, ns.RowLayout("items").mode = "column", "row"
+rebuild()
+do
+    local function apart(a, b)
+        a, b = ns.modules[a].frame, ns.modules[b].frame
+        return a:GetRight() <= b:GetLeft() or b:GetRight() <= a:GetLeft() or a:GetTop() <= b:GetBottom() or b:GetTop() <= a:GetBottom()
+    end
+    check("detached rows start apart from each other", apart("util", "main") and apart("util", "items") and apart("main", "items"))
+    check("items row starts under the HUD", ns.modules.items.frame:GetTop() < SurinHUD:GetBottom() + 0.01)
+end
+ns.RowLayout("main").mode, ns.RowLayout("util").mode, ns.RowLayout("items").mode = "stack", "stack", "stack"
+ns.ResetPlaces()
+ns.db.locked = true
+ns.Fire("LOCK", true)
+rebuild()
 
 -- 2. Rows: default stays inside the HUD ----------------------------------------
 local util, main = ns.modules.util, ns.modules.main
