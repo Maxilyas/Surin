@@ -244,7 +244,11 @@ M.setCombat(false)
 M.advance(0.5)
 
 -- Poison tile: pointless with Instant Poison only.
-check("poison tile kept while nothing is known", ns.TileShown("poison"))
+check("poison tile kept while the tooltips say nothing", ns.TileShown("poison"))
+M.tooltips = { [16] = { "Sword", "Sharpened (+8 Damage) (29 min)" }, [17] = { "Mace" } }
+M.fire("UNIT_INVENTORY_CHANGED", "player")
+M.advance(1)
+check("no poison at all: tile hidden", not ns.TileShown("poison") and tile("poison") == nil)
 M.tooltips = { [16] = { "Sword", "Spell8679 VI (25 min) (250 charges)" }, [17] = { "Mace", "Spell8679 VI (25 min)" } }
 M.fire("UNIT_INVENTORY_CHANGED", "player")
 M.advance(1)
@@ -258,6 +262,9 @@ M.tooltips[17] = { "Mace", "Spell2818 V (30 min)" }
 M.fire("UNIT_INVENTORY_CHANGED", "player")
 M.advance(1)
 check("deadly poison on one weapon: tile back", ns.TileShown("poison"))
+M.tooltips[17] = { "Mace" }
+M.advance(7)
+check("poison worn off without an event: noticed", not ns.TileShown("poison") and tile("poison") == nil)
 M.tooltips = { [16] = { "Sword", "Spell8679 VI" }, [17] = {} }
 M.fire("UNIT_INVENTORY_CHANGED", "player")
 M.advance(1)

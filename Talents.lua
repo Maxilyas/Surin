@@ -131,11 +131,10 @@ end
 ---------------------------------------------------------------------------
 -- Weapon poisons: do they leave a debuff on the target? Read from the
 -- weapons' tooltips, by the poisons' names in the client's language.
--- ns.poisonLasts: false only when Instant Poison is there and no other one;
--- unchanged when nothing can be told (no poison, hidden values).
+-- ns.poisonLasts: false with Instant Poison only, or no poison at all;
+-- unchanged when the tooltips cannot be read (hidden values).
 ---------------------------------------------------------------------------
 ns.poisonLasts = true
-local INSTANT_POISON = { 8679, 8680 }
 local LASTING_POISONS = { 2818, 13218, 3409, 5760 }      -- Deadly, Wound, Crippling, Mind-numbing
 
 local function weaponText(slot)
@@ -151,22 +150,25 @@ local function weaponText(slot)
     return table.concat(parts, "\n")
 end
 
+-- Does the text name one of these spells? nil when no name is known.
 local function namesOne(text, ids)
+    local found
     for _, id in ipairs(ids) do
         local name = C_Spell and C_Spell.GetSpellName and ns.Plain(Call(C_Spell.GetSpellName, id))
-        if type(name) == "string" and name ~= "" and text:find(name, 1, true) then return true end
+        if type(name) == "string" and name ~= "" then
+            if text:find(name, 1, true) then return true end
+            found = false
+        end
     end
-    return false
+    return found
 end
 
 local function refreshPoisons()
     if ns.Restriction() then return end
     local text = weaponText(16) .. "\n" .. weaponText(17)
-    if namesOne(text, LASTING_POISONS) then
-        ns.poisonLasts = true
-    elseif namesOne(text, INSTANT_POISON) then
-        ns.poisonLasts = false
-    end
+    if not text:find("%S") then return end
+    local lasts = namesOne(text, LASTING_POISONS)
+    if lasts ~= nil then ns.poisonLasts = lasts end
 end
 
 ---------------------------------------------------------------------------
@@ -452,6 +454,13 @@ ns.Listen("INIT", function()
     ns.OnUnit("UNIT_INVENTORY_CHANGED", "player", function()
         if not ns.InCombat() then queueCheck() end
     end)
+end)
+-- A poison that wears off, or a tooltip that was not ready at login.
+ns.Every(5, "poisons", function()
+    if ns.InCombat() then return end
+    local before = ns.poisonLasts
+    refreshPoisons()
+    if ns.poisonLasts ~= before then queueCheck() end
 end)
 -- An item's data arrived after it was first read.
 ns.On("GET_ITEM_INFO_RECEIVED", function()

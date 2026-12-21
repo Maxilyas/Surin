@@ -267,7 +267,7 @@ ns.BUILDS = {
 ns.TILE_RULES = {
     venom = function(T) return has(T, "venom") end,
     hemo = function(T) return has(T, "hemorrhage") end,
-    -- Pointless with Instant Poison alone: it leaves nothing on the target.
+    -- Only with a poison that leaves something on the target.
     poison = function() return ns.poisonLasts ~= false end,
     -- Rupture is worth maintaining with Blood Splatter or Serrated Blades,
     -- unless Flawless Execution makes Eviscerate the better spender.

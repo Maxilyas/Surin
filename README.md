@@ -30,7 +30,7 @@ De haut en bas :
 
 1. **Incantation de la cible** (au-dessus du HUD) : barre rouge si Kick est prêt, grise sinon.
 2. **Buffs actifs et contrôles** : Blade Flurry, Adrenaline Rush, Cold Blood, Evasion, Sprint, Ghostly Strike, Boot Knife, Remorseless à gauche ; Kidney Shot, Cheap Shot, Gouge, Blind, Sap, silence de Kick à droite. Visibles seulement tant qu'ils durent.
-3. **Tuiles d'entretien** : une case fixe par effet à maintenir (Slice and Dice, Venom, Rupture, Garrote, Hemorrhage, Death Mark, Expose Armor, poison sur la cible). Grisée si l'effet est absent, pulsation rouge s'il manque en combat. Slice and Dice et Rupture s'entourent d'orange dans leurs 3 dernières secondes si vous avez un point de combo pour les relancer (désactivable dans Alertes). La tuile de poison se masque si vos armes ne portent que du poison instantané, qui ne laisse rien sur la cible.
+3. **Tuiles d'entretien** : une case fixe par effet à maintenir (Slice and Dice, Venom, Rupture, Garrote, Hemorrhage, Death Mark, Expose Armor, poison sur la cible). Grisée si l'effet est absent, pulsation rouge s'il manque en combat. Slice and Dice et Rupture s'entourent d'orange dans leurs 3 dernières secondes si vous avez un point de combo pour les relancer (désactivable dans Alertes). La tuile de poison n'apparaît que si une arme porte un poison qui laisse un effet sur la cible (pas le poison instantané).
 4. **Points de combo** : s'embrasent au seuil du coup de grâce.
 5. **Énergie** : valeur, repère blanc au coût du builder, repère doré au coût du finisher (coût réel en combat, talents compris, sans la réduction passagère de Poised), lueur rouge avant de plafonner (en combat uniquement, et pas sur une monture).
 6. **Swing** main droite et main gauche.
