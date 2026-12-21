@@ -17,6 +17,6 @@
 
 ## Images
 
-Galerie (onglet Images), dans l'ordre : le HUD en combat, les alertes, les trois modèles, cliquer sur son HUD, choisir ses icônes, placer ses rangées, taille et couleurs. Carrousel activé en haut de la page. Le GIF de combat se place dans la description, juste après le premier paragraphe.
+Galerie (onglet Images), dans l'ordre : le HUD en combat, les alertes, les trois modèles, cliquer sur son HUD, choisir ses icônes, placer ses rangées, taille et couleurs. Carrousel activé en haut de la page. Le GIF de combat se place dans la description, juste après le premier paragraphe. Les autres images de la description sont dans `images/`, à insérer là où le texte anglais les appelle (l'éditeur de CurseForge ne peut pas les prendre dans ce dépôt, qui est privé).
 
 Le dossier `screenshots/` garde les captures de la version 1.3.2-beta1 : celles des options (`options-*.png`) montrent l'ancienne fenêtre, à ne plus utiliser.

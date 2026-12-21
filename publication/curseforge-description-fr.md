@@ -4,18 +4,18 @@
 
 Installez, connectez-vous, jouez. Il lit vos talents et se règle tout seul. Rien à importer, rien à programmer.
 
-## Il vous dit quand agir
+## 🎯 Il vous dit quand agir
 
-- **Slice and Dice** s'entoure d'orange dans ses 3 dernières secondes si vous avez un point de combo pour le relancer, et passe au rouge s'il manque en combat.
-- **Shank** s'allume en doré dès que vous pouvez le lancer.
-- **Kick** s'allume en rouge quand la cible incante un sort que vous pouvez interrompre.
-- **L'énergie** s'entoure de rouge quand elle va être perdue.
-- **Les points de combo** s'illuminent quand vous en avez assez pour le coup de grâce.
-- **Une arme sans poison ?** Vous le voyez avant d'engager.
+- 🟠 **Slice and Dice** s'entoure d'orange dans ses 3 dernières secondes si vous avez un point de combo pour le relancer, et passe au rouge s'il manque en combat.
+- 🟡 **Shank** s'allume en doré dès que vous pouvez le lancer.
+- 🔴 **Kick** s'allume en rouge quand la cible incante un sort que vous pouvez interrompre.
+- 🔴 **L'énergie** s'entoure de rouge quand elle va être perdue.
+- 🟡 **Les points de combo** s'illuminent quand vous en avez assez pour le coup de grâce.
+- 🔴 **Une arme sans poison ?** Vous le voyez avant d'engager.
 
 Le reste du temps, il se fait discret.
 
-## Tout d'un coup d'œil
+## 👀 Tout d'un coup d'œil
 
 - L'énergie, avec le coût de votre builder et de votre finisher repérés sur la barre
 - Les points de combo, et les timers de swing des deux mains
@@ -25,7 +25,7 @@ Le reste du temps, il se fait discret.
 - Vos ouvertures à la place des sorts utilitaires quand vous êtes camouflé
 - Vos raccourcis clavier sur les icônes, lus sur vos barres d'action
 
-## Cliquez sur votre HUD pour le régler
+## 🖱️ Cliquez sur votre HUD pour le régler
 
 Tapez `/surin`. Votre HUD est dessiné dans la fenêtre : cliquez sur une partie, et sa taille, sa place, ses icônes et ses alertes s'ouvrent à côté.
 
@@ -35,7 +35,7 @@ Tapez `/surin`. Votre HUD est dessiné dans la fenêtre : cliquez sur une partie
 - **À votre goût** : taille, largeur, opacité, couleurs, surbrillances
 - En français et en anglais
 
-## Il connaît votre build
+## 🗡️ Il connaît votre build
 
 - **Combat** : Venom, Backstab, Sinister Strike
 - **Assassination** : Mutilate
@@ -43,14 +43,14 @@ Tapez `/surin`. Votre HUD est dessiné dans la fenêtre : cliquez sur une partie
 
 Changez de talents ou de spécialisation, le HUD suit. Chaque build garde ses icônes et leur ordre. Encore en leveling ? Seuls les sorts que vous connaissez s'affichent.
 
-## Commandes
+## ⌨️ Commandes
 
 - `/surin` : options
 - `/surin unlock` : déplacer le HUD et ses icônes à la souris
 - `/surin test` : le voir bouger pendant 20 secondes, sans combat
 - `/surin diag` : état et erreurs, pour un rapport de bug
 
-## Bon à savoir
+## 💡 Bon à savoir
 
 - Voleur uniquement. Sur vos autres personnages, il ne fait rien.
 - En combat, WoW Forever cache aux addons l'énergie, les auras et les temps de recharge. Surin laisse le jeu les dessiner lui-même : vos timers suivent un coup raté, un rafraîchissement ou un changement de cible.
@@ -58,6 +58,6 @@ Changez de talents ou de spécialisation, le HUD suit. Chaque build garde ses ic
 - Pas de chiffres sur les icônes de recharge ? Activez « Afficher les chiffres des temps de recharge » dans les options du jeu (Barres d'action).
 - Surin vous montre l'état de votre voleur. Il ne vous dit pas quel sort lancer ensuite : ça, c'est votre partie.
 
-## Un problème, une envie ?
+## 💬 Un problème, une envie ?
 
 Surin est jeune et souvent mis à jour. Dites en commentaire ce que vous aimeriez y voir. Pour un bug, tapez `/surin diag` et collez les lignes affichées.
