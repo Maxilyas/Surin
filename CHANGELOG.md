@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.2
+
+- The red halo of the energy bar no longer flickers: it stays lit as long as energy is at 90 % or more, and goes out below.
+- Shank is only highlighted when it can be pressed: not out of range, nor without the energy for it.
+
 ## 1.5.1
 
 - The energy bar no longer stays red for the whole fight: the red halo only shows when energy is about to cap (90 %). Part of it ignored the energy level and stayed lit since 1.3.0.

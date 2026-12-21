@@ -212,12 +212,14 @@ end
 ---------------------------------------------------------------------------
 -- One icon's state
 ---------------------------------------------------------------------------
-local function glowFor(key, cdState, usable)
+-- look: the icon's state ("ready", "nopower", "range"...).
+local function glowFor(key, cdState, usable, look)
     local db, state = ns.db, ns.state
     local glow = db.glow
     if cdState ~= "ready" then return false end
     if key == "shank" then
-        return glow.shank and state.combat and state.hostile and not state.stealth
+        -- Only when it can be pressed: in range, with the energy for it.
+        return glow.shank and look == "ready" and state.combat and state.hostile and not state.stealth
     elseif key == "riposte" then
         return glow.riposte and usable == true and state.hostile, 1, 0.16, 0.12
     elseif key == "kick" then
@@ -271,7 +273,7 @@ local function updateIcon(icon, force)
         icon:SetBorderColor(0, 0, 0, 1)
     end
 
-    local on, gr, gg, gb = glowFor(key, cdState, usable)
+    local on, gr, gg, gb = glowFor(key, cdState, usable, look)
     if on then
         icon:SetGlow(true, gr, gg, gb)
     else

@@ -53,7 +53,12 @@ end
 local impl = {}
 function impl:CreateTexture() return newWidget("Texture", self) end
 function impl:CreateFontString() return newWidget("FontString", self) end
-function impl:CreateAnimationGroup() return newWidget("AnimationGroup", self) end
+function impl:CreateAnimationGroup()
+    local group = newWidget("AnimationGroup", self)
+    self.__groups = self.__groups or {}
+    self.__groups[#self.__groups + 1] = group
+    return group
+end
 function impl:CreateAnimation(kind) return newWidget(kind or "Animation", self) end
 function impl:SetScript(name, fn) self.__scripts[name] = fn end
 function impl:GetScript(name) return self.__scripts[name] end
@@ -170,11 +175,22 @@ function impl:SetTexture(t) self.__texture = t end
 -- (only the alpha of the frames above it counts).
 function impl:SetGradient() self.__gradient = true end
 -- Opacity on screen: own alpha and every parent's, 0 when hidden.
+-- Seen in game too (video of a fight): a frame whose alpha is a hidden value
+-- vanishes on the next frame of an animation playing on one of its parents.
 function M.visibleAlpha(w)
-    local alpha = 1
+    local alpha, hiddenValue = 1, false
     while w and w ~= UIParent do
         if not rawget(w, "__shown") then return 0 end
-        if not rawget(w, "__gradient") then alpha = alpha * reveal(rawget(w, "__alpha")) end
+        if hiddenValue then
+            for _, group in ipairs(rawget(w, "__groups") or {}) do
+                if rawget(group, "__playing") then return 0 end
+            end
+        end
+        if not rawget(w, "__gradient") then
+            local own = rawget(w, "__alpha")
+            if issecretvalue(own) then hiddenValue = true end
+            alpha = alpha * reveal(own)
+        end
         w = rawget(w, "__parent")
     end
     return alpha
@@ -527,8 +543,8 @@ C_Spell = {
         if M.poised and not M.combat and M.player.energy >= M.player.maxEnergy then cost = cost - 10 end
         return { { type = 3, cost = S(cost) } }
     end,
-    IsSpellUsable = function(id) return true, false end,
-    IsSpellInRange = function() return true end,
+    IsSpellUsable = function(id) if M.noPower then return false, true end return true, false end,
+    IsSpellInRange = function() return not M.outOfRange end,
     GetSpellCooldown = function(id)
         local cd = M.cooldowns[id]
         local active = cd ~= nil and (cd[1] + cd[2] > M.time)
