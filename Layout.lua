@@ -48,13 +48,18 @@ local function rebuild()
         local module = ns.modules[key]
         if module and module.frame and module.Place then
             local height = place(key, module, width)
-            if offsets[key] ~= y then
-                module.frame:ClearAllPoints()
-                module.frame:SetPoint("TOP", root, "TOP", 0, -y)
-                offsets[key] = y
-            end
-            if height > 0 then
-                y = y + height + GAP[key]
+            if module.detached then
+                -- A detached row anchors itself; re-anchored here if it comes back.
+                offsets[key] = nil
+            else
+                if offsets[key] ~= y then
+                    module.frame:ClearAllPoints()
+                    module.frame:SetPoint("TOP", root, "TOP", 0, -y)
+                    offsets[key] = y
+                end
+                if height > 0 then
+                    y = y + height + GAP[key]
+                end
             end
         end
     end
@@ -205,6 +210,12 @@ ns.Listen("DIAG", function()
     end
     ns.Print(string.format("Content: tiles=%d main=%d util=%d free=%d",
         #(ns.modules.tiles and ns.modules.tiles.shown or {}), count("main"), count("util"), count("free")))
+    local function placeText(key)
+        local layout = ns.RowLayout(key)
+        if layout.mode == "stack" then return "stack" end
+        return string.format("%s at %s,%s", tostring(layout.mode), tostring(layout.x or "auto"), tostring(layout.y or "auto"))
+    end
+    ns.Print("Rows: main=" .. placeText("main") .. "  util=" .. placeText("util"))
 end)
 
 ---------------------------------------------------------------------------

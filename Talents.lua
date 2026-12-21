@@ -129,6 +129,49 @@ local function mainHandIsDagger()
 end
 
 ---------------------------------------------------------------------------
+-- Trinkets: the on-use trinkets worn right now.
+-- ns.trinkets[key] = { slot, key, order, itemID, spellID } (key: "trinket13")
+-- A trinket without a "Use:" spell (passive) is left out.
+---------------------------------------------------------------------------
+ns.trinkets = {}
+ns.trinketBySpell = {}        -- use spell id -> trinket key (casts)
+ns.trinketsPending = false    -- an item whose data was not loaded yet
+
+local function itemSpell(itemID)
+    local getSpell = (C_Item and C_Item.GetItemSpell) or GetItemSpell
+    if not getSpell then return nil end
+    local _, spellID = Call(getSpell, itemID)
+    return Num(spellID)
+end
+
+local function refreshTrinkets()
+    local list, bySpell = ns.trinkets, ns.trinketBySpell
+    for k in pairs(list) do list[k] = nil end
+    for k in pairs(bySpell) do bySpell[k] = nil end
+    ns.trinketsPending = false
+    for _, slot in ipairs(ns.TRINKET_SLOTS) do
+        local itemID = Num(Call(GetInventoryItemID, "player", slot.slot))
+        if itemID then
+            local spellID = itemSpell(itemID)
+            if spellID then
+                list[slot.key] = { slot = slot.slot, key = slot.key, order = slot.order, itemID = itemID, spellID = spellID }
+                bySpell[spellID] = slot.key
+            elseif C_Item and C_Item.IsItemDataCachedByID and Bool(Call(C_Item.IsItemDataCachedByID, itemID)) == false then
+                -- Not loaded yet: its spell is read again once the data arrives.
+                ns.trinketsPending = true
+                if C_Item.RequestLoadItemDataByID then Call(C_Item.RequestLoadItemDataByID, itemID) end
+            end
+        end
+    end
+end
+
+-- Is the icon of this trinket slot shown? Unticked in the Spells tab = never.
+function ns.TrinketShown(key)
+    if not ns.trinkets[key] then return false end
+    return ns.BuildDB().spells[key] ~= false
+end
+
+---------------------------------------------------------------------------
 -- Build
 ---------------------------------------------------------------------------
 local function detectBuild()
@@ -223,6 +266,10 @@ local function signature()
     for key in pairs(ns.TALENTS) do parts[#parts + 1] = key .. ":" .. tostring(ns.talents[key] or 0) end
     table.sort(parts)
     parts[#parts + 1] = ns.daggers and "D" or "d"
+    for _, slot in ipairs(ns.TRINKET_SLOTS) do
+        local t = ns.trinkets[slot.key]
+        parts[#parts + 1] = slot.key .. "=" .. (t and (t.itemID .. ":" .. t.spellID) or "-")
+    end
     return table.concat(parts, ",")
 end
 
@@ -232,6 +279,7 @@ local function refreshAll()
     refreshTalents()
     refreshKnown()
     ns.daggers = mainHandIsDagger()
+    refreshTrinkets()
     ns.build = detectBuild()
     ns.builderKey = ns.build.builder(ns.talents, ns.daggers)
     lastSignature = signature()
@@ -280,5 +328,9 @@ for _, event in ipairs({
 end
 ns.On("PLAYER_EQUIPMENT_CHANGED", function(slot)
     slot = Num(slot)
-    if slot == nil or slot == 16 or slot == 17 then queueCheck() end
+    if slot == nil or slot == 16 or slot == 17 or slot == 13 or slot == 14 then queueCheck() end
+end)
+-- A trinket's data arrived after it was first read.
+ns.On("GET_ITEM_INFO_RECEIVED", function()
+    if ns.trinketsPending then queueCheck() end
 end)

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0
+
+- On-use trinkets: any trinket with a "Use:" effect, in either slot, gets an icon in the rotation / burst row after Vanish, with the item's picture, its cooldown and its key. Passive trinkets are left out. If the game hides item cooldowns in combat, Surin follows your use and the length read the previous time (learned once per trinket, for all your characters). A trinket can be hidden in the Spells tab.
+- Rows outside the HUD: in the Layout tab, the rotation / burst row and the utility row can each stay in the HUD (default, unchanged), or be detached as a row or as a column placed anywhere. In mouse edit mode a detached row has its own green bar: drag to move it, right-click to switch row / column, wheel for its icon size. It moves and scales with the HUD.
+- `/surin diag` also reports where the spell rows are.
+
 ## 1.3.2
 
 - Battlegrounds: the HUD no longer breaks when entering a match. The game closes its aura buttons to addons for the whole match; Surin now leaves them alone until the match ends instead of failing while laying itself out.

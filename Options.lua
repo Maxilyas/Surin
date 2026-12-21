@@ -360,7 +360,7 @@ local function fillSpells(panel)
         { title = L.ROW_util, row = "util", x = 185 },
         { title = L.ROW_opener, row = "opener", x = 370 },
     }
-    local lowest = 0
+    local lowest, utilBottom = 0, -40
     for _, group in ipairs(groups) do
         header(group.title, group.x, -22)
         local list = {}
@@ -383,7 +383,36 @@ local function fillSpells(panel)
             row:SetPoint("TOPLEFT", panel, "TOPLEFT", group.x, y)
             y = y - 17
         end
+        if group.row == "util" then utilBottom = y end
         if y < lowest then lowest = y end
+    end
+
+    -- On-use trinkets worn now, under the utility column: shown unless unticked.
+    local any = false
+    for _, slot in ipairs(ns.TRINKET_SLOTS) do
+        if ns.trinkets[slot.key] then any = true end
+    end
+    local trinketHeader = panel["header185.5"]
+    if trinketHeader then trinketHeader:Hide() end
+    if any then
+        local ty = utilBottom - 8
+        header(L.TRINKETS, 185.5, ty)
+        panel["header185.5"]:Show()
+        ty = ty - 18
+        for _, slot in ipairs(ns.TRINKET_SLOTS) do
+            local trinket, key = ns.trinkets[slot.key], slot.key
+            if trinket then
+                local name = C_Item and C_Item.GetItemNameByID and ns.Plain(ns.Call(C_Item.GetItemNameByID, trinket.itemID))
+                local row = nextRow(name or (L.TRINKET .. " #" .. trinket.itemID),
+                    function() return ns.BuildDB().spells[key] end,
+                    function(v) ns.BuildDB().spells[key] = v apply() end,
+                    function() return true end)
+                row:ClearAllPoints()
+                row:SetPoint("TOPLEFT", panel, "TOPLEFT", 185, ty)
+                ty = ty - 17
+            end
+        end
+        if ty < lowest then lowest = ty end
     end
 
     -- Maintenance tiles under the opener column
@@ -470,11 +499,33 @@ end
 -- Layout tab: the HUD's rows drawn as strips of icons. Two clicks move an
 -- icon: the icon to move, then the icon it goes in front of (or "+").
 ---------------------------------------------------------------------------
-local arrange = { buttons = {}, headers = {}, selected = nil, bad = false }
+local arrange = { buttons = {}, headers = {}, modes = {}, selected = nil, bad = false }
 local STRIPS = { "tiles", "main", "util", "opener", "free" }
 local STRIP_SIZE, STRIP_GAP = 28, 4
 
 local function fillArrange() end     -- defined below
+
+local ROW_MODES = { "stack", "row", "column" }
+
+-- Button on a spell row's strip: where the row goes (in the HUD, detached
+-- row, detached column). Each click moves to the next choice.
+local function modeButton(panel, rowName)
+    local b = arrange.modes[rowName]
+    if b then return b end
+    b = button(panel, "", 196, function()
+        local layout = ns.RowLayout(rowName)
+        local index = 1
+        for i, mode in ipairs(ROW_MODES) do
+            if mode == layout.mode then index = i break end
+        end
+        layout.mode = ROW_MODES[index % #ROW_MODES + 1]
+        apply()
+        fillArrange()
+    end)
+    b:SetHeight(16)
+    arrange.modes[rowName] = b
+    return b
+end
 
 local function arrangeClick(b)
     local Edit = ns.Edit
@@ -523,7 +574,10 @@ local function arrangeButton(panel, index)
     b.plus = plus
     b:SetScript("OnClick", arrangeClick)
     b:SetScript("OnEnter", function(self)
-        if GameTooltip and self.item and self.item.spellID then
+        if GameTooltip and self.item and self.item.trinket then
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            if pcall(GameTooltip.SetInventoryItem, GameTooltip, "player", self.item.trinket.slot) then GameTooltip:Show() end
+        elseif GameTooltip and self.item and self.item.spellID then
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
             if pcall(GameTooltip.SetSpellByID, GameTooltip, self.item.spellID) then GameTooltip:Show() end
         end
@@ -557,6 +611,13 @@ fillArrange = function()
             header:ClearAllPoints()
             header:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, y)
             header:Show()
+            if rowName == "main" or rowName == "util" then
+                local mode = modeButton(panel, rowName)
+                mode.text:SetText(L["ROW_MODE_" .. (ns.RowLayout(rowName).mode or "stack")])
+                mode:ClearAllPoints()
+                mode:SetPoint("TOPRIGHT", panel, "TOPLEFT", 556, y + 2)
+                mode:Show()
+            end
             y = y - 16
             local count = 0
             local function put(b)
@@ -569,9 +630,10 @@ fillArrange = function()
             for _, item in ipairs(items) do
                 used = used + 1
                 local b = arrangeButton(panel, used)
-                b.item = { itemID = item.itemID, extra = item.extra, spellID = item.spellID }
+                b.item = { itemID = item.itemID, extra = item.extra, spellID = item.spellID, trinket = item.trinket }
                 b.rowName = rowName
-                local texture = item.spellID and C_Spell and C_Spell.GetSpellTexture and ns.Call(C_Spell.GetSpellTexture, item.spellID)
+                local texture = item.iconTexture
+                    or (item.spellID and C_Spell and C_Spell.GetSpellTexture and ns.Call(C_Spell.GetSpellTexture, item.spellID))
                 if not (ns.Present(texture) and pcall(b.icon.SetTexture, b.icon, texture)) then
                     b.icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
                 end

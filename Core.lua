@@ -237,6 +237,10 @@ ns.defaults = {
     sizes = {
         buffs = 22, tiles = 34, combo = 11, energy = 17, swing = 5, main = 34, util = 25, castbar = 12,
     },
+    -- Where the spell rows go: "stack" (inside the HUD, the default), or
+    -- detached as a "row" or a "column" whose top-left corner sits at x, y
+    -- from the HUD's top centre (nil until first moved: beside the HUD).
+    rowLayout = { main = { mode = "stack" }, util = { mode = "stack" } },
     energyText = true,
     energyTicks = true,
     energyCapGlow = true,

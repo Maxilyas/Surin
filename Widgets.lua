@@ -607,6 +607,19 @@ function UI.CenterRow(row, items, size, gap, width)
     return lines * size + (lines - 1) * gap
 end
 
+-- Layout helper: a column of frames, top to bottom from the row's top.
+-- Returns the total height used.
+function UI.ColumnRow(row, items, size, gap)
+    local count = #items
+    if count == 0 then return 0 end
+    for i = 1, count do
+        local item = items[i]
+        item:ClearAllPoints()
+        item:SetPoint("TOP", row, "TOP", 0, -(i - 1) * (size + gap))
+    end
+    return count * size + (count - 1) * gap
+end
+
 function UI.ThemeAccent()
     local theme = ns.Theme()
     return theme.accent[1], theme.accent[2], theme.accent[3]

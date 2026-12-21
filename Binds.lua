@@ -14,7 +14,7 @@ local _, ns = ...
 
 local Call, Num, Plain, IsSecret = ns.Call, ns.Num, ns.Plain, ns.IsSecret
 
-ns.bindText = {}             -- spell key ("shank", "custom12345") -> short label
+ns.bindText = {}             -- icon key ("shank", "custom12345", "trinket13") -> short label
 local report = {}            -- spell key -> list of { slot, command, text, state } (for /surin keys)
 
 local MAX_SLOT = 180
@@ -144,8 +144,19 @@ end
 -- What does a slot hold?
 ---------------------------------------------------------------------------
 local sawSecret = false
--- Spell id held by an action slot, through a macro too. nil when empty.
-local function slotSpell(slot)
+
+-- Item id of a macro's /use line (item link, or a slot such as /use 13).
+local function macroItem(index)
+    if not GetMacroItem then return nil end
+    local _, link = Call(GetMacroItem, index)
+    link = Plain(link)
+    if type(link) ~= "string" then return nil end
+    return tonumber(link:match("item:(%d+)"))
+end
+
+-- What an action slot holds, through a macro too: spellID, itemID (either
+-- may be nil). Both nil when empty.
+local function slotContent(slot)
     local AB = C_ActionBar
     if AB and AB.HasAction and Plain(Call(AB.HasAction, slot)) == false then return nil end
     if GetActionInfo then
@@ -153,16 +164,31 @@ local function slotSpell(slot)
         if IsSecret(kind) or IsSecret(id) then sawSecret = true return nil end
         kind, id, subType = Plain(kind), Num(id), Plain(subType)
         if kind == "spell" and id then return id end
+        if kind == "item" and id then return nil, id end
         if kind == "macro" and id then
             if subType == "spell" then return id end
+            if subType == "item" then return nil, id end
             if GetMacroSpell then
                 local spellID = Num(Call(GetMacroSpell, id))
                 if spellID then return spellID end
             end
+            local itemID = macroItem(id)
+            if itemID then return nil, itemID end
         end
         if kind ~= nil then return nil end
     end
     if AB and AB.GetSpell then return Num(Call(AB.GetSpell, slot)) end
+    return nil
+end
+
+-- Key of the icon a slot's content belongs to, or nil.
+local function contentKey(spellID, itemID)
+    if spellID then return ns.SPELL_BY_ID[spellID] or ns.trinketBySpell[spellID] or ("custom" .. spellID) end
+    if itemID then
+        for key, trinket in pairs(ns.trinkets) do
+            if trinket.itemID == itemID then return key end
+        end
+    end
     return nil
 end
 
@@ -175,9 +201,8 @@ local function scan()
     local mainPage = activeMainPage()
     local best, seen = {}, {}
     for slot = 1, MAX_SLOT do
-        local spellID = slotSpell(slot)
-        if spellID then
-            local key = ns.SPELL_BY_ID[spellID] or ("custom" .. spellID)
+        local key = contentKey(slotContent(slot))
+        if key then
             local command, isMain
             if live then
                 local entry = live[slot]
@@ -278,6 +303,10 @@ ns.Listen("KEYS_DIAG", function()
         end
         local id = ns.KnownSpell(key) or tonumber((key:gsub("^custom", "")))
         local name = id and C_Spell and C_Spell.GetSpellName and Plain(Call(C_Spell.GetSpellName, id)) or key
+        local trinket = ns.trinkets[key]
+        if trinket and C_Item and C_Item.GetItemNameByID then
+            name = Plain(Call(C_Item.GetItemNameByID, trinket.itemID)) or key
+        end
         ns.Print("  " .. tostring(name) .. ": " .. table.concat(parts, "; "))
     end
 end)

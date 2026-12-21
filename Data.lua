@@ -113,6 +113,15 @@ spell("sap", { ids = { 6770, 2070, 11297 }, row = "opener", order = 5, show = "k
 -- Spells that also appear in the opener set (key -> order there).
 ns.OPENER_EXTRA = { premeditation = 1, distract = 6, sprint = 7 }
 
+-- On-use trinkets: one icon per trinket slot, shown while the item worn
+-- there has a "Use:" effect, whatever the item. Keyed by slot ("trinket13",
+-- "trinket14") so a place chosen for it survives a trinket swap. They join
+-- the rotation / burst row after Vanish.
+ns.TRINKET_SLOTS = {
+    { slot = 13, key = "trinket13", order = 11 },
+    { slot = 14, key = "trinket14", order = 12 },
+}
+
 -- Reverse map: any rank id -> spell key.
 ns.SPELL_BY_ID = {}
 for key, def in pairs(S) do
