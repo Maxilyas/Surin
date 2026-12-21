@@ -113,12 +113,18 @@ local function setCapAlpha(f, alpha)
     return ok
 end
 
--- At rest the bar is always full: the "about to cap" glow would pulse for
--- nothing. It is only shown in combat.
+-- The "about to cap" glow is only shown in combat and on foot. At rest the
+-- bar is always full, and on a mount energy fills while riding and cannot
+-- be spent: the glow would pulse for nothing.
+local function capGlowWanted(inCombat)
+    if inCombat == nil then inCombat = ns.state.combat end
+    return (energy.enabled and energy.capGlow and inCombat and not ns.state.mounted) and true or false
+end
+
 local function gateCapGlow(inCombat)
     local f = energy.frame
     if not f then return end
-    local on = (energy.enabled and energy.capGlow and inCombat) and true or false
+    local on = capGlowWanted(inCombat)
     if on then
         f.capFrame:Show()
         if not f.capPulse:IsPlaying() then f.capPulse:Play() end
@@ -140,7 +146,7 @@ local function updateEnergy()
     if energy.showText then
         pcall(f.text.SetFormattedText, f.text, "%d", current)
     end
-    if energy.capGlow and ns.state.combat then
+    if capGlowWanted() then
         local curve = getCapCurve(ns.db.capThreshold or 0.9)
         local done = false
         if curve then
@@ -192,6 +198,8 @@ ns.Listen("INIT", function()
     f.capPulse = UI.Pulse(pulse, 0.35, 1, 0.38)
     pulse:Hide()
     ns.Listen("COMBAT", gateCapGlow)
+    -- Mounting or dismounting fires VISIBILITY.
+    ns.Listen("VISIBILITY", function() gateCapGlow() end)
 
     ns.Listen("POWER", updateEnergy)
     ns.Listen("MAXPOWER", function() ns.QueueLoadoutCheck() updateEnergy() end)

@@ -156,6 +156,24 @@ M.player.energy = 100
 M.advance(0.5)
 check("no cap glow at rest, even at full energy", (not e.capFrame:IsShown()) and e.capGlow.__alpha == 0 and not e.capPulse:IsPlaying(), tostring(e.capGlow.__alpha))
 
+-- Attacked while riding: energy is full but cannot be spent, so no glow
+-- until the player dismounts.
+local function shownAlpha(v) return issecretvalue(v) and "secret" or tostring(v) end
+M.player.mounted = true
+M.advance(0.6)
+M.setCombat(true)
+M.advance(0.5)
+check("no cap glow on a mount in combat", (not e.capFrame:IsShown()) and e.capGlow.__alpha == 0 and not e.capPulse:IsPlaying(), shownAlpha(e.capGlow.__alpha))
+M.player.mounted = false
+M.advance(0.6)
+check("cap glow back once dismounted", e.capFrame:IsShown() and e.capPulse:IsPlaying() and issecretvalue(e.capGlow.__alpha))
+M.player.mounted = true
+M.advance(0.6)
+check("cap glow off again when mounting in combat", (not e.capFrame:IsShown()) and e.capGlow.__alpha == 0 and not e.capPulse:IsPlaying(), shownAlpha(e.capGlow.__alpha))
+M.player.mounted = false
+M.setCombat(false)
+M.advance(0.6)
+
 -- Poison reminder out of combat
 M.player.poisons = { false, true }
 M.advance(2.5)

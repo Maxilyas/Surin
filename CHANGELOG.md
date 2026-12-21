@@ -6,6 +6,7 @@
 - If the interface is loaded inside a match (login or /reload), buff and debuff timers are estimated until the match ends, then the game's own display is attached.
 - An error in one row of the HUD no longer stops the other rows from being placed.
 - `/surin diag` also reports the active restriction, the HUD's position and visibility, and what each row holds.
+- The "energy about to cap" glow no longer pulses while mounted: energy is full after a ride and cannot be spent until you dismount. It comes back as soon as you are on foot.
 
 ## 1.3.1
 
