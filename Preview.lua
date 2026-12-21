@@ -243,11 +243,12 @@ function PreviewMixin:Grow(x, y, w, h, key)
     box.top, box.bottom = math.max(box.top, y), math.min(box.bottom, y - h)
 end
 
--- Largest scale at which a box fits in the drawing.
+-- Largest scale at which a box fits in the drawing, with the HUD in the
+-- middle: as much room on the right as on the left.
 local MARGIN = 8
 function PreviewMixin:Fit(box, zoom)
     local margin = MARGIN
-    return math.min(zoom, self.width / (box.right - box.left + margin * 2), self.height / (box.top - box.bottom + margin * 2))
+    return math.min(zoom, self.width / (2 * math.max(-box.left, box.right) + margin * 2), self.height / (box.top - box.bottom + margin * 2))
 end
 
 -- A part with nothing in it still has to be found and clicked.
@@ -268,6 +269,14 @@ local function placeholder(part, text, size)
     end
 end
 
+-- In combat, only the part whose settings are open shows its alerts and
+-- timers: all of them at once would hide what is being set. Kick lights up
+-- for its own row and for the target's cast. Nothing chosen: all of them.
+function PreviewMixin:Lit(partKey, key)
+    local selected = self.view.selected
+    return selected == nil or selected == partKey or (selected == "castbar" and key == "kick")
+end
+
 -- How an icon looks in the state being shown.
 function PreviewMixin:Look(partKey, item, index, count)
     local view, glow = self.view, ns.db.glow
@@ -282,6 +291,9 @@ function PreviewMixin:Look(partKey, item, index, count)
     end
     if view.calm then return look end
     local combat, stealth = view.state == "combat", view.state == "stealth"
+    if view.state ~= "rest" and not (stealth and (partKey == "tiles" or partKey == "buffs")) and not self:Lit(partKey, key) then
+        return look
+    end
     if partKey == "tiles" then
         if not combat then
             look.dim, look.gray = 0.45, true
@@ -301,7 +313,7 @@ function PreviewMixin:Look(partKey, item, index, count)
             look.halo = { UI.HighlightColor() }
         elseif key == "kick" and glow.interrupt then
             look.halo = RED
-        elseif index % 3 == 2 then
+        elseif index % 3 == 2 and self:Lit(partKey) then
             look.dim, look.text = 0.35, tostring(SAMPLE_TIMES[index] or 9)
         end
     elseif stealth and glow.garroteWindow and (key == "garrote" or key == "ambush") then
@@ -388,7 +400,7 @@ function PreviewMixin:DrawCombo(part, width, height)
         pip.fill:SetVertexColor(cr, cg, cb)
         pip.fill:SetShown(i <= points)
         pip.glow:SetVertexColor(cr, cg, cb, 0.7)
-        pip.glow:SetShown(hot and i <= points and ns.db.glow.finisher)
+        pip.glow:SetShown(hot and i <= points and ns.db.glow.finisher and self:Lit("combo"))
     end
 end
 
@@ -422,7 +434,7 @@ function PreviewMixin:DrawEnergy(part, width, height)
         part.halo:Paint(RED[1], RED[2], RED[3])
     end
     part.halo:Layout(math.max(4, math.floor(9 * (db.glowSize or 1) + 0.5)), 1)
-    part.capFrame:SetShown(view.state == "combat" and not view.calm and db.energyCapGlow and true or false)
+    part.capFrame:SetShown(view.state == "combat" and not view.calm and db.energyCapGlow and self:Lit("energy") and true or false)
 end
 
 function PreviewMixin:DrawSwing(part, width, height)
@@ -462,10 +474,13 @@ end
 -- What stands away from the HUD. Drawn at its real place as long as the
 -- whole stays readable. Further away, the empty space is shortened: each
 -- piece keeps its side of the HUD and its order, and none covers another.
+-- When that is not enough, what is above or below the HUD slides over it,
+-- up to the HUD's own edge (negative shares).
 ---------------------------------------------------------------------------
-local READABLE = 1.05                                      -- scale wanted for the drawing
-local SHORTER = { 1, 0.8, 0.6, 0.45, 0.3, 0.2, 0.1, 0 }    -- share of the empty space kept
-local SPACE = 8                                            -- least space between two pieces
+local READABLE, EXACT = 1.05, 0.94        -- scale wanted; scale accepted to keep the real places
+local SHORTER = { 1, 0.8, 0.6, 0.45, 0.3, 0.2, 0.1, 0, -0.2, -0.4, -0.6, -0.8, -1 }
+local SPACE = 8                           -- least space between two pieces
+local ALIGN = 24                          -- closer than this, edges are lined up
 
 -- Empty space between two stretches of an axis; negative when they overlap.
 local function between(a1, a2, b1, b2)
@@ -473,6 +488,7 @@ local function between(a1, a2, b1, b2)
 end
 
 local function shorten(low, high, from, to, share)
+    share = math.max(0, share)
     if high <= from then return from - (from - high) * share - (high - low) end
     if low >= to then return to + (low - to) * share end
     return low
@@ -482,7 +498,7 @@ end
 function PreviewMixin:Spread(apart, zoom)
     if #apart == 0 then return false end
     local hud = self.box
-    local wanted = math.min(zoom, READABLE, self:Fit(hud, zoom))
+    local alone = self:Fit(hud, zoom)
     -- Nearest to the HUD first: the others make room for them.
     for _, p in ipairs(apart) do
         p.far = math.max(0, between(p.x, p.x + p.w, hud.left, hud.right)) + math.max(0, between(p.y - p.h, p.y, hud.bottom, hud.top))
@@ -499,6 +515,13 @@ function PreviewMixin:Spread(apart, zoom)
         for i, p in ipairs(apart) do
             local x = shorten(p.x, p.x + p.w, hud.left - SPACE, hud.right + SPACE, share)
             local bottom = shorten(p.y - p.h, p.y, hud.bottom - SPACE, hud.top + SPACE, share)
+            if share < 0 and between(p.y - p.h, p.y, hud.bottom, hud.top) >= 0 then
+                if x < hud.left then
+                    x = x - share * (hud.left - x)
+                elseif x + p.w > hud.right then
+                    x = x + share * (x + p.w - hud.right)
+                end
+            end
             if share < 1 then
                 for _ = 1, #apart do
                     local moved = false
@@ -523,13 +546,34 @@ function PreviewMixin:Spread(apart, zoom)
                     if not moved then break end
                 end
             end
+            -- One above the other on the same side: same outer edge.
+            for j = 1, share < 1 and i - 1 or 0 do
+                local q, spot = apart[j], spots[j]
+                if between(bottom, bottom + p.h, spot.y - q.h, spot.y) >= 0 then
+                    local lined = x
+                    if p.x + p.w / 2 < 0 and q.x + q.w / 2 < 0 then
+                        lined = spot.x
+                    elseif p.x + p.w / 2 > 0 and q.x + q.w / 2 > 0 then
+                        lined = spot.x + q.w - p.w
+                    end
+                    -- Only if the way is free.
+                    local free = math.abs(lined - x) < ALIGN and (between(lined, lined + p.w, hud.left, hud.right) >= 0
+                        or between(bottom, bottom + p.h, hud.bottom, hud.top) >= 0)
+                    for k = 1, i - 1 do
+                        local other = spots[k]
+                        if between(lined, lined + p.w, other.x, other.x + apart[k].w) < 0
+                            and between(bottom, bottom + p.h, other.y - apart[k].h, other.y) < 0 then free = false end
+                    end
+                    if free then x = lined end
+                end
+            end
             spots[i] = { x = x, y = bottom + p.h }
             box.left, box.right = math.min(box.left, x), math.max(box.right, x + p.w)
             box.top, box.bottom = math.max(box.top, bottom + p.h), math.min(box.bottom, bottom)
         end
         local scale = self:Fit(box, zoom)
         if not best or scale > bestScale then best, bestScale, bestShare = spots, scale, share end
-        if scale >= wanted then break end
+        if scale >= math.min(alone, share == 1 and EXACT or READABLE) then break end
     end
     for i, p in ipairs(apart) do p.place(best[i].x, best[i].y) end
     return bestShare < 1
@@ -716,7 +760,9 @@ function PreviewMixin:Draw(view)
     -- Scale: everything drawn fits, and never larger than the zoom.
     local scale = self:Fit(self.box, zoom)
     local box, hud = self.box, self.hud
-    local x, y = (box.left + box.right) / 2, (box.top + box.bottom) / 2
+    box.right = math.max(-box.left, box.right)
+    box.left = -box.right
+    local x, y = 0, (box.top + box.bottom) / 2
     local at = view.selected and self.places[view.selected]
     if (view.magnify or 1) > 1 and at then
         scale = scale * view.magnify

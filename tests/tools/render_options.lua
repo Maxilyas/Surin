@@ -111,6 +111,11 @@ else
         ns.db.rowLayout.items = { mode = "row", x = -208, y = 50 }
         ns.RequestRebuild()
         clickPart("util")
+    elseif scene == "far-buffs" then     -- the same screen, another part chosen
+        ns.db.rowLayout.util = { mode = "row", perLine = 2, x = -240, y = 350 }
+        ns.db.rowLayout.items = { mode = "row", x = -208, y = 50 }
+        ns.RequestRebuild()
+        clickPart("buffs")
     elseif scene == "zoom" then
         ns.db.rowLayout.util = { mode = "row", perLine = 2, x = -240, y = 350 }
         ns.db.rowLayout.items = { mode = "row", x = -208, y = 50 }

@@ -310,12 +310,24 @@ local u, i, hud, scale = separate({ -240, 350 }, { -208, 50 })
 check("far rows do not cover each other", not cover(u, i) and not cover(u, hud) and not cover(i, hud))
 check("they keep their side: utilities up on the left, items below them", u.x < hud.x and u.y - u.h >= i.y and i.x < hud.x and i.y > hud.y)
 check("the HUD stays readable", scale >= 1, scale)
+check("the HUD stays in the middle of the drawing", math.abs((middle("energy"))) < 0.01, (middle("energy")))
 check("the window says that distances are shortened", note() == true)
+check("one above the other, they share the same edge", u.x == i.x, u.x .. " " .. i.x)
+pressPart("energy")
+local function halo(itemID) local icon = drawn("main", itemID) or drawn("util", itemID) return icon.haloFrame ~= nil and icon.haloFrame:IsShown() end
+check("energy chosen: its alert, not the others", part("energy").capFrame:IsShown() and not halo("shank") and not halo("kick"))
+pressPart("main")
+check("rotation chosen: Shank, not the energy", halo("shank") and not part("energy").capFrame:IsShown())
+pressPart("castbar")
+check("target's cast chosen: Kick", halo("kick") and not halo("shank"))
+press(find(function(f) return rawget(f, "value") == "look" end), "appearance")
+check("Appearance shows all of them", halo("kick") and halo("shank") and part("energy").capFrame:IsShown())
+press(find(function(f) return rawget(f, "value") == "hud" end), "my HUD")
 u, i, hud = separate({ 124, 0 }, { 124, -130 })
 check("near rows are drawn exactly in place", u.x == 124 and u.y == 0 and i.x == 124 and i.y == -130 and not note())
 math.randomseed(7)
 local covered, smallest = 0, 9
-for _ = 1, 120 do
+for _ = 1, 400 do
     local a, b = { math.random(-700, 650), math.random(-350, 450) }, { math.random(-700, 650), math.random(-350, 450) }
     local du, di, _, s = separate(a, b)
     local real = cover({ x = a[1], y = a[2], w = du.w, h = du.h }, { x = b[1], y = b[2], w = di.w, h = di.h })
@@ -327,8 +339,8 @@ for _ = 1, 120 do
     end
     smallest = math.min(smallest, s)
 end
-check("120 layouts: nothing covered that is apart on screen", covered == 0, covered)
-check("120 layouts: never drawn too small", smallest >= 0.8, smallest)
+check("400 layouts: nothing covered that is apart on screen", covered == 0, covered)
+check("400 layouts: never drawn too small", smallest >= 0.6, smallest)
 ns.db.rowLayout.util, ns.db.rowLayout.items = { mode = "stack" }, { mode = "stack" }
 ns.RequestRebuild() M.advance(0.1)
 
