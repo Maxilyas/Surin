@@ -166,6 +166,19 @@ function impl:Clear() self.__cd = nil end
 function impl:SetCooldownFromDurationObject(obj) assert(type(obj) == "table" and obj.__duration, "not a duration object") self.__cd = obj end
 function impl:SetTimerDuration(obj) assert(type(obj) == "table" and obj.__duration, "not a duration object") self.__timer = obj end
 function impl:SetTexture(t) self.__texture = t end
+-- Seen in game: a texture coloured by a gradient ignores its own SetAlpha
+-- (only the alpha of the frames above it counts).
+function impl:SetGradient() self.__gradient = true end
+-- Opacity on screen: own alpha and every parent's, 0 when hidden.
+function M.visibleAlpha(w)
+    local alpha = 1
+    while w and w ~= UIParent do
+        if not rawget(w, "__shown") then return 0 end
+        if not rawget(w, "__gradient") then alpha = alpha * reveal(rawget(w, "__alpha")) end
+        w = rawget(w, "__parent")
+    end
+    return alpha
+end
 function impl:SetColorTexture(r, g, b, a) assert(type(r) == "number" and type(g) == "number" and type(b) == "number", "SetColorTexture rgb") end
 function impl:SetVertexColor(r, g, b, a) assert(r ~= nil and g ~= nil and b ~= nil, "SetVertexColor rgb") end
 function impl:SetTextColor(r, g, b, a) assert(type(r) == "number" and type(g) == "number" and type(b) == "number", "SetTextColor rgb") end

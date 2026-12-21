@@ -151,6 +151,21 @@ check("energy bar got the secret value", issecretvalue(e.bar.__value))
 check("energy text", e.text.__text == "95", e.text.__text)
 check("cap glow opacity handed over by the game", issecretvalue(e.capGlow.__alpha))
 check("cap glow frame shown and pulsing in combat", e.capFrame:IsShown() and e.capPulse:IsPlaying())
+local function haloParts()      -- how many of the halo's 8 parts are on screen
+    local seen = 0
+    for _, part in ipairs(e.capParts) do if M.visibleAlpha(part) > 0 then seen = seen + 1 end end
+    return seen
+end
+check("whole halo on screen at 95 energy", haloParts() == 8, haloParts())
+M.player.energy = 26
+M.advance(0.1)
+check("nothing red around the bar at 26 energy", haloParts() == 0, haloParts() .. " parts visible")
+M.player.energy = 89
+M.advance(0.1)
+check("still nothing just under the threshold", haloParts() == 0, haloParts() .. " parts visible")
+M.player.energy = 90
+M.advance(0.1)
+check("halo back at the threshold (90%)", haloParts() == 8, haloParts())
 M.setCombat(false)
 M.player.energy = 100
 M.advance(0.5)

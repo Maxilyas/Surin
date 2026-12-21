@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.1
+
+- The energy bar no longer stays red for the whole fight: the red halo only shows when energy is about to cap (90 %). Part of it ignored the energy level and stayed lit since 1.3.0.
+
 ## 1.5.0
 
 - New row for trinkets and consumables, under the utility row: on-use trinkets (moved out of the rotation row), then what you carry, with the number left: best healing potion, healthstone, best bandage, Thistle Tea, Free Action, Limited Invulnerability, Swiftness and Restorative potions. All potions share one cooldown. Hide any of them in the Spells tab, add others by item id, or switch the whole row off in the Modules tab.
