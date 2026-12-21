@@ -276,10 +276,13 @@ local function mergeDefaults(dst, src)
 end
 
 function ns.LoadSettings()
+    -- A character that never ran Surin sees the welcome page once.
+    local fresh = type(SurinCharDB) ~= "table" or next(SurinCharDB) == nil
     if type(SurinCharDB) ~= "table" then SurinCharDB = {} end
     if type(SurinDB) ~= "table" then SurinDB = {} end
     mergeDefaults(SurinCharDB, ns.defaults)
     ns.db = SurinCharDB
+    if not fresh and ns.db.welcomed == nil then ns.db.welcomed = true end
     -- 1.5.0: trinkets left the rotation row for the items row. Reordering
     -- the rotation row in 1.4.0 had pinned them there: unpin them once.
     if not ns.db.trinketsMoved then
@@ -301,6 +304,7 @@ function ns.ResetSettings()
     for k in pairs(keep) do keep[k] = nil end
     mergeDefaults(keep, ns.defaults)
     keep.trinketsMoved = true
+    keep.welcomed = true
     ns.db = keep
 end
 
@@ -455,7 +459,7 @@ SlashCmdList["SURIN"] = function(msg)
     if cmd == "" or cmd == "options" or cmd == "config" then
         ns.Fire("OPTIONS")
     elseif cmd == "layout" or cmd == "ordre" or cmd == "order" then
-        ns.Fire("OPTIONS", 2)
+        ns.Fire("OPTIONS", "layout")
     elseif cmd == "lock" then
         ns.db.locked = true
         ns.Fire("LOCK", true)

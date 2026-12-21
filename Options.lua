@@ -1,796 +1,994 @@
--- Surin: options window (/surin). Built on first use, with its own simple
--- controls so it does not depend on any Blizzard template.
+-- Surin: options window (/surin), built on first use.
+--   My HUD       a drawing of the HUD on the left (Preview.lua); clicking a
+--                part opens everything about it on the right: shown or not,
+--                size, place, icons and their order, alerts
+--   Appearance   size, opacity and colours of the whole HUD
+--   Advanced     what few players need: ids to track, tools, resets
+--   Welcome      three ready-made models; opens by itself once, the first
+--                time a character runs Surin
+-- Controls come from Controls.lua. Changes show in the HUD at once, or at
+-- the end of the fight.
 local _, ns = ...
 
 local UI = ns.UI
 local L = ns.L
+local C = ns.Controls
+local COLORS = C.COLORS
+local Preview = ns.Preview
+
+local WIDTH, HEIGHT = 820, 610
+local HEAD = 50
+local STAGE = 372                       -- width of the preview side
+local SIDE = WIDTH - STAGE - 28 - 34    -- width of the settings side
+local SIDE_HEIGHT = HEIGHT - HEAD - 36
+local EDGE = 3                          -- room for outlines at the edges of the scrolling area
 
 local window
-local controls = {}          -- refresh functions
-local panels, tabs = {}, {}
-local spellRows = {}
+local pages = {}                        -- page name -> { frame, page = controls }
+local preview, stage
 
-local function accent()
-    local ok, r, g, b = pcall(UI.ThemeAccent)
-    if ok and r then return r, g, b end
-    return 0.49, 0.83, 0.63
+-- What the window is showing. Not saved.
+local shown = {
+    page = "hud",                       -- "hud" | "look" | "more" | "welcome"
+    part = "main",                      -- part of the HUD whose settings are open
+    state = "combat",                   -- state drawn in the preview
+    order = false,                      -- sorting icons instead of choosing them
+    picked = nil,                       -- { itemID, extra }: the icon being moved
+    bad = false,                        -- the last place clicked was refused
+    magnify = 1,                        -- zoom of the preview
+    moving = false,                     -- closed by "Move with the mouse": back once done
+}
+local MAX_MAGNIFY = 3
+
+---------------------------------------------------------------------------
+-- Refresh: once per frame at most, whatever the number of changes.
+---------------------------------------------------------------------------
+local dirty = false
+local refreshNow
+
+local function touch()
+    dirty = true
 end
 
 local function apply()
-    if ns.InCombat() then ns.Print(L.COMBAT_DEFER) end
     ns.RequestRebuild()
+    touch()
 end
 
----------------------------------------------------------------------------
--- Controls
----------------------------------------------------------------------------
-local function label(parent, text, size, r, g, b)
-    local fs = parent:CreateFontString(nil, "OVERLAY")
-    UI.SetFont(fs, size or 11, "")
-    fs:SetTextColor(r or 0.9, g or 0.9, b or 0.92)
-    fs:SetJustifyH("LEFT")
-    fs:SetText(text or "")
-    return fs
+local function setter(tbl, key)
+    return function(v)
+        tbl()[key] = v
+        apply()
+    end
 end
+local function getter(tbl, key)
+    return function() return tbl()[key] end
+end
+local function db() return ns.db end
+local function modules() return ns.db.modules end
+local function sizes() return ns.db.sizes end
+local function glow() return ns.db.glow end
+local function sound() return ns.db.sound end
 
-local function box(parent, width, height)
-    local f = CreateFrame("Button", nil, parent)
-    f:SetSize(width, height)
-    local back = f:CreateTexture(nil, "BACKGROUND")
-    back:SetAllPoints()
-    back:SetColorTexture(0.09, 0.10, 0.13, 1)
-    f.back = back
-    f.border = UI.Border(f, 0.28, 0.30, 0.36, 1)
+local function heading(parent, key)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(SIDE, 18)
+    local text = C.Label(f, 14, COLORS.text, key)
+    text:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
     return f
 end
 
--- Two-state or three-state tick box. get() -> true / false / nil (automatic).
--- autoValue() -> what "automatic" currently resolves to (three-state only).
-local function check(parent, text, get, set, autoValue)
-    local row = CreateFrame("Frame", nil, parent)
-    row:SetSize(250, 18)
-    local b = box(row, 14, 14)
-    b:SetPoint("LEFT", row, "LEFT", 0, 0)
-    local mark = b:CreateTexture(nil, "ARTWORK")
-    mark:SetPoint("TOPLEFT", 3, -3)
-    mark:SetPoint("BOTTOMRIGHT", -3, 3)
-    local text1 = label(row, text, 11)
-    text1:SetPoint("LEFT", b, "RIGHT", 6, 0)
-    text1:SetPoint("RIGHT", row, "RIGHT", 0, 0)
-    text1:SetWordWrap(false)
-    row.text = text1
-
-    local function refresh()
-        local value = get()
-        if value == nil and autoValue then
-            mark:SetShown(autoValue() and true or false)
-            mark:SetColorTexture(0.55, 0.57, 0.62, 1)
-        else
-            mark:SetShown(value and true or false)
-            mark:SetColorTexture(accent())
-        end
-    end
-    b:SetScript("OnClick", function()
-        local value = get()
-        if autoValue then
-            -- automatic -> on -> off -> automatic
-            if value == nil then value = true elseif value == true then value = false else value = nil end
-        else
-            value = not value
-        end
-        set(value)
-        refresh()
-    end)
-    row.Refresh = refresh
-    controls[#controls + 1] = refresh
-    return row
+-- A line of small grey text that wraps.
+local function note(parent, width, key)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(width, 16)
+    local text = C.Label(f, 11, COLORS.soft, key)
+    text:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+    text:SetWidth(width)
+    text:SetSpacing(2)
+    f.text = text
+    f.Fit = function() return C.TextHeight(text, 11, width) + 2 end
+    return f
 end
 
-local function slider(parent, text, minValue, maxValue, step, get, set, format)
-    local row = CreateFrame("Frame", nil, parent)
-    row:SetSize(250, 32)
-    local title = label(row, text, 11)
-    title:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
-    local value = label(row, "", 11, 1, 0.85, 0.4)
-    value:SetPoint("TOPRIGHT", row, "TOPRIGHT", 0, 0)
-    value:SetJustifyH("RIGHT")
+---------------------------------------------------------------------------
+-- The icons of a row: which ones exist, which ones are shown
+---------------------------------------------------------------------------
+local ICON_PARTS = { tiles = true, main = true, util = true, items = true, free = true }
 
-    local s = CreateFrame("Slider", nil, row)
-    s:SetOrientation("HORIZONTAL")
-    s:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 2)
-    s:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", 0, 2)
-    s:SetHeight(12)
-    s:SetMinMaxValues(minValue, maxValue)
-    s:SetValueStep(step)
-    if s.SetObeyStepOnDrag then s:SetObeyStepOnDrag(true) end
-    local track = s:CreateTexture(nil, "BACKGROUND")
-    track:SetPoint("LEFT", 0, 0)
-    track:SetPoint("RIGHT", 0, 0)
-    track:SetHeight(4)
-    track:SetColorTexture(0.16, 0.17, 0.21, 1)
-    local thumb = s:CreateTexture(nil, "OVERLAY")
-    thumb:SetSize(8, 12)
-    thumb:SetColorTexture(accent())
-    s:SetThumbTexture(thumb)
-
-    local updating = false
-    local function show(v) value:SetText(string.format(format or "%.2f", v)) end
-    s:SetScript("OnValueChanged", function(_, v)
-        if updating then return end
-        v = math.floor(v / step + 0.5) * step
-        show(v)
-        set(v)
-    end)
-    local function refresh()
-        updating = true
-        local v = get()
-        s:SetValue(v)
-        show(v)
-        thumb:SetColorTexture(accent())
-        updating = false
-    end
-    controls[#controls + 1] = refresh
-    return row
+local function autoShown(def)
+    if def.show == "known" then return true end
+    if type(def.show) == "function" then return def.show(ns.talents, ns.build) and true or false end
+    return false
+end
+local function autoTile(key)
+    local rule = ns.build and ns.build.tiles[key]
+    if rule == true then return true end
+    if type(rule) == "string" and ns.TILE_RULES[rule] then return ns.TILE_RULES[rule](ns.talents) and true or false end
+    return false
 end
 
-local function button(parent, text, width, onClick)
-    local b = box(parent, width or 110, 20)
-    local t = label(b, text, 11)
-    t:SetPoint("CENTER")
-    t:SetJustifyH("CENTER")
-    b.text = t
-    b:SetScript("OnClick", onClick)
-    b:SetScript("OnEnter", function() b.border:SetColor(accent()) end)
-    b:SetScript("OnLeave", function() b.border:SetColor(0.28, 0.30, 0.36, 1) end)
+-- Everything that can be shown in a row ("tiles", "main", "util", "opener",
+-- "items"). entry.store[entry.key]: the player's choice (nil = automatic);
+-- entry.auto: what automatic gives.
+local function candidates(rowName)
+    local list = {}
+    local build = ns.BuildDB()
+    local function add(entry)
+        local place = ns.GetPlace(entry.itemID)
+        entry.order = (place and place.order) or entry.order
+        local choice = entry.store[entry.key]
+        if choice == nil then entry.shown = entry.auto else entry.shown = choice and true or false end
+        list[#list + 1] = entry
+    end
+    -- Where it is now; an icon placed freely stays listed in its own row.
+    local function home(itemID, default)
+        local place = ns.GetPlace(itemID)
+        local row = place and place.row
+        if row == nil or row == "free" then return default end
+        return row
+    end
+
+    if rowName == "tiles" then
+        for index, key in ipairs(ns.TILE_ORDER) do
+            local def = ns.AURAS[key]
+            local possible = (not def.talent or (ns.talents[def.talent] or 0) > 0) and (not def.cast or ns.KnownSpell(def.cast))
+            if possible then
+                local spellID = Preview.TileSpell(key)
+                add({ itemID = "tile:" .. key, key = key, store = build.tiles, auto = autoTile(key), order = index,
+                    spellID = spellID, name = Preview.SpellName(spellID) })
+            end
+        end
+    else
+        for key, def in pairs(ns.SPELLS) do
+            local id = ns.KnownSpell(key)
+            if id and home(key, def.row) == rowName then
+                add({ itemID = key, key = key, store = build.spells, auto = autoShown(def), order = def.order,
+                    spellID = id, name = Preview.SpellName(id) })
+            end
+        end
+        local function addItem(key, itemID, spellID, order, label, item)
+            if home(key, "items") ~= rowName then return end
+            local name = label and L[label]
+            if not name and C_Item and C_Item.GetItemNameByID then name = ns.Plain(ns.Call(C_Item.GetItemNameByID, itemID)) end
+            local texture = C_Item and C_Item.GetItemIconByID and ns.Plain(ns.Call(C_Item.GetItemIconByID, itemID))
+            add({ itemID = key, key = key, store = build.spells, auto = true, order = order, spellID = spellID,
+                name = name, texture = texture, item = item, missing = item == nil })
+        end
+        for key, item in pairs(ns.items) do
+            addItem(key, item.itemID, item.spellID, item.order, item.def and item.def.label, item)
+        end
+        -- Healing potion, healthstone, bandage and Thistle Tea are listed even
+        -- when none is carried.
+        for _, def in ipairs(ns.CONSUMABLES) do
+            if def.label and not ns.items[def.key] then addItem(def.key, def.ids[1], nil, def.order, def.label, nil) end
+        end
+        for index, id in ipairs(ns.ParseIDs(ns.db.customSpells)) do
+            local itemID = "custom" .. id
+            if ns.SPELL_BY_ID[id] == nil and home(itemID, "util") == rowName then
+                add({ itemID = itemID, key = itemID, store = build.spells, auto = true, order = 100 + index,
+                    spellID = id, name = Preview.SpellName(id) })
+            end
+        end
+    end
+    table.sort(list, function(a, b)
+        if a.order ~= b.order then return a.order < b.order end
+        return a.itemID < b.itemID
+    end)
+    return list
+end
+
+local function toggleIcon(entry)
+    local want = not entry.shown
+    if want == entry.auto then
+        entry.store[entry.key] = nil           -- same as automatic: stay automatic
+    else
+        entry.store[entry.key] = want
+    end
+    apply()
+end
+
+---------------------------------------------------------------------------
+-- Sorting: the icon to move, then the icon it goes in front of (or "+").
+---------------------------------------------------------------------------
+local function pick(rowName, item)
+    local picked = shown.picked
+    shown.bad = false
+    if item and (not picked or rowName == "free") then
+        shown.picked = { itemID = item.itemID, extra = item.extra }
+    elseif item and picked.itemID == item.itemID then
+        shown.picked = nil
+    elseif picked then
+        if ns.Edit.MoveTo(picked.itemID, picked.extra, rowName, item and item.itemID or nil) then
+            shown.picked = nil
+            apply()
+        else
+            shown.bad = true
+        end
+    end
+    touch()
+end
+
+local function setOrder(on)
+    shown.order = on and true or false
+    shown.picked, shown.bad = nil, false
+    touch()
+end
+
+local function magnify(delta)
+    if shown.page ~= "hud" then return end
+    shown.magnify = math.max(1, math.min(MAX_MAGNIFY, shown.magnify + (delta > 0 and 0.5 or -0.5)))
+    touch()
+end
+
+local function selectPart(key)
+    if key == shown.part and shown.page == "hud" then return end
+    shown.part = key
+    shown.page = "hud"
+    if not ICON_PARTS[key] then setOrder(false) end
+    if key == "free" then shown.order = true end
+    if pages.hud then pages.hud.scroll:ToTop() end
+    touch()
+end
+
+---------------------------------------------------------------------------
+-- Block: the icons of a part
+---------------------------------------------------------------------------
+local COLUMNS = 6
+local CELL, CELL_ICON, CELL_HEIGHT = SIDE / COLUMNS, 36, 68
+
+local function cellClick(self)
+    if shown.order then
+        pick(self.rowName, self.entry)
+    elseif self.entry then
+        toggleIcon(self.entry)
+    end
+end
+
+local function newCell(parent)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(CELL, CELL_HEIGHT)
+    local frame = CreateFrame("Frame", nil, b)
+    frame:SetSize(CELL_ICON, CELL_ICON)
+    frame:SetPoint("TOP", b, "TOP", 0, -2)
+    b.back = frame:CreateTexture(nil, "BACKGROUND")
+    b.back:SetAllPoints()
+    b.back:SetColorTexture(COLORS.card[1], COLORS.card[2], COLORS.card[3], 1)
+    b.icon = frame:CreateTexture(nil, "ARTWORK")
+    b.icon:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -1)
+    b.icon:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    b.border = UI.Border(frame, 0, 0, 0, 1)
+    b.ring = UI.Border(frame, 1, 1, 1, 1, "OVERLAY", -1)
+    b.plus = C.Label(frame, 20, COLORS.soft)
+    b.plus:SetPoint("CENTER", frame, "CENTER", 0, 1)
+    b.plus:SetText("+")
+    b.name = C.Label(b, 10, COLORS.text)
+    b.name:SetPoint("TOP", frame, "BOTTOM", 0, -4)
+    b.name:SetWidth(CELL - 4)
+    b.name:SetJustifyH("CENTER")
+    ns.Method(b.name, "SetMaxLines", 2)
+    b:SetScript("OnClick", cellClick)
+    b:SetScript("OnEnter", function(self)
+        local entry = self.entry
+        if not entry then return end
+        local line = entry.shown and L.TIP_HIDE or L.TIP_SHOW
+        if shown.order then line = L.TIP_ORDER elseif entry.missing and entry.shown then line = L.TIP_NONE_CARRIED end
+        Preview.ItemTip(self, entry, line)
+    end)
+    b:SetScript("OnLeave", C.HideTip)
     return b
 end
 
--- A button that cycles through choices: { { value, text }, ... }
-local function cycle(parent, text, choices, get, set)
-    local row = CreateFrame("Frame", nil, parent)
-    row:SetSize(250, 36)
-    local title = label(row, text, 11)
-    title:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
-    local b = button(row, "", 250, nil)
-    b:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
-    local function list() return type(choices) == "function" and choices() or choices end
-    local function refresh()
-        local current = get()
-        for _, choice in ipairs(list()) do
-            if choice[1] == current then b.text:SetText(choice[2]) return end
-        end
-        b.text:SetText(tostring(current))
+local function paintCell(cell, rowName, entry)
+    cell.rowName, cell.entry = rowName, entry
+    local r, g, b = C.Accent()
+    if not entry then
+        -- "+": the end of the row
+        local lit = shown.picked ~= nil
+        cell.icon:Hide()
+        cell.plus:Show()
+        cell.plus:SetTextColor(lit and r or COLORS.track[1], lit and g or COLORS.track[2], lit and b or COLORS.track[3])
+        cell.ring:SetShown(lit)
+        cell.ring:SetColor(r, g, b, 1)
+        cell.name:SetText("")
+        cell:Show()
+        return
     end
-    b:SetScript("OnClick", function()
-        local options = list()
-        local current, index = get(), 0
-        for i, choice in ipairs(options) do
-            if choice[1] == current then index = i break end
+    cell.plus:Hide()
+    local texture = Preview.ItemTexture(entry)
+    if not (texture and pcall(cell.icon.SetTexture, cell.icon, texture)) then
+        cell.icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
+    end
+    cell.icon:Show()
+    cell.name:SetText(entry.name or ("#" .. tostring(entry.spellID or entry.itemID)))
+    local lit, shade, gray
+    if shown.order then
+        local isPicked = shown.picked ~= nil and shown.picked.itemID == entry.itemID
+        lit, shade, gray = isPicked, (shown.picked and not isPicked) and 0.7 or 1, false
+        cell.ring:SetColor(1, 0.82, 0.25, 1)
+    else
+        lit, shade, gray = entry.shown, entry.shown and 1 or 0.42, not entry.shown
+        cell.ring:SetColor(r * 0.8, g * 0.8, b * 0.8, 1)
+    end
+    cell.ring:SetShown(lit)
+    cell.icon:SetVertexColor(shade, shade, shade)
+    ns.Method(cell.icon, "SetDesaturated", gray and true or false)
+    local color = (shade < 0.6) and COLORS.soft or COLORS.text
+    cell.name:SetTextColor(color[1], color[2], color[3])
+    cell:Show()
+end
+
+local GROUPS = { tiles = { "tiles" }, main = { "main" }, util = { "util", "opener" }, items = { "items" }, free = { "free" } }
+
+local function iconBlock(page, parent, partKey)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(SIDE, 60)
+    local title = C.Label(f, 14, COLORS.text, "ICONS")
+    title:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -6)
+    if partKey ~= "free" then
+        local mode = C.Segments(page, f, 190, { { false, "ICONS_CHOOSE" }, { true, "ICONS_ORDER" } },
+            function() return shown.order end, setOrder)
+        mode:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
+        f.mode = mode
+    end
+    local help = C.Label(f, 11, COLORS.soft)
+    help:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -34)
+    help:SetWidth(SIDE)
+    local auto = C.Button(f, 210, 24, "ICONS_AUTO", "plain", function()
+        for _, rowName in ipairs(GROUPS[partKey]) do
+            for _, entry in ipairs(candidates(rowName)) do entry.store[entry.key] = nil end
         end
-        set(options[index % #options + 1][1])
-        refresh()
+        apply()
     end)
-    controls[#controls + 1] = refresh
-    return row
-end
-
-local function edit(parent, text, get, set)
-    local row = CreateFrame("Frame", nil, parent)
-    row:SetSize(520, 38)
-    local title = label(row, text, 11)
-    title:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
-    local holder = box(row, 430, 20)
-    holder:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
-    local e = CreateFrame("EditBox", nil, holder)
-    e:SetPoint("TOPLEFT", 5, -2)
-    e:SetPoint("BOTTOMRIGHT", -5, 2)
-    e:SetAutoFocus(false)
-    e:SetMaxLetters(200)
-    UI.SetFont(e, 11, "")
-    local function commit()
-        set(e:GetText() or "")
-        e:ClearFocus()
+    local cells, titles = {}, {}
+    f.Refresh = function()
+        local color = COLORS.soft
+        local text = L.ICONS_HELP
+        if shown.order then
+            text = shown.bad and L.ORDER_BAD or (shown.picked and L.ORDER_STEP2 or L.ORDER_STEP1)
+            color = (shown.bad or shown.picked) and COLORS.warn or COLORS.text
+        end
+        help:SetText(text)
+        help:SetTextColor(color[1], color[2], color[3])
+        for _, cell in ipairs(cells) do cell:Hide() end
+        local used, y, chosen = 0, -34 - math.max(16, C.TextHeight(help, 11, SIDE) + 4), false
+        local groups = GROUPS[partKey]
+        for g, rowName in ipairs(groups) do
+            local list = {}
+            if shown.order then
+                for _, item in ipairs(ns.Edit.RowItems(rowName)) do
+                    list[#list + 1] = { itemID = item.itemID, extra = item.extra, spellID = item.spellID, item = item.item,
+                        texture = item.iconTexture, name = item.item and C_Item and C_Item.GetItemNameByID
+                            and ns.Plain(ns.Call(C_Item.GetItemNameByID, item.item.itemID)) or Preview.SpellName(item.spellID) }
+                end
+            else
+                list = candidates(rowName)
+                for _, entry in ipairs(list) do
+                    if entry.store[entry.key] ~= nil then chosen = true end
+                end
+            end
+            if #groups > 1 then
+                titles[g] = titles[g] or C.Label(f, 11, COLORS.soft)
+                titles[g]:SetText(L["GROUP_" .. rowName])
+                titles[g]:ClearAllPoints()
+                titles[g]:SetPoint("TOPLEFT", f, "TOPLEFT", 0, y - 2)
+                titles[g]:SetShown(#list > 0 or shown.order)
+                if #list > 0 or shown.order then y = y - 20 end
+            end
+            local count = #list
+            if shown.order and rowName ~= "free" then count = count + 1 end      -- "+"
+            for i = 1, count do
+                used = used + 1
+                local cell = cells[used] or newCell(f)
+                cells[used] = cell
+                local column, line = (i - 1) % COLUMNS, math.floor((i - 1) / COLUMNS)
+                cell:ClearAllPoints()
+                cell:SetPoint("TOPLEFT", f, "TOPLEFT", column * CELL, y - line * CELL_HEIGHT)
+                paintCell(cell, rowName, list[i])
+            end
+            y = y - math.ceil(count / COLUMNS) * CELL_HEIGHT
+        end
+        if used == 0 then help:SetText(L.ICONS_NONE) end
+        auto:SetShown(chosen)
+        if chosen then
+            auto:ClearAllPoints()
+            auto:SetPoint("TOPLEFT", f, "TOPLEFT", 0, y - 2)
+            y = y - 28
+        end
+        auto.Refresh()
+        f:SetHeight(-y)
     end
-    e:SetScript("OnEnterPressed", commit)
-    e:SetScript("OnEscapePressed", function() e:ClearFocus() end)
-    local ok = button(row, L.APPLY, 80, commit)
-    ok:SetPoint("LEFT", holder, "RIGHT", 8, 0)
-    controls[#controls + 1] = function()
-        e:SetText(get() or "")
-        if e.SetCursorPosition then e:SetCursorPosition(0) end
-    end
-    return row
-end
-
--- Places controls in a column, top to bottom. Returns the next y.
-local function column(parent, x, y, list, gap)
-    for _, item in ipairs(list) do
-        item:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
-        y = y - item:GetHeight() - (gap or 8)
-    end
-    return y
+    page:Add(f.Refresh)
+    return f
 end
 
 ---------------------------------------------------------------------------
--- Panels
+-- Block: where a row of icons goes (three small drawings)
 ---------------------------------------------------------------------------
-local function buildGeneral(panel)
-    local db = function() return ns.db end
+local PLACES = { "stack", "row", "column" }
+-- The green piece of each drawing: x, y, width, height in a 68 x 38 box.
+local PLACE_SHAPES = { stack = { 17, 26, 34, 7 }, row = { 17, 31, 34, 7 }, column = { 58, 5, 7, 28 } }
 
-    local build = label(panel, "", 12, 1, 0.82, 0.38)
-    build:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
-    controls[#controls + 1] = function()
-        local b = ns.build
-        local text = L.BUILD .. " : " .. (b and b.label or L.BUILD_NONE)
-        if b then text = text .. "   (" .. L.FINISHER_AT .. " : " .. tostring(ns.FinisherAt()) .. ")" end
-        build:SetText(text)
+local function placeBlock(page, parent, rowName)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(SIDE, 96)
+    local title = C.Label(f, 14, COLORS.text, "PLACE")
+    title:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+    local cards = {}
+    local gap = 8
+    local width = (SIDE - 2 * gap) / 3
+    for i, mode in ipairs(PLACES) do
+        local b = CreateFrame("Button", nil, f)
+        b:SetSize(width, 70)
+        b:SetPoint("TOPLEFT", f, "TOPLEFT", (i - 1) * (width + gap), -24)
+        local ring = C.Round(b, 8, -2, 2)
+        local back = C.Round(b, 6, -1)
+        local box = CreateFrame("Frame", nil, b)
+        box:SetSize(68, 40)
+        box:SetPoint("TOP", b, "TOP", 0, -7)
+        local function piece(x, y, w, h)
+            local t = box:CreateTexture(nil, "ARTWORK")
+            t:SetTexture(UI.WHITE)
+            t:SetSize(w, h)
+            t:SetPoint("TOPLEFT", box, "TOPLEFT", x, -y)
+            t:SetVertexColor(COLORS.track[1] * 1.4, COLORS.track[2] * 1.4, COLORS.track[3] * 1.4)
+            return t
+        end
+        piece(17, 8, 34, 7)
+        piece(17, 17, 34, 7)
+        local shape = PLACE_SHAPES[mode]
+        local own = piece(shape[1], shape[2], shape[3], shape[4])
+        local text = C.Label(b, 12, COLORS.text, "PLACE_" .. mode)
+        text:SetPoint("BOTTOM", b, "BOTTOM", 0, 6)
+        text:SetWidth(width - 6)
+        text:SetJustifyH("CENTER")
+        text:SetWordWrap(false)
+        local function paint(over)
+            local on = ns.RowLayout(rowName).mode == mode
+            local r, g, bl = C.Accent()
+            ring:SetShown(on)
+            ring:SetColor(r, g, bl)
+            C.Fill(back, over and not on and COLORS.control or COLORS.card)
+            own:SetVertexColor(r, g, bl)
+        end
+        b:SetScript("OnEnter", function() paint(true) end)
+        b:SetScript("OnLeave", function() paint(false) end)
+        b:SetScript("OnClick", function()
+            ns.RowLayout(rowName).mode = mode
+            apply()
+        end)
+        b.mode = mode
+        cards[i] = paint
     end
-
-    local lock = check(panel, L.LOCK, function() return db().locked end, function(v)
-        db().locked = v
-        ns.Fire("LOCK", v)
+    page:Add(function()
+        for _, paint in ipairs(cards) do paint(false) end
     end)
-    local test = button(panel, L.TEST, 110, function() ns.Fire("TEST_TOGGLE") end)
-    local resetPos = button(panel, L.RESET_POS, 160, function()
-        db().x, db().y = ns.defaults.x, ns.defaults.y
-        apply()
-    end)
-    local reset = button(panel, L.RESET, 160, function()
-        ns.ResetSettings()
-        apply()
-        ns.Fire("OPTIONS_REFRESH")
-    end)
-    local resetLayout = button(panel, L.RESET_LAYOUT, 250, function()
-        ns.ResetPlaces()
-        apply()
-    end)
-
-    local left = {
-        lock,
-        slider(panel, L.SCALE, 0.5, 2.0, 0.05, function() return db().scale end, function(v) db().scale = v apply() end, "%.2f"),
-        slider(panel, L.WIDTH, 160, 400, 2, function() return db().width end, function(v) db().width = v apply() end, "%d"),
-        slider(panel, L.ALPHA_COMBAT, 0.2, 1, 0.05, function() return db().alphaCombat end, function(v) db().alphaCombat = v ns.Fire("VISIBILITY") end, "%.2f"),
-        slider(panel, L.ALPHA_IDLE, 0, 1, 0.05, function() return db().alphaIdle end, function(v) db().alphaIdle = v ns.Fire("VISIBILITY") end, "%.2f"),
-        check(panel, L.HIDE_MOUNTED, function() return db().hideMounted end, function(v) db().hideMounted = v ns.Fire("VISIBILITY") end),
-    }
-    column(panel, 0, -28, left, 10)
-
-    local themes = function()
-        local list = { { "auto", L.THEME_AUTO } }
-        for _, key in ipairs(ns.THEME_ORDER) do list[#list + 1] = { key, ns.THEMES[key].label } end
-        return list
-    end
-    local right = {
-        cycle(panel, L.VISIBILITY, { { "always", L.VIS_ALWAYS }, { "target", L.VIS_TARGET }, { "combat", L.VIS_COMBAT } },
-            function() return db().visibility end, function(v) db().visibility = v ns.Fire("VISIBILITY") end),
-        cycle(panel, L.THEME, themes, function() return db().theme end, function(v) db().theme = v apply() ns.Fire("OPTIONS_REFRESH") end),
-        cycle(panel, L.AURA_MODE, { { "auto", L.AURA_AUTO }, { "native", L.AURA_NATIVE }, { "model", L.AURA_MODEL } },
-            function() return db().auraMode end, function(v) db().auraMode = v apply() end),
-        cycle(panel, L.LANGUAGE, { { "auto", L.LANG_AUTO }, { "frFR", "Français" }, { "enUS", "English" } },
-            function() return db().language end, function(v)
-                db().language = v
-                ns.ApplyLanguage()
-                ns.Print("/reload")
-            end),
-    }
-    local y = column(panel, 290, -28, right, 10)
-    test:SetPoint("TOPLEFT", panel, "TOPLEFT", 290, y - 6)
-    resetPos:SetPoint("TOPLEFT", panel, "TOPLEFT", 290, y - 34)
-    reset:SetPoint("TOPLEFT", panel, "TOPLEFT", 290, y - 62)
-    resetLayout:SetPoint("TOPLEFT", panel, "TOPLEFT", 290, y - 90)
+    return f
 end
 
-local MODULE_ORDER = { "buffs", "tiles", "combo", "energy", "swing", "main", "util", "items", "castbar", "poisons" }
+---------------------------------------------------------------------------
+-- Page "My HUD": the settings of each part, built when first opened
+---------------------------------------------------------------------------
 local SIZE_RANGE = {
     buffs = { 14, 40 }, tiles = { 20, 56 }, combo = { 6, 24 }, energy = { 8, 32 }, swing = { 3, 14 },
     main = { 20, 56 }, util = { 16, 48 }, items = { 16, 48 }, castbar = { 8, 24 },
 }
-
-local function buildModules(panel)
-    local db = function() return ns.db end
-    local left, right = {}, {}
-    for _, key in ipairs(MODULE_ORDER) do
-        left[#left + 1] = check(panel, L["MOD_" .. key], function() return db().modules[key] end, function(v)
-            db().modules[key] = v
-            apply()
-        end)
-        local range = SIZE_RANGE[key]
-        if range then
-            right[#right + 1] = slider(panel, L.SIZE .. " - " .. L["MOD_" .. key], range[1], range[2], 1,
-                function() return db().sizes[key] end, function(v) db().sizes[key] = v apply() end, "%d")
-        end
-    end
-    local extras = {
-        { "energyText", L.ENERGY_TEXT }, { "energyTicks", L.ENERGY_TICKS }, { "energyCapGlow", L.ENERGY_CAP },
-        { "swingOffhand", L.SWING_OH }, { "countdownNumbers", L.COUNTDOWN }, { "showKeybinds", L.KEYBINDS },
-    }
-    for _, entry in ipairs(extras) do
-        left[#left + 1] = check(panel, entry[2], function() return db()[entry[1]] end, function(v)
-            db()[entry[1]] = v
-            apply()
-        end)
-    end
-    for _, row in ipairs(left) do row:SetSize(280, 18) end
-    column(panel, 0, 0, left, 7)
-    for _, row in ipairs(right) do row:SetSize(240, 32) end
-    column(panel, 300, 0, right, 6)
-end
-
-local function spellName(id)
-    local name
-    if C_Spell and C_Spell.GetSpellName then name = ns.Plain(ns.Call(C_Spell.GetSpellName, id)) end
-    return name or ("#" .. tostring(id))
-end
-
--- Rebuilt each time the window opens: the list follows the known spells.
-local function fillSpells(panel)
-    for _, row in ipairs(spellRows) do row:Hide() end
-    local used = 0
-    local function nextRow(text, get, set, autoValue)
-        used = used + 1
-        local row = spellRows[used]
-        if not row then
-            local holder = { get = get, set = set, auto = autoValue }
-            row = check(panel, text, function() return holder.get() end, function(v) holder.set(v) end,
-                function() return holder.auto() end)
-            row.holder = holder
-            row:SetSize(136, 16)
-            spellRows[used] = row
-        end
-        row.holder.get, row.holder.set, row.holder.auto = get, set, autoValue
-        row.text:SetText(text)
-        row:Show()
-        row.Refresh()
-        return row
-    end
-    local function header(text, x, y)
-        local key = "header" .. x
-        local fs = panel[key]
-        if not fs then
-            fs = label(panel, text, 11, 1, 0.82, 0.38)
-            panel[key] = fs
-        end
-        fs:SetText(text)
-        fs:ClearAllPoints()
-        fs:SetPoint("TOPLEFT", panel, "TOPLEFT", x, y)
-    end
-
-    local groups = {
-        { title = L.ROW_main, row = "main", x = 0 },
-        { title = L.ROW_util, row = "util", x = 141 },
-        { title = L.ROW_opener, row = "opener", x = 282 },
-    }
-    local lowest = 0
-    for _, group in ipairs(groups) do
-        header(group.title, group.x, -22)
-        local list = {}
-        for key, def in pairs(ns.SPELLS) do
-            if def.row == group.row and ns.KnownSpell(key) then list[#list + 1] = def end
-        end
-        table.sort(list, function(a, b) return a.order < b.order end)
-        local y = -40
-        for _, def in ipairs(list) do
-            local key = def.key
-            local row = nextRow(spellName(ns.KnownSpell(key)),
-                function() return ns.BuildDB().spells[key] end,
-                function(v) ns.BuildDB().spells[key] = v apply() end,
-                function()
-                    if def.show == "known" then return true end
-                    if type(def.show) == "function" then return def.show(ns.talents, ns.build) end
-                    return false
-                end)
-            row:ClearAllPoints()
-            row:SetPoint("TOPLEFT", panel, "TOPLEFT", group.x, y)
-            y = y - 17
-        end
-        if y < lowest then lowest = y end
-    end
-
-    -- Items: trinkets worn, consumables, extra items. Shown unless unticked;
-    -- the potion / healthstone / bandage kinds are listed even when none is
-    -- carried, the others only while they are there.
-    header(L.ROW_items, 423, -22)
-    local items, listed = {}, {}
-    for key, item in pairs(ns.items) do
-        items[#items + 1] = { key = key, order = item.order, itemID = item.itemID, label = item.def and item.def.label }
-        listed[key] = true
-    end
-    for _, def in ipairs(ns.CONSUMABLES) do
-        if def.label and not listed[def.key] then
-            items[#items + 1] = { key = def.key, order = def.order, label = def.label }
-        end
-    end
-    table.sort(items, function(a, b)
-        if a.order ~= b.order then return a.order < b.order end
-        return a.key < b.key
-    end)
-    local iy = -40
-    for _, entry in ipairs(items) do
-        local key = entry.key
-        local text = entry.label and L[entry.label]
-        if not text and C_Item and C_Item.GetItemNameByID then
-            text = ns.Plain(ns.Call(C_Item.GetItemNameByID, entry.itemID))
-        end
-        local row = nextRow(text or ("#" .. tostring(entry.itemID)),
-            function() return ns.BuildDB().spells[key] end,
-            function(v) ns.BuildDB().spells[key] = v apply() end,
-            function() return true end)
-        row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", panel, "TOPLEFT", 423, iy)
-        iy = iy - 17
-    end
-    if iy < lowest then lowest = iy end
-
-    -- Maintenance tiles under the opener column
-    local y = -40 - 17 * 5
-    header(L.ROW_tiles, 282.5, y)
-    y = y - 18
-    for _, key in ipairs(ns.TILE_ORDER) do
-        local def = ns.AURAS[key]
-        local possible = (not def.talent or (ns.talents[def.talent] or 0) > 0) and (not def.cast or ns.KnownSpell(def.cast))
-        if possible then
-            local id = def.icon or def.ids[#def.ids]
-            if def.cast and ns.KnownSpell(def.cast) and not def.icon then id = ns.KnownSpell(def.cast) end
-            local row = nextRow(spellName(id),
-                function() return ns.BuildDB().tiles[key] end,
-                function(v) ns.BuildDB().tiles[key] = v apply() end,
-                function()
-                    local rule = ns.build and ns.build.tiles[key]
-                    if rule == true then return true end
-                    if type(rule) == "string" and ns.TILE_RULES[rule] then return ns.TILE_RULES[rule](ns.talents) end
-                    return false
-                end)
-            row:ClearAllPoints()
-            row:SetPoint("TOPLEFT", panel, "TOPLEFT", 282, y)
-            y = y - 17
-        end
-    end
-    if y < lowest then lowest = y end
-    return lowest
-end
-
-local function buildSpells(panel)
-    local help = label(panel, L.SPELLS_HELP, 10, 0.65, 0.67, 0.72)
-    help:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
-    help:SetWidth(540)
-    local buffs = edit(panel, L.CUSTOM_BUFFS, function() return ns.db.customBuffs end, function(v) ns.db.customBuffs = v apply() end)
-    local spells = edit(panel, L.CUSTOM_SPELLS, function() return ns.db.customSpells end, function(v) ns.db.customSpells = v apply() end)
-    local items = edit(panel, L.CUSTOM_ITEMS, function() return ns.db.customItems end, function(v) ns.db.customItems = v apply() end)
-    buffs:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 0, 84)
-    spells:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 0, 42)
-    items:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 0, 0)
-    controls[#controls + 1] = function()
-        if panel:IsShown() then fillSpells(panel) end
-    end
-    panel:SetScript("OnShow", function() fillSpells(panel) end)
-end
-
-local function buildAlerts(panel)
-    local db = function() return ns.db end
-    local list = {}
-    for _, key in ipairs({ "finisher", "shank", "expiring", "missing", "interrupt", "riposte", "garroteWindow" }) do
-        list[#list + 1] = check(panel, L["GLOW_" .. key], function() return db().glow[key] end, function(v)
-            db().glow[key] = v
-            apply()
-        end)
-    end
-    for _, key in ipairs({ "interrupt", "finisher" }) do
-        list[#list + 1] = check(panel, L["SOUND_" .. key], function() return db().sound[key] end, function(v)
-            db().sound[key] = v
-        end)
-    end
-    for _, row in ipairs(list) do row:SetSize(540, 18) end
-    local y = column(panel, 0, 0, list, 9)
-    local threshold = cycle(panel, L.FINISHER_AT,
-        { { 0, L.FINISHER_AUTO }, { 3, "3" }, { 4, "4" }, { 5, "5" } },
-        function() return db().finisherAt end, function(v) db().finisherAt = v apply() ns.Fire("OPTIONS_REFRESH") end)
-    threshold:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, y - 8)
-
-    local colors = function()
-        local list = {}
-        for _, key in ipairs(UI.HIGHLIGHT_ORDER) do list[#list + 1] = { key, L["COLOR_" .. key] } end
-        return list
-    end
-    local color = cycle(panel, L.GLOW_COLOR, colors, function() return db().glowColor end, function(v)
-        db().glowColor = v
-        apply()
-    end)
-    color:SetPoint("TOPLEFT", panel, "TOPLEFT", 280, y - 8)
-    local size = slider(panel, L.GLOW_SIZE, 0.5, 2.5, 0.1, function() return db().glowSize end, function(v)
-        db().glowSize = v
-        apply()
-    end, "%.1f")
-    size:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, y - 56)
-end
-
----------------------------------------------------------------------------
--- Layout tab: the HUD's rows drawn as strips of icons. Two clicks move an
--- icon: the icon to move, then the icon it goes in front of (or "+").
----------------------------------------------------------------------------
-local arrange = { buttons = {}, headers = {}, modes = {}, steppers = {}, selected = nil, bad = false }
-local STRIPS = { "tiles", "main", "util", "opener", "items", "free" }
-local STRIP_SIZE, STRIP_GAP = 28, 4
-
-local function fillArrange() end     -- defined below
-
-local ROW_MODES = { "stack", "row", "column" }
-
--- Button on a spell row's strip: where the row goes (in the HUD, detached
--- row, detached column). Each click moves to the next choice.
-local function modeButton(panel, rowName)
-    local b = arrange.modes[rowName]
-    if b then return b end
-    b = button(panel, "", 196, function()
-        local layout = ns.RowLayout(rowName)
-        local index = 1
-        for i, mode in ipairs(ROW_MODES) do
-            if mode == layout.mode then index = i break end
-        end
-        layout.mode = ROW_MODES[index % #ROW_MODES + 1]
-        apply()
-        fillArrange()
-    end)
-    b:SetHeight(16)
-    arrange.modes[rowName] = b
-    return b
-end
-
--- "-  4 per line  +": icons per line (or per column) of a spell row.
 local MAX_PER_LINE = 20
-local function perLineText(rowName)
-    local layout = ns.RowLayout(rowName)
-    local n = tonumber(layout.perLine) or 0
-    if n <= 0 then return L.PER_LINE_AUTO end
-    return string.format(layout.mode == "column" and L.PER_COLUMN or L.PER_LINE, n)
+
+-- Switches of each part: { title key, { text key, table, setting }, ... }
+local PART_SWITCHES = {
+    castbar = { { "ALERTS", { "GLOW_interrupt", glow, "interrupt" }, { "SOUND_interrupt", sound, "interrupt" } } },
+    tiles = { { "ALERTS", { "GLOW_expiring", glow, "expiring" }, { "GLOW_missing", glow, "missing" } } },
+    combo = { { "ALERTS", { "GLOW_finisher", glow, "finisher" }, { "SOUND_finisher", sound, "finisher" } } },
+    energy = {
+        { "ALERTS", { "ENERGY_CAP", db, "energyCapGlow" } },
+        { "DETAILS", { "ENERGY_TEXT", db, "energyText" }, { "ENERGY_TICKS", db, "energyTicks" } },
+    },
+    swing = { { "DETAILS", { "SWING_OH", db, "swingOffhand" } } },
+    main = { { "ALERTS", { "GLOW_shank", glow, "shank" }, { "GLOW_riposte", glow, "riposte" } } },
+    util = { { "ALERTS", { "GLOW_interrupt", glow, "interrupt" }, { "GLOW_garroteWindow", glow, "garroteWindow" } } },
+}
+
+local function buildPart(parent, key)
+    local page = C.NewPage()
+    local frame = CreateFrame("Frame", nil, parent)
+    frame:SetPoint("TOPLEFT", parent, "TOPLEFT", EDGE, -EDGE)
+    frame:SetSize(SIDE, 10)
+    local column = C.NewColumn(frame, 0)
+
+    -- Name, what it is for, shown or not
+    local head = CreateFrame("Frame", nil, frame)
+    head:SetSize(SIDE, 40)
+    local title = C.Label(head, 18, COLORS.text, "PART_" .. key)
+    title:SetPoint("TOPLEFT", head, "TOPLEFT", 0, 0)
+    local about = C.Label(head, 12, COLORS.soft, "DESC_" .. key)
+    about:SetPoint("TOPLEFT", head, "TOPLEFT", 0, -24)
+    about:SetWidth(SIDE - 60)
+    about:SetSpacing(2)
+    if key ~= "free" then
+        local switch = C.Switch(page, head, getter(modules, key), setter(modules, key))
+        switch:SetPoint("TOPRIGHT", head, "TOPRIGHT", 0, 0)
+    end
+    column:Add(head, 0, function() return 24 + C.TextHeight(about, 12, SIDE - 60) + 2 end)
+
+    local range = SIZE_RANGE[key]
+    if range then
+        column:Add(C.Slider(page, frame, SIDE, 96, "SIZE", range[1], range[2], 1, getter(sizes, key), setter(sizes, key), "%d"), 14)
+    end
+
+    if key == "combo" then
+        local finish = CreateFrame("Frame", nil, frame)
+        finish:SetSize(SIDE, 50)
+        local text = C.Label(finish, 12, COLORS.text, "FINISHER_AT")
+        text:SetPoint("TOPLEFT", finish, "TOPLEFT", 0, 0)
+        local now = C.Label(finish, 12, COLORS.soft)
+        now:SetPoint("TOPRIGHT", finish, "TOPRIGHT", 0, 0)
+        page:Add(function() now:SetText(string.format(L.FINISHER_NOW, ns.FinisherAt())) end)
+        local choice = C.Segments(page, finish, SIDE, { { 0, "AUTO" }, { 3, nil, "3" }, { 4, nil, "4" }, { 5, nil, "5" } },
+            getter(db, "finisherAt"), setter(db, "finisherAt"))
+        choice:SetPoint("BOTTOMLEFT", finish, "BOTTOMLEFT", 0, 0)
+        column:Add(finish, 14)
+    end
+
+    if key == "main" or key == "util" or key == "items" then
+        column:Add(placeBlock(page, frame, key), 16)
+        local help = note(frame, SIDE, "PLACE_HELP")
+        column:Add(help, 8, help.Fit, function() return ns.RowLayout(key).mode ~= "stack" end)
+        column:Add(C.Stepper(page, frame, SIDE,
+            function() return ns.RowLayout(key).mode == "column" and L.PER_COLUMN or L.PER_LINE end,
+            function() return tonumber(ns.RowLayout(key).perLine) or 0 end,
+            function(v) ns.RowLayout(key).perLine = v apply() end, 0, MAX_PER_LINE,
+            function(v) return v > 0 and tostring(v) or L.AUTO end), 10)
+    end
+
+    if ICON_PARTS[key] then column:Add(iconBlock(page, frame, key), 16) end
+
+    if key == "free" then
+        column:Add(C.Button(frame, 220, 28, "FREE_RESET", "plain", function()
+            for _, item in ipairs(ns.Edit.RowItems("free")) do ns.SetPlace(item.itemID, nil) end
+            shown.picked = nil
+            apply()
+        end), 10)
+    end
+
+    for _, group in ipairs(PART_SWITCHES[key] or {}) do
+        column:Add(heading(frame, group[1]), 16)
+        for i = 2, #group do
+            local entry = group[i]
+            column:Add(C.SwitchLine(page, frame, SIDE, entry[1], getter(entry[2], entry[3]), setter(entry[2], entry[3])),
+                i == 2 and 8 or 5)
+        end
+    end
+    return { frame = frame, page = page, column = column }
 end
-local function perLineStepper(panel, rowName)
-    local s = arrange.steppers[rowName]
-    if s then return s end
-    s = CreateFrame("Frame", nil, panel)
-    s:SetSize(140, 16)
-    local function step(delta)
-        local layout = ns.RowLayout(rowName)
-        local n = (tonumber(layout.perLine) or 0) + delta
-        layout.perLine = math.max(0, math.min(MAX_PER_LINE, n))
-        s.text:SetText(perLineText(rowName))
+
+local function buildHud(frame)
+    local scroll = C.Scroll(frame, SIDE + 2 * EDGE, SIDE_HEIGHT)
+    scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", STAGE + 28 - EDGE, -18 + EDGE)
+    local built = {}
+    local page = C.NewPage()
+    page:Add(function()
+        local current = built[shown.part]
+        if not current then
+            current = buildPart(scroll.child, shown.part)
+            built[shown.part] = current
+            touch()             -- text heights are only sure once drawn
+        end
+        for _, part in pairs(built) do part.frame:SetShown(part == current) end
+        current.page:Refresh()
+        scroll:SetContentHeight(current.column:Layout() + 2 * EDGE)
+    end)
+    return page, scroll
+end
+
+---------------------------------------------------------------------------
+-- Page "Appearance"
+---------------------------------------------------------------------------
+local function percent(v) return string.format("%d %%", math.floor(v * 100 + 0.5)) end
+
+local function themeChoices()
+    local list = { { "auto", mark = "A", name = function() return L.THEME_AUTO end, color = function()
+        local theme = ns.THEMES[ns.build and ns.build.theme or "classic"] or ns.THEMES.classic
+        return theme.accent[1], theme.accent[2], theme.accent[3]
+    end } }
+    for _, key in ipairs(ns.THEME_ORDER) do
+        local theme = ns.THEMES[key]
+        list[#list + 1] = { key, name = function() return theme.label end,
+            color = function() return theme.accent[1], theme.accent[2], theme.accent[3] end }
+    end
+    return list
+end
+local function highlightChoices()
+    local list = {}
+    for _, key in ipairs(UI.HIGHLIGHT_ORDER) do
+        list[#list + 1] = { key, mark = key == "theme" and "T" or nil, name = function() return L["COLOR_" .. key] end,
+            color = function()
+                if key == "theme" then return UI.ThemeAccent() end
+                local c = UI.HIGHLIGHTS[key]
+                return c[1], c[2], c[3]
+            end }
+    end
+    return list
+end
+
+local function buildLook(frame)
+    local scroll = C.Scroll(frame, SIDE + 2 * EDGE, SIDE_HEIGHT)
+    scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", STAGE + 28 - EDGE, -18 + EDGE)
+    local body = scroll.child
+    local page = C.NewPage()
+    local column = C.NewColumn(body, EDGE)
+    local LABEL = 130
+    -- The preview follows the opacity being set.
+    local function opacity(key, state)
+        return function(v)
+            ns.db[key] = v
+            shown.state = state
+            ns.Fire("VISIBILITY")
+            touch()
+        end
+    end
+    local function visibility(key)
+        return function(v)
+            ns.db[key] = v
+            ns.Fire("VISIBILITY")
+            touch()
+        end
+    end
+
+    column:Add(C.Slider(page, body, SIDE, LABEL, "SCALE", 0.5, 2.0, 0.05, getter(db, "scale"), setter(db, "scale"), percent), 0)
+    column:Add(C.Slider(page, body, SIDE, LABEL, "WIDTH", 160, 400, 2, getter(db, "width"), setter(db, "width"), "%d"), 6)
+
+    column:Add(C.Swatches(page, body, SIDE, "THEME", themeChoices(), getter(db, "theme"), setter(db, "theme")), 16)
+    column:Add(C.Swatches(page, body, SIDE, "GLOW_COLOR", highlightChoices(), getter(db, "glowColor"), function(v)
+        shown.state = "combat"
+        setter(db, "glowColor")(v)
+    end), 10)
+    column:Add(C.Slider(page, body, SIDE, LABEL, "GLOW_SIZE", 0.5, 2.5, 0.1, getter(db, "glowSize"), function(v)
+        shown.state = "combat"
+        setter(db, "glowSize")(v)
+    end, percent), 10)
+
+    column:Add(heading(body, "SEC_VISIBLE"), 16)
+    column:Add(C.Slider(page, body, SIDE, LABEL, "ALPHA_COMBAT", 0.2, 1, 0.05, getter(db, "alphaCombat"), opacity("alphaCombat", "combat"), percent), 8)
+    column:Add(C.Slider(page, body, SIDE, LABEL, "ALPHA_IDLE", 0, 1, 0.05, getter(db, "alphaIdle"), opacity("alphaIdle", "rest"), percent), 6)
+
+    column:Add(heading(body, "VISIBILITY"), 16)
+    column:Add(C.Segments(page, body, SIDE, { { "always", "VIS_ALWAYS" }, { "target", "VIS_TARGET" }, { "combat", "VIS_COMBAT" } },
+        getter(db, "visibility"), visibility("visibility")), 8)
+    column:Add(C.SwitchLine(page, body, SIDE, "HIDE_MOUNTED", getter(db, "hideMounted"), visibility("hideMounted")), 8)
+
+    column:Add(heading(body, "SEC_ICONS"), 16)
+    column:Add(C.SwitchLine(page, body, SIDE, "COUNTDOWN", getter(db, "countdownNumbers"), setter(db, "countdownNumbers")), 8)
+    column:Add(C.SwitchLine(page, body, SIDE, "KEYBINDS", getter(db, "showKeybinds"), setter(db, "showKeybinds")), 5)
+    page:Add(function() scroll:SetContentHeight(column:Layout()) end)
+    return page, scroll
+end
+
+---------------------------------------------------------------------------
+-- Page "Advanced"
+---------------------------------------------------------------------------
+local function openWelcome()
+    shown.page = "welcome"
+    touch()
+end
+
+local function buildMore(frame)
+    local page = C.NewPage()
+    local LEFT, RIGHT = 420, 300
+    local intro = C.Label(frame, 12, COLORS.soft, "MORE_INTRO")
+    intro:SetPoint("TOPLEFT", frame, "TOPLEFT", 28, -20)
+
+    local left = CreateFrame("Frame", nil, frame)
+    left:SetSize(LEFT, 400)
+    left:SetPoint("TOPLEFT", frame, "TOPLEFT", 28, -52)
+    local a = C.NewColumn(left, 0)
+    a:Add(heading(left, "CUSTOM_TITLE"), 0)
+    local help = note(left, LEFT, "CUSTOM_HELP")
+    a:Add(help, 6, help.Fit)
+    for _, entry in ipairs({ { "CUSTOM_SPELLS", "customSpells" }, { "CUSTOM_BUFFS", "customBuffs" }, { "CUSTOM_ITEMS", "customItems" } }) do
+        a:Add(C.Field(page, left, LEFT, entry[1], getter(db, entry[2]), setter(db, entry[2])), 14)
+    end
+    a:Add(heading(left, "AURA_MODE"), 24)
+    a:Add(C.Segments(page, left, LEFT, { { "auto", "AURA_AUTO" }, { "native", "AURA_NATIVE" }, { "model", "AURA_MODEL" } },
+        getter(db, "auraMode"), setter(db, "auraMode")), 8)
+    local auraHelp = note(left, LEFT, "AURA_HELP")
+    a:Add(auraHelp, 8, auraHelp.Fit)
+
+    local right = CreateFrame("Frame", nil, frame)
+    right:SetSize(RIGHT, 400)
+    right:SetPoint("TOPLEFT", frame, "TOPLEFT", WIDTH - RIGHT - 28, -52)
+    local b = C.NewColumn(right, 0)
+    b:Add(heading(right, "LANGUAGE"), 0)
+    b:Add(C.Segments(page, right, RIGHT, { { "auto", "LANG_AUTO" }, { "frFR", nil, "Français" }, { "enUS", nil, "English" } },
+        getter(db, "language"), function(v)
+            ns.db.language = v
+            ns.ApplyLanguage()
+            C.Retext()
+            apply()
+        end), 8)
+    b:Add(heading(right, "TOOLS"), 24)
+    b:Add(C.Button(right, RIGHT, 30, "MODELS_OPEN", "plain", openWelcome), 8)
+    b:Add(C.Button(right, RIGHT, 30, "TEST", "plain", function() ns.Fire("TEST_TOGGLE") end), 6)
+    b:Add(C.Button(right, RIGHT, 30, "REPORT", "plain", function() SlashCmdList["SURIN"]("diag") end), 6)
+    b:Add(C.ConfirmButton(right, RIGHT, 30, "RESET_POS", "plain", function()
+        ns.db.x, ns.db.y = ns.defaults.x, ns.defaults.y
         apply()
-    end
-    local minus = button(s, "-", 18, function() step(-1) end)
-    minus:SetHeight(16)
-    minus:SetPoint("LEFT", s, "LEFT", 0, 0)
-    local plus = button(s, "+", 18, function() step(1) end)
-    plus:SetHeight(16)
-    plus:SetPoint("RIGHT", s, "RIGHT", 0, 0)
-    local text = label(s, "", 10, 0.85, 0.87, 0.9)
-    text:SetPoint("LEFT", minus, "RIGHT", 2, 0)
-    text:SetPoint("RIGHT", plus, "LEFT", -2, 0)
-    text:SetJustifyH("CENTER")
-    s.text = text
-    arrange.steppers[rowName] = s
-    return s
-end
-
-local function arrangeClick(b)
-    local Edit = ns.Edit
-    local selected = arrange.selected
-    arrange.bad = false
-    if b.item then
-        if not selected or b.rowName == "free" then
-            arrange.selected = b.item
-        elseif selected.itemID == b.item.itemID then
-            arrange.selected = nil
-        elseif Edit.MoveTo(selected.itemID, selected.extra, b.rowName, b.item.itemID) then
-            arrange.selected = nil
-            apply()
-        else
-            arrange.bad = true
-        end
-    elseif selected then
-        -- "+": at the end of that row
-        if Edit.MoveTo(selected.itemID, selected.extra, b.rowName, nil) then
-            arrange.selected = nil
-            apply()
-        else
-            arrange.bad = true
-        end
-    end
-    fillArrange()
-end
-
-local function arrangeButton(panel, index)
-    local b = arrange.buttons[index]
-    if b then return b end
-    b = CreateFrame("Button", nil, panel)
-    b:SetSize(STRIP_SIZE, STRIP_SIZE)
-    local back = b:CreateTexture(nil, "BACKGROUND")
-    back:SetAllPoints()
-    back:SetColorTexture(0.06, 0.07, 0.09, 1)
-    local icon = b:CreateTexture(nil, "ARTWORK")
-    icon:SetPoint("TOPLEFT", 1, -1)
-    icon:SetPoint("BOTTOMRIGHT", -1, 1)
-    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    b.icon = icon
-    b.border = UI.Border(b, 0.28, 0.30, 0.36, 1)
-    local plus = label(b, "+", 16, 0.6, 1, 0.75)
-    plus:SetPoint("CENTER", b, "CENTER", 0, 0)
-    plus:SetJustifyH("CENTER")
-    b.plus = plus
-    b:SetScript("OnClick", arrangeClick)
-    b:SetScript("OnEnter", function(self)
-        if GameTooltip and self.item and self.item.item then
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            local item, shown = self.item.item, nil
-            if item.slot then
-                shown = pcall(GameTooltip.SetInventoryItem, GameTooltip, "player", item.slot)
-            else
-                shown = pcall(GameTooltip.SetItemByID, GameTooltip, item.itemID)
-            end
-            if shown then GameTooltip:Show() end
-        elseif GameTooltip and self.item and self.item.spellID then
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            if pcall(GameTooltip.SetSpellByID, GameTooltip, self.item.spellID) then GameTooltip:Show() end
-        end
-    end)
-    b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-    arrange.buttons[index] = b
-    return b
-end
-
-fillArrange = function()
-    local panel = arrange.panel
-    local Edit = ns.Edit
-    if not panel or not Edit or not ns.modules.main or not ns.modules.main.sets then return end
-    for _, b in ipairs(arrange.buttons) do b:Hide() end
-    local selected = arrange.selected
-    local titles = { tiles = L.ROW_tiles, main = L.ROW_main, util = L.ROW_util, opener = L.ROW_opener,
-        items = L.ROW_items, free = L.ROW_free }
-    local perLine = math.max(1, math.floor((560 + STRIP_GAP) / (STRIP_SIZE + STRIP_GAP)))
-    local used, y = 0, -46
-    local stillThere = false
-    for _, rowName in ipairs(STRIPS) do
-        local items = Edit.RowItems(rowName)
-        local header = arrange.headers[rowName]
-        if not header then
-            header = label(panel, "", 11, 1, 0.82, 0.38)
-            arrange.headers[rowName] = header
-        end
-        if rowName == "free" and #items == 0 then
-            header:Hide()
-        else
-            header:SetText(titles[rowName])
-            header:ClearAllPoints()
-            header:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, y)
-            header:Show()
-            if rowName == "main" or rowName == "util" or rowName == "items" then
-                local mode = modeButton(panel, rowName)
-                mode.text:SetText(L["ROW_MODE_" .. (ns.RowLayout(rowName).mode or "stack")])
-                mode:ClearAllPoints()
-                mode:SetPoint("TOPRIGHT", panel, "TOPLEFT", 556, y + 2)
-                mode:Show()
-                local stepper = perLineStepper(panel, rowName)
-                stepper.text:SetText(perLineText(rowName))
-                stepper:ClearAllPoints()
-                stepper:SetPoint("TOPRIGHT", panel, "TOPLEFT", 352, y + 2)
-                stepper:Show()
-            end
-            y = y - 16
-            local count = 0
-            local function put(b)
-                local column, line = count % perLine, math.floor(count / perLine)
-                b:ClearAllPoints()
-                b:SetPoint("TOPLEFT", panel, "TOPLEFT", column * (STRIP_SIZE + STRIP_GAP), y - line * (STRIP_SIZE + STRIP_GAP))
-                b:Show()
-                count = count + 1
-            end
-            for _, item in ipairs(items) do
-                used = used + 1
-                local b = arrangeButton(panel, used)
-                b.item = { itemID = item.itemID, extra = item.extra, spellID = item.spellID, item = item.item }
-                b.rowName = rowName
-                local texture = item.iconTexture
-                    or (item.spellID and C_Spell and C_Spell.GetSpellTexture and ns.Call(C_Spell.GetSpellTexture, item.spellID))
-                if not (ns.Present(texture) and pcall(b.icon.SetTexture, b.icon, texture)) then
-                    b.icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
-                end
-                b.icon:Show()
-                b.plus:Hide()
-                local isSelected = selected ~= nil and selected.itemID == item.itemID
-                if isSelected then
-                    stillThere = true
-                    b.border:SetColor(1, 0.82, 0.25, 1)
-                    b.icon:SetVertexColor(1, 1, 1)
-                else
-                    b.border:SetColor(0.28, 0.30, 0.36, 1)
-                    b.icon:SetVertexColor(selected and 0.78 or 1, selected and 0.78 or 1, selected and 0.78 or 1)
-                end
-                put(b)
-            end
-            if rowName ~= "free" then
-                used = used + 1
-                local b = arrangeButton(panel, used)
-                b.item, b.rowName = nil, rowName
-                b.icon:Hide()
-                b.plus:Show()
-                if selected then
-                    b.border:SetColor(0.3, 1, 0.6, 1)
-                    b.plus:SetTextColor(0.6, 1, 0.75)
-                else
-                    b.border:SetColor(0.20, 0.22, 0.27, 1)
-                    b.plus:SetTextColor(0.35, 0.38, 0.44)
-                end
-                put(b)
-            end
-            local lines = math.max(1, math.ceil(count / perLine))
-            y = y - lines * (STRIP_SIZE + STRIP_GAP) - 6
-        end
-    end
-    -- The selected item may have gone (spell hidden, build changed).
-    if selected and not stillThere then arrange.selected = nil end
-    if arrange.bad then
-        arrange.status:SetText(L.ARRANGE_BAD)
-        arrange.status:SetTextColor(1, 0.4, 0.35)
-    elseif arrange.selected then
-        arrange.status:SetText(L.ARRANGE_STEP2)
-        arrange.status:SetTextColor(1, 0.82, 0.25)
-    else
-        arrange.status:SetText(L.ARRANGE_STEP1)
-        arrange.status:SetTextColor(0.9, 0.9, 0.92)
-    end
-end
-
-local function buildArrange(panel)
-    arrange.panel = panel
-    local intro = label(panel, L.ARRANGE_INTRO, 10, 0.65, 0.67, 0.72)
-    intro:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
-    intro:SetWidth(556)
-    local status = label(panel, "", 12)
-    status:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -18)
-    status:SetWidth(556)
-    arrange.status = status
-
-    local mouse = button(panel, L.ARRANGE_MOUSE, 250, function()
-        ns.db.locked = false
-        ns.Fire("LOCK", false)
-        if window then window:Hide() end
-    end)
-    mouse:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 0, 0)
-    local reset = button(panel, L.RESET_LAYOUT, 250, function()
-        arrange.selected = nil
+    end), 18)
+    b:Add(C.ConfirmButton(right, RIGHT, 30, "RESET_LAYOUT", "plain", function()
+        shown.picked = nil
         ns.ResetPlaces()
         apply()
+    end), 6)
+    b:Add(C.ConfirmButton(right, RIGHT, 30, "RESET", "danger", function()
+        ns.ResetSettings()
+        ns.ApplyLanguage()
+        C.Retext()
+        apply()
+    end), 6)
+    page:Add(function()
+        a:Layout()
+        b:Layout()
     end)
-    reset:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 262, 0)
+    return page
+end
 
-    controls[#controls + 1] = function()
-        if panel:IsShown() then fillArrange() end
+---------------------------------------------------------------------------
+-- Welcome page: three models. A model only says which parts are on.
+---------------------------------------------------------------------------
+local MODELS = {
+    { key = "essential", on = { tiles = true, combo = true, energy = true } },
+    { key = "balanced", on = { tiles = true, combo = true, energy = true, main = true, castbar = true, poisons = true } },
+    { key = "full", on = { buffs = true, tiles = true, combo = true, energy = true, swing = true, main = true, util = true,
+        items = true, castbar = true, poisons = true } },
+}
+
+local function currentModel()
+    for _, model in ipairs(MODELS) do
+        local same = true
+        for key in pairs(ns.defaults.modules) do
+            if (model.on[key] or false) ~= (ns.db.modules[key] and true or false) then same = false break end
+        end
+        if same then return model.key end
     end
-    panel:SetScript("OnShow", fillArrange)
+    return nil
+end
+
+local function buildWelcome(frame)
+    local page = C.NewPage()
+    local title = C.Label(frame, 24, COLORS.text, "WELCOME_TITLE")
+    title:SetPoint("TOPLEFT", frame, "TOPLEFT", 30, -24)
+    local intro = C.Label(frame, 13, COLORS.soft, "WELCOME_TEXT")
+    intro:SetPoint("TOPLEFT", frame, "TOPLEFT", 30, -56)
+
+    local gap = 16
+    local cardWidth = (WIDTH - 60 - 2 * gap) / 3
+    local stageHeight = 240
+    local combat = false
+    for i, model in ipairs(MODELS) do
+        local b = CreateFrame("Button", nil, frame)
+        b:SetSize(cardWidth, stageHeight + 84)
+        b:SetPoint("TOPLEFT", frame, "TOPLEFT", 30 + (i - 1) * (cardWidth + gap), -90)
+        local ring = C.Round(b, 12, -3, 3)
+        local back = C.Round(b, 9, -2)
+        local ground = CreateFrame("Frame", nil, b)
+        ground:SetSize(cardWidth, stageHeight)
+        ground:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0)
+        C.Fill(C.Round(ground, 9, -1), COLORS.stage)
+        local flat = ground:CreateTexture(nil, "BACKGROUND", nil, 0)       -- square bottom corners
+        flat:SetTexture(UI.WHITE)
+        flat:SetVertexColor(COLORS.stage[1], COLORS.stage[2], COLORS.stage[3])
+        flat:SetPoint("TOPLEFT", ground, "BOTTOMLEFT", 0, 12)
+        flat:SetPoint("BOTTOMRIGHT", ground, "BOTTOMRIGHT", 0, 0)
+        local drawing = Preview.New(ground, cardWidth - 8, stageHeight - 8, { zoom = 1 })
+        drawing.frame:SetPoint("CENTER", ground, "CENTER", 0, 0)
+        local name = C.Label(b, 16, COLORS.text, "MODEL_" .. model.key)
+        name:SetPoint("TOPLEFT", ground, "BOTTOMLEFT", 16, -12)
+        local text = C.Label(b, 12, COLORS.soft, "MODELTEXT_" .. model.key)
+        text:SetPoint("TOPLEFT", ground, "BOTTOMLEFT", 16, -34)
+        text:SetWidth(cardWidth - 32)
+        text:SetSpacing(2)
+        local over = false
+        local function paint()
+            ring:SetShown(currentModel() == model.key)
+            ring:SetColor(C.Accent())
+            C.Fill(back, over and COLORS.control or COLORS.card)
+        end
+        b:SetScript("OnEnter", function() over = true paint() end)
+        b:SetScript("OnLeave", function() over = false paint() end)
+        b:SetScript("OnClick", function()
+            for key in pairs(ns.defaults.modules) do ns.db.modules[key] = model.on[key] or false end
+            apply()
+        end)
+        b.model = model.key
+        page:Add(function()
+            paint()
+            drawing:Draw({ modules = model.on, state = combat and "combat" or "rest", calm = not combat })
+        end)
+    end
+
+    -- The few settings worth choosing at once
+    local quick = CreateFrame("Frame", nil, frame)
+    quick:SetSize(WIDTH - 60, 72)
+    quick:SetPoint("TOPLEFT", frame, "TOPLEFT", 30, -90 - stageHeight - 84 - 16)
+    C.Fill(C.Round(quick, 9), COLORS.card)
+    local each = (WIDTH - 60 - 40 - 32) / 2
+    local size = C.Slider(page, quick, each, 110, "SCALE", 0.5, 2.0, 0.05, getter(db, "scale"), setter(db, "scale"), percent)
+    size:SetPoint("TOPLEFT", quick, "TOPLEFT", 20, -12)
+    local idle = C.Slider(page, quick, each, 110, "ALPHA_QUICK", 0, 1, 0.05, getter(db, "alphaIdle"), function(v)
+        ns.db.alphaIdle = v
+        ns.Fire("VISIBILITY")
+        touch()
+    end, percent)
+    idle:SetPoint("TOPLEFT", quick, "TOPLEFT", 20, -38)
+    local color = C.Swatches(page, quick, each, "THEME", themeChoices(), getter(db, "theme"), setter(db, "theme"))
+    color:SetPoint("TOPRIGHT", quick, "TOPRIGHT", -20, -10)
+
+    local go = C.Button(frame, 150, 38, "WELCOME_GO", "main", function() window:Hide() end)
+    go:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 30, 24)
+    page:Add(go.Refresh)
+    local see
+    see = C.Button(frame, 190, 38, nil, "plain", function()
+        combat = not combat
+        touch()
+    end)
+    see:SetPoint("LEFT", go, "RIGHT", 10, 0)
+    page:Add(function() see.text:SetText(combat and L.WELCOME_REST or L.WELCOME_COMBAT) end)
+    local detail = C.Button(frame, 250, 38, "WELCOME_DETAIL", "plain", function()
+        shown.page = "hud"
+        touch()
+    end)
+    detail:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -30, 24)
+    return page
+end
+
+---------------------------------------------------------------------------
+-- The preview side, shared by "My HUD" and "Appearance"
+---------------------------------------------------------------------------
+local function buildStage(parent)
+    local FOOT = 88
+    stage = CreateFrame("Frame", nil, parent)
+    stage:SetSize(STAGE, HEIGHT - HEAD)
+    stage:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -HEAD)
+    local ground = stage:CreateTexture(nil, "BACKGROUND", nil, -4)
+    ground:SetTexture(UI.WHITE)
+    ground:SetVertexColor(COLORS.stage[1], COLORS.stage[2], COLORS.stage[3])
+    ground:SetPoint("TOPLEFT", stage, "TOPLEFT", 0, 0)
+    ground:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", 0, FOOT)
+
+    local foot = CreateFrame("Frame", nil, stage)
+    foot:SetSize(STAGE, FOOT)
+    foot:SetPoint("BOTTOMLEFT", stage, "BOTTOMLEFT", 0, 0)
+    C.Fill(C.Round(foot, 10), COLORS.stageFoot)
+    for _, cover in ipairs({ { "TOPLEFT", "BOTTOMRIGHT", 0, 12 }, { "TOPRIGHT", "BOTTOMLEFT", 12, 0 } }) do
+        -- Only the corner at the edge of the window is round.
+        local t = foot:CreateTexture(nil, "BACKGROUND", nil, 1)
+        t:SetTexture(UI.WHITE)
+        t:SetVertexColor(COLORS.stageFoot[1], COLORS.stageFoot[2], COLORS.stageFoot[3])
+        t:SetPoint(cover[1], foot, cover[1], 0, 0)
+        if cover[3] > 0 then t:SetSize(cover[3], FOOT) else t:SetSize(STAGE, FOOT - cover[4]) end
+    end
+
+    local hint = C.Label(stage, 12, { 0.90, 0.83, 0.77 })
+    hint:SetPoint("TOP", stage, "TOP", 0, -14)
+    hint:SetWidth(STAGE - 116)
+    hint:SetJustifyH("CENTER")
+    local hovered
+
+    preview = Preview.New(stage, STAGE - 12, HEIGHT - HEAD - FOOT - 38 - 20, {
+        onPart = selectPart,
+        onWheel = magnify,
+        onHover = function(key)
+            hovered = key
+            hint:SetText(key and L["PART_" .. key] or L.HUD_HINT)
+        end,
+        onIcon = function(key, item)
+            if not shown.order then
+                selectPart(key)
+                return
+            end
+            local rowName = key
+            if key == "util" and shown.state == "stealth" and #ns.Edit.RowItems("opener") > 0 then rowName = "opener" end
+            pick(rowName, item)
+        end,
+    })
+    preview.frame:SetPoint("TOP", stage, "TOP", 0, -38)
+    local short = C.Label(stage, 10, { 0.66, 0.58, 0.52 }, "PREVIEW_SHORT")
+    short:SetPoint("BOTTOM", stage, "BOTTOM", 0, FOOT + 6)
+    short:SetWidth(STAGE - 16)
+    short:SetJustifyH("CENTER")
+    short:SetWordWrap(false)
+
+    -- Zoom on the chosen part; the mouse wheel zooms where the cursor is.
+    local closer = C.Button(stage, 24, 24, nil, "stage", function() preview:Center() magnify(1) end)
+    closer.text:SetText("+")
+    closer:SetPoint("TOPRIGHT", stage, "TOPRIGHT", -10, -9)
+    closer.tip = "ZOOM_IN"
+    closer.tipLine = "ZOOM_TIP"
+    local further = C.Button(stage, 24, 24, nil, "stage", function() magnify(-1) end)
+    further.text:SetText("-")
+    further:SetPoint("RIGHT", closer, "LEFT", -4, 0)
+    further.tip = "ZOOM_OUT"
+    further.tipLine = "ZOOM_TIP"
+
+    local page = C.NewPage()
+    local states = C.Segments(page, foot, STAGE - 32, { { "rest", "STATE_rest" }, { "combat", "STATE_combat" }, { "stealth", "STATE_stealth" } },
+        function() return shown.state end, function(v) shown.state = v touch() end)
+    states:SetPoint("TOP", foot, "TOP", 0, -12)
+    local move
+    move = C.Button(foot, STAGE - 32, 30, nil, "stage", function()
+        if ns.db.locked then
+            ns.db.locked = false
+            shown.moving = true
+            window:Hide()
+        else
+            ns.db.locked = true
+        end
+        ns.Fire("LOCK", ns.db.locked)
+    end)
+    move:SetPoint("TOP", states, "BOTTOM", 0, -8)
+    page:Add(function()
+        move.text:SetText(ns.db.locked and L.MOVE_MOUSE or L.MOVE_LOCK)
+        move:SetOn(not ns.db.locked)
+        hint:SetText(hovered and L["PART_" .. hovered] or L.HUD_HINT)
+        local hud = shown.page == "hud"
+        closer:SetShown(hud and shown.magnify < MAX_MAGNIFY)
+        further:SetShown(hud and shown.magnify > 1)
+        -- Under "Appearance": the real opacity, and the real size as far as
+        -- it fits.
+        local opacity, zoom = 1, nil
+        if not hud then
+            opacity = shown.state == "rest" and ns.db.alphaIdle or ns.db.alphaCombat
+            zoom = ns.db.scale
+        end
+        preview:Draw({ state = shown.state, all = hud, selected = hud and shown.part or nil, arrange = hud and shown.order,
+            picked = shown.picked and shown.picked.itemID, opacity = opacity, zoom = zoom,
+            magnify = hud and shown.magnify or 1 })
+        short:SetShown(preview.shortened)
+    end)
+    stage.page = page
 end
 
 ---------------------------------------------------------------------------
 -- Window
 ---------------------------------------------------------------------------
-local function selectTab(index)
-    for i, panel in ipairs(panels) do
-        panel:SetShown(i == index)
-        local r, g, b = 0.28, 0.30, 0.36
-        if i == index then r, g, b = accent() end
-        tabs[i].border:SetColor(r, g, b, 1)
+local BUILDERS = { hud = buildHud, look = buildLook, more = buildMore, welcome = buildWelcome }
+
+local function openPage(name)
+    local entry = pages[name]
+    if not entry then
+        local frame = CreateFrame("Frame", nil, window)
+        frame:SetPoint("TOPLEFT", window, "TOPLEFT", 0, name == "welcome" and 0 or -HEAD)
+        frame:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", 0, 0)
+        entry = { frame = frame }
+        entry.page, entry.scroll = BUILDERS[name](frame)
+        pages[name] = entry
+        touch()                 -- text heights are only sure once drawn
     end
+    for key, other in pairs(pages) do other.frame:SetShown(key == name) end
+    return entry
 end
 
-local function refreshAll()
+refreshNow = function()
+    dirty = false
     if not window or not window:IsShown() then return end
-    for i = 1, #controls do
-        local ok = pcall(controls[i])
-        if not ok then controls[i] = function() end end
+    -- The free icons may all have gone back to their rows.
+    if shown.part == "free" and #ns.Edit.RowItems("free") == 0 then
+        shown.part, shown.order, shown.picked = "main", false, nil
     end
+    local entry = openPage(shown.page)
+    local welcome = shown.page == "welcome"
+    window.head:SetShown(not welcome)
+    stage:SetShown(shown.page == "hud" or shown.page == "look")
+    if not welcome then window.headPage:Refresh() end
+    if stage:IsShown() then stage.page:Refresh() end
+    entry.page:Refresh()
 end
 
 local function createWindow()
     window = CreateFrame("Frame", "SurinOptions", UIParent)
-    window:SetSize(600, 560)
-    window:SetPoint("CENTER", UIParent, "CENTER", 0, 60)
+    window:SetSize(WIDTH, HEIGHT)
+    window:SetPoint("CENTER", UIParent, "CENTER", 0, 30)
     window:SetFrameStrata("DIALOG")
     window:SetMovable(true)
     window:EnableMouse(true)
@@ -798,50 +996,107 @@ local function createWindow()
     window:SetClampedToScreen(true)
     window:SetScript("OnDragStart", window.StartMoving)
     window:SetScript("OnDragStop", window.StopMovingOrSizing)
-    local back = window:CreateTexture(nil, "BACKGROUND")
-    back:SetAllPoints()
-    back:SetColorTexture(0.045, 0.05, 0.065, 0.97)
-    UI.Border(window, 0, 0, 0, 1)
-    UI.Shadow(window, 10, 0.7)
+    C.Fill(C.Round(window, 10, -7), COLORS.ground)
+    UI.Shadow(window, 12, 0.8)
     if type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, "SurinOptions") end
 
-    local title = label(window, L.TITLE, 14, 0.49, 0.83, 0.63)
-    title:SetPoint("TOPLEFT", window, "TOPLEFT", 16, -14)
-    local version = label(window, "v" .. ns.version, 10, 0.5, 0.52, 0.56)
-    version:SetPoint("LEFT", title, "RIGHT", 8, -1)
-    local close = button(window, "X", 22, function() window:Hide() end)
-    close:SetPoint("TOPRIGHT", window, "TOPRIGHT", -10, -10)
+    local head = CreateFrame("Frame", nil, window)
+    head:SetSize(WIDTH, HEAD)
+    head:SetPoint("TOPLEFT", window, "TOPLEFT", 0, 0)
+    C.Fill(C.Round(head, 10), COLORS.header)
+    local flat = head:CreateTexture(nil, "BACKGROUND", nil, 1)
+    flat:SetTexture(UI.WHITE)
+    flat:SetVertexColor(COLORS.header[1], COLORS.header[2], COLORS.header[3])
+    flat:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, 12)
+    flat:SetPoint("BOTTOMRIGHT", head, "BOTTOMRIGHT", 0, 0)
+    window.head = head
+    local page = C.NewPage()
+    window.headPage = page
+    local title = C.Label(head, 20, COLORS.text)
+    title:SetPoint("LEFT", head, "LEFT", 18, 0)
+    title:SetText("Surin")
+    local tabs = C.Segments(page, head, 330, { { "hud", "TAB_HUD" }, { "look", "TAB_LOOK" }, { "more", "TAB_MORE" } },
+        function() return shown.page end, function(name)
+            shown.page = name
+            if name ~= "hud" then setOrder(false) end
+            touch()
+        end, 32)
+    tabs:SetPoint("LEFT", head, "LEFT", 86, 0)
+    window.tabs = tabs
+    -- Detected build and version; in combat, why nothing changes yet.
+    local info = C.Label(head, 11, COLORS.soft)
+    info:SetPoint("RIGHT", head, "RIGHT", -52, 0)
+    info:SetWidth(330)
+    info:SetJustifyH("RIGHT")
+    page:Add(function()
+        if ns.InCombat() or ns.RebuildPending() then
+            info:SetText(L.COMBAT_DEFER)
+            info:SetTextColor(COLORS.warn[1], COLORS.warn[2], COLORS.warn[3])
+        else
+            info:SetText(L.BUILD .. " : " .. (ns.build and ns.build.label or L.BUILD_NONE) .. "    v" .. ns.version)
+            info:SetTextColor(COLORS.soft[1], COLORS.soft[2], COLORS.soft[3])
+        end
+    end)
 
-    local names = { L.TAB_GENERAL, L.TAB_ARRANGE, L.TAB_SPELLS, L.TAB_MODULES, L.TAB_ALERTS }
-    local builders = { buildGeneral, buildArrange, buildSpells, buildModules, buildAlerts }
-    for i, name in ipairs(names) do
-        local tab = button(window, name, 108, function() selectTab(i) refreshAll() end)
-        tab:SetPoint("TOPLEFT", window, "TOPLEFT", 16 + (i - 1) * 114, -42)
-        tabs[i] = tab
-        local panel = CreateFrame("Frame", nil, window)
-        panel:SetPoint("TOPLEFT", window, "TOPLEFT", 20, -78)
-        panel:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -20, 18)
-        panels[i] = panel
-        builders[i](panel)
-    end
-    selectTab(1)
-    window:SetScript("OnShow", refreshAll)
+    buildStage(window)
+    local close = C.Button(window, 26, 26, nil, "plain", function() window:Hide() end)
+    close.text:SetText("X")
+    close:SetPoint("TOPRIGHT", window, "TOPRIGHT", -14, -12)
+    close:SetFrameLevel(window:GetFrameLevel() + 20)
+
+    window:SetScript("OnShow", touch)
+    window:SetScript("OnHide", C.HideTip)
+    window:SetScript("OnUpdate", function() if dirty then refreshNow() end end)
     window:Hide()
 end
 
-ns.Listen("OPTIONS", function(tabIndex)
+-- what: nil = open or close, "layout" = sort the icons, "welcome".
+local function open(what)
     if not window then createWindow() end
-    if tabIndex then
-        -- Straight to a tab (/surin layout)
-        window:Show()
-        selectTab(tabIndex)
-        refreshAll()
+    shown.moving = false
+    if what == "layout" then
+        shown.page, shown.order, shown.picked = "hud", true, nil
+        if not ICON_PARTS[shown.part] or shown.part == "free" then shown.part = "main" end
+    elseif what == "welcome" then
+        shown.page = "welcome"
     elseif window:IsShown() then
-        window:Hide()
-    else
-        window:Show()
-        refreshAll()
+        -- /surin while the welcome page is up: on to the settings.
+        if shown.page ~= "welcome" then
+            window:Hide()
+            return
+        end
+        shown.page = "hud"
+    elseif shown.page == "welcome" then
+        shown.page = "hud"
     end
+    window:Show()
+    refreshNow()
+end
+
+ns.Listen("OPTIONS", open)
+local function follow()
+    if window and window:IsShown() then touch() end
+end
+ns.Listen("OPTIONS_REFRESH", follow)
+ns.Listen("LAYOUT_DONE", follow)
+ns.Listen("COMBAT", follow)
+-- "Move with the mouse" closes the window: it comes back once the player is
+-- done, where it was.
+ns.Listen("LOCK", function(locked)
+    if locked and shown.moving and window and not window:IsShown() then
+        window:Show()
+        refreshNow()
+    end
+    if locked then shown.moving = false end
 end)
-ns.Listen("OPTIONS_REFRESH", refreshAll)
-ns.Listen("LAYOUT_DONE", refreshAll)
+
+-- First time on this character: the welcome page, a few seconds after the
+-- HUD, when the player is not fighting.
+local waited = 0
+ns.Every(1, "welcome", function()
+    if ns.db.welcomed then return end
+    waited = waited + 1
+    if waited < 4 or not ns.CanLayout() or ns.state.combat then return end
+    ns.db.welcomed = true
+    if not (window and window:IsShown()) then open("welcome") end
+end)

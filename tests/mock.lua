@@ -51,6 +51,7 @@ local function newWidget(kind, parent, name)
 end
 
 local impl = {}
+M.impl = impl                -- tests/tools/render_options.lua completes it
 function impl:CreateTexture() return newWidget("Texture", self) end
 function impl:CreateFontString() return newWidget("FontString", self) end
 function impl:CreateAnimationGroup()

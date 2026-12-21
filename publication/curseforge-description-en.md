@@ -33,7 +33,9 @@ Switching talents or dual spec rebuilds the HUD on its own. Each build keeps its
 
 ## Make it yours
 
-- **Layout tab** (`/surin layout`): the rows are shown as strips of icons. Click an icon, click where it should go. Two clicks, any order, any row.
+- **Click your HUD** (`/surin`): it is drawn in the options window. One click on a part opens all its settings: size, place, icons, alerts. See it at rest, in combat or stealthed.
+- **Three models to start from**: Essential, Balanced or Complete.
+- **Sorting in two clicks** (`/surin layout`): click an icon, click its new place. Any order, any row.
 - **Mouse edit mode** (`/surin unlock`): drag the whole HUD, or drag any single icon onto a row or anywhere on screen.
 - **Rows or columns**: rotation, utility and items stay in the HUD or detach as a row or a column, anywhere, with as many icons per line as you like.
 - Every row can be switched off or resized. Scale, width, opacity in and out of combat, colour theme, highlight colour and size.

@@ -33,7 +33,9 @@ Un changement de talents ou de double spécialisation reconstruit le HUD tout se
 
 ## À votre main
 
-- **Onglet Disposition** (`/surin layout`) : les lignes sont dessinées sous forme de bandes d'icônes. Cliquez une icône, cliquez l'endroit où la mettre. Deux clics, n'importe quel ordre, n'importe quelle ligne.
+- **Cliquez sur votre HUD** (`/surin`) : il est dessiné dans la fenêtre des options. Un clic sur une partie ouvre tous ses réglages : taille, place, icônes, alertes. Voyez-le au repos, en combat ou en camouflage.
+- **Trois modèles pour commencer** : Essentiel, Équilibré ou Complet.
+- **Rangement en deux clics** (`/surin layout`) : cliquez une icône, cliquez sa nouvelle place. N'importe quel ordre, n'importe quelle ligne.
 - **Mode édition à la souris** (`/surin unlock`) : déplacez tout le HUD, ou glissez une icône sur une ligne ou n'importe où à l'écran.
 - **Lignes ou colonnes** : la rotation, les utilitaires et les objets restent dans le HUD ou se détachent en ligne ou en colonne, où vous voulez, avec le nombre d'icônes par ligne de votre choix.
 - Chaque ligne se désactive ou se redimensionne. Échelle, largeur, opacité en combat et au repos, thème de couleur, couleur et taille des surbrillances.

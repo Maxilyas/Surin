@@ -386,7 +386,7 @@ local function buildSet(row, rowName, setName)
         if ns.SPELL_BY_ID[id] == nil then
             local itemID = "custom" .. id
             local home, place = homeRow(itemID, "util")
-            if home == rowName then
+            if home == rowName and overrides[itemID] ~= false then
                 entries[#entries + 1] = { itemID = itemID, key = itemID, id = id, def = nil, place = place,
                     order = (place and place.order) or (100 + index) }
             end
@@ -469,6 +469,9 @@ local function makeRow(name, spellRow, free)
         local db = ns.db
         self.enabled = free or db.modules[name]
         if not self.frame then return 0 end
+        -- Also built while the row is off: the options window draws it.
+        self.sets.normal = buildSet(self, spellRow, "normal")
+        self.sets.opener = (name == "util") and buildSet(self, "opener", "opener") or nil
         if not self.enabled then
             self.frame:Hide()
             return 0
@@ -479,8 +482,6 @@ local function makeRow(name, spellRow, free)
         self.detached = layout ~= nil and (layout.mode == "row" or layout.mode == "column")
         self.vertical = self.detached and layout.mode == "column"
         self.perLine = layout and tonumber(layout.perLine) or 0
-        self.sets.normal = buildSet(self, spellRow, "normal")
-        self.sets.opener = (name == "util") and buildSet(self, "opener", "opener") or nil
         if not self.detached then self.frame:SetSize(free and 1 or width, free and 1 or self.size) end
         self.frame:Show()
         local height = showSet(self, "normal")

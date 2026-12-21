@@ -33,7 +33,7 @@ run "aura fallback" "$T/fallback.lua" "$T" "$A"
 run "edit mode, key labels, costs" "$T/edit.lua" "$T" "$A"
 run "key labels (game buttons)" "$T/keys.lua" "$T" "$A" buttons
 run "key labels (slot numbers)" "$T/keys.lua" "$T" "$A" slots
-run "layout tab" "$T/arrange.lua" "$T" "$A"
+run "options window" "$T/options.lua" "$T" "$A"
 run "trinkets, detached rows" "$T/rows.lua" "$T" "$A"
 run "battleground (entered from the world)" "$T/battleground.lua" "$T" "$A" enter
 run "battleground (interface loaded in the match)" "$T/battleground.lua" "$T" "$A" reload
