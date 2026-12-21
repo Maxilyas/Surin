@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.7.0
+
+- New options window. Your HUD is drawn in it: click a part (energy, rotation, target's cast...) and everything about it opens beside it: shown or not, size, place, icons, alerts. The drawing can be shown at rest, in combat with its highlights, or stealthed. No setting was removed and yours are kept.
+- Icons are picked by clicking their picture: in colour, shown; in grey, hidden. "Sort" moves them in two clicks, in the list or in the drawing.
+- Two more pages: Appearance (size, colours, opacity) and Advanced (extra spells and items, language, resets). Resets now ask for a second click, and the language changes at once.
+- First time on a character: a welcome page with three ready-made models, Essential, Balanced and Complete. Also in Advanced.
+- Thistle Tea can be shown or hidden in advance, even with none in your bags. An extra spell added by its number can be hidden without deleting the number.
+- New textures are included: restart the game after updating, `/reload` is not enough.
+
 ## 1.6.0
 
 - New look for every highlight (icons, Kick, energy bar, maintenance tiles, combo points): one soft glow with rounded corners and a thin border, breathing slowly, with nothing drawn over the icon any more. Highlight colour and size still apply. A new texture is included: restart the game after updating, `/reload` is not enough.

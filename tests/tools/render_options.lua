@@ -1,0 +1,223 @@
+-- Draws the options window without the game: runs the addon on the mock
+-- client, then writes every visible piece (place, colour, picture, text) as
+-- JSON. render_options.py turns it into an image.
+-- Usage: lua5.1 tests/tools/render_options.lua tests . <scene> > scene.json
+TESTDIR = arg[1]
+local ADDONDIR, scene = arg[2], arg[3] or "hud"
+dofile(TESTDIR .. "/mock.lua")
+local M = MOCK
+UIParent.__w, UIParent.__h = 1366, 768
+M.locale = os.getenv("SURIN_LOCALE") or "frFR"
+
+-- Records what the mock leaves out ------------------------------------------
+local impl = M.impl
+local function letters(text) local _, n = tostring(text or ""):gsub("[^\128-\191]", "") return n end
+local function widthOf(fs, text) return letters(text) * (fs.__size or 12) * 0.44 end
+local newTexture, newString, setLevel = impl.CreateTexture, impl.CreateFontString, impl.SetFrameLevel
+function impl:CreateTexture(_, layer, _, sub) local t = newTexture(self) t.__layer, t.__sub = layer, sub return t end
+function impl:CreateFontString(_, layer) local t = newString(self) t.__layer = layer return t end
+function impl:SetFrameLevel(l) setLevel(self, l) self.__levelSet = true end
+function impl:GetFrameLevel()
+    if self.__levelSet or not self.__parent then return self.__level end
+    return self.__parent:GetFrameLevel() + 1
+end
+function impl:SetColorTexture(r, g, b, a) self.__color, self.__texture, self.__gradient = { r, g, b, a or 1 }, nil, nil end
+function impl:SetVertexColor(r, g, b, a) self.__vertex = { r, g, b, a or 1 } end
+function impl:SetTextColor(r, g, b, a) self.__textColor = { r, g, b, a or 1 } end
+function impl:SetTexCoord(a, b, c, d) self.__coord = { a, b, c, d } end
+function impl:SetDesaturated(on) self.__gray = on and true or false end
+function impl:SetIgnoreParentAlpha(on) self.__ownAlpha = on end
+function impl:SetBlendMode(m) self.__blend = m end
+function impl:SetFont(_, size, flags) self.__size, self.__outline = size, flags ~= nil and flags ~= "" return true end
+function impl:SetJustifyH(j) self.__justify = j end
+function impl:SetWordWrap(on) self.__wrap = on and true or false end
+function impl:SetScrollChild(child) self.__scrollChild = child child.__points = { { "TOPLEFT", self, "TOPLEFT", 0, 0 } } end
+function impl:GetStringWidth() return widthOf(self, self.__text) end
+function impl:GetStringHeight()
+    local lines, width = 1, self.__w or 0
+    if width > 0 and self.__wrap ~= false then
+        local x = 0
+        for word in tostring(self.__text or ""):gmatch("%S+") do
+            local w = widthOf(self, word .. " ")
+            if x > 0 and x + w > width + 3 then lines, x = lines + 1, 0 end
+            x = x + w
+        end
+    end
+    return lines * (self.__size or 12) * 1.22
+end
+
+local function know(ids) for _, id in ipairs(ids) do M.player.known[id] = true end end
+know({ 11294, 25300, 31016, 6774, 11275, 11290, 1833, 8643, 1769, 11286, 11305, 5277, 1857, 1787, 2094, 25302, 11198,
+    11269, 11297, 1725, 1329549, 438040, 13877, 14177, 14251 })
+M.player.talents = { [1329328] = 1, [13877] = 1, [14165] = 3, [14177] = 1, [1329284] = 5, [1310711] = 1, [13960] = 5, [14251] = 1 }
+M.player.equipped = { [13] = 19024, [14] = false }
+M.items = { [19024] = { name = "Bijou", spell = 9001 }, [13446] = { name = "Potion", spell = 9002 },
+    [14530] = { name = "Bandage", spell = 9003 } }
+M.bags = { [13446] = 5, [14530] = 12 }
+local NAMES = { [6774] = "Débiter", [1329328] = "Venin", [11275] = "Rupture", [11290] = "Garrot", [1769] = "Coup de pied",
+    [11286] = "Suriner", [8643] = "Aiguillon perfide", [2094] = "Cécité", [5277] = "Évasion", [11305] = "Sprint", [25302] = "Feinte",
+    [438040] = "Rediriger", [1725] = "Distraction", [1787] = "Camouflage", [1329549] = "Shank", [14251] = "Riposte",
+    [14177] = "Sang froid", [13877] = "Déluge de lames", [1857] = "Disparition", [11294] = "Attaque pernicieuse",
+    [25300] = "Attaque sournoise", [31016] = "Éviscération", [11198] = "Exposer l'armure", [11269] = "Embuscade", [1833] = "Coup bas",
+    [11297] = "Assommer", [133] = "Boule de feu", [25349] = "Poison mortel" }
+local plainName = C_Spell.GetSpellName
+C_Spell.GetSpellName = function(id) return NAMES[id] or plainName(id) end
+C_Spell.GetSpellTexture = function(id) return "spell:" .. id end
+C_Item.GetItemIconByID = function(id) return "item:" .. id end
+GetInventoryItemTexture = function() return "item:16" end
+
+if not scene:find("welcome") then SurinCharDB = { welcomed = true, language = "auto" } end
+local ns = {}
+for line in io.lines(ADDONDIR .. "/Surin.toc") do
+    line = line:gsub("\r", "")
+    if line:match("%.lua$") and not line:match("^#") then assert(loadfile(ADDONDIR .. "/" .. line))("Surin", ns) end
+end
+M.fire("PLAYER_LOGIN")
+M.advance(1)
+
+-- The scenes ------------------------------------------------------------------
+local function find(test)
+    for _, f in ipairs(M.frames) do if f.__kind == "Button" and f.__shown and test(f) then return f end end
+end
+local function clickPart(key) M.click(find(function(f) return rawget(f, "key") == key and rawget(f, "mark") end)) M.advance(0.1) end
+local function clickValue(value) M.click(find(function(f) return rawget(f, "value") == value end)) M.advance(0.1) end
+local function clickIcon(id)
+    M.click(find(function(f) return rawget(f, "entry") and rawget(f, "entry").itemID == id end)) M.advance(0.1)
+end
+if scene == "welcome" or scene == "welcome-combat" then
+    M.advance(6)
+    if scene == "welcome-combat" then
+        M.click(find(function(f) return rawget(f, "text") and f.text.__text == ns.L.WELCOME_COMBAT end))
+    end
+else
+    SlashCmdList["SURIN"]("")
+    M.advance(0.1)
+    if scene == "util" then
+        ns.db.rowLayout.util = { mode = "column", perLine = 4 }
+        ns.RequestRebuild()
+        clickPart("util") clickValue("rest")
+        clickIcon("feint")
+    elseif scene == "order" then
+        clickPart("main") clickValue(true) clickIcon("coldBlood")
+    elseif scene == "items" then clickPart("items")
+    elseif scene == "tiles" then clickPart("tiles")
+    elseif scene == "combo" then clickPart("combo")
+    elseif scene == "energy" then clickPart("energy") clickValue("rest")
+    elseif scene == "stealth" then clickPart("util") clickValue("stealth")
+    elseif scene == "look" then clickValue("look")
+    elseif scene == "more" then clickValue("more")
+    elseif scene == "off" then           -- few parts, another colour, rows and icons out of the HUD
+        ns.db.theme = "subtlety"
+        for _, key in ipairs({ "buffs", "swing", "castbar" }) do ns.db.modules[key] = false end
+        ns.db.rowLayout.main = { mode = "column", perLine = 3, x = -330, y = 0 }
+        ns.db.rowLayout.items = { mode = "row" }
+        ns.SetPlace("vanish", { row = "free", x = 220, y = -30 })
+        ns.RequestRebuild()
+        clickPart("swing")
+    end
+end
+M.advance(0.2)
+
+-- Geometry with scales: rectangles in UIParent units.
+local function scaleOf(f)
+    local s = 1
+    while f and f ~= UIParent do s = s * (f.__scale or 1) f = f.__parent end
+    return s
+end
+local function corner(point, w, h)
+    local x, y = w / 2, h / 2
+    if point:find("LEFT") then x = 0 elseif point:find("RIGHT") then x = w end
+    if point:find("TOP") then y = h elseif point:find("BOTTOM") then y = 0 end
+    return x, y
+end
+local function rect(f, depth)
+    depth = depth or 0
+    if f == nil or f == UIParent or depth > 60 then return 0, 0, UIParent.__w, UIParent.__h end
+    local s, pts = scaleOf(f), f.__points
+    local w, h = f.__w * s, f.__h * s
+    if #pts == 0 then local l, b = rect(f.__parent, depth + 1) return l, b, w, h end
+    if pts[1][1] == "ALL" then return rect(f.__parent, depth + 1) end
+    local left, right, top, bottom, cx, cy
+    for _, p in ipairs(pts) do
+        local point, a, b, c, d = p[1], p[2], p[3], p[4], p[5]
+        local rel, relPoint, x, y = f.__parent, point, a or 0, b or 0
+        if type(a) == "table" then
+            rel = a
+            if type(b) == "string" then relPoint, x, y = b, c or 0, d or 0 else x, y = b or 0, c or 0 end
+        elseif type(a) == "string" then relPoint, x, y = a, b or 0, c or 0 end
+        local rl, rb, rw, rh = rect(rel, depth + 1)
+        local ax, ay = corner(relPoint, rw, rh)
+        ax, ay = rl + ax + x * s, rb + ay + y * s
+        if point:find("LEFT") then left = ax elseif point:find("RIGHT") then right = ax else cx = ax end
+        if point:find("TOP") then top = ay elseif point:find("BOTTOM") then bottom = ay else cy = ay end
+    end
+    if f.__kind == "FontString" and f.__w == 0 then w = widthOf(f, f.__text) * s end
+    if f.__kind == "FontString" and f.__h == 0 then h = f:GetStringHeight() * s end
+    if left and right then w = right - left elseif right then left = right - w elseif not left then left = cx - w / 2 end
+    if top and bottom then h = top - bottom elseif top then bottom = top - h elseif not bottom then bottom = cy - h / 2 end
+    return left, bottom, w, h
+end
+M.rect = rect
+
+-- Slider knobs follow their value -----------------------------------------------
+for _, f in ipairs(M.frames) do
+    if f.__kind == "Slider" and f.__thumb then
+        local span = (f.__max or 1) - (f.__min or 0)
+        local share = span > 0 and ((f.__value or 0) - (f.__min or 0)) / span or 0
+        local _, _, w, h = M.rect(f)
+        local t = f.__thumb
+        if h > w then t.__points = { { "TOP", f, "TOP", 0, -share * (h - t.__h) } }
+        else t.__points = { { "CENTER", f, "LEFT", t.__w / 2 + share * (w - t.__w), 0 } } end
+    end
+end
+
+-- Pieces, from the back to the front ---------------------------------------------
+local LAYER = { BACKGROUND = 1, BORDER = 2, ARTWORK = 3, OVERLAY = 4, HIGHLIGHT = 5 }
+local children = {}
+for index, f in ipairs(M.frames) do
+    f.__index = index
+    local p = f.__parent
+    if p then children[p] = children[p] or {} table.insert(children[p], f) end
+end
+local pieces = {}
+local function json(v)
+    if type(v) == "string" then return '"' .. v:gsub('[\\"]', "\\%0"):gsub("\n", "\\n") .. '"' end
+    if type(v) == "table" then local o = {} for i = 1, #v do o[i] = json(v[i]) end return "[" .. table.concat(o, ",") .. "]" end
+    return tostring(v)
+end
+local function visit(f, level, alpha, clip)
+    if not f.__shown then return end
+    alpha = (f.__ownAlpha and 1 or alpha) * (type(f.__alpha) == "number" and f.__alpha or 1)
+    local isRegion = f.__kind == "Texture" or f.__kind == "FontString"
+    if isRegion then
+        local l, b, w, h = M.rect(f)
+        local s = scaleOf(f)
+        local color = f.__kind == "FontString" and (f.__textColor or { 1, 1, 1, 1 }) or f.__color or f.__vertex or { 1, 1, 1, 1 }
+        pieces[#pieces + 1] = { level = level, layer = LAYER[f.__layer or "ARTWORK"] or 3, sub = f.__sub or 0, index = f.__index,
+            out = string.format('{"x":%.2f,"y":%.2f,"w":%.2f,"h":%.2f,"scale":%.4f,"alpha":%.3f,"color":%s,"texture":%s,"coord":%s,"gray":%s,"text":%s,"size":%s,"outline":%s,"justify":%s,"wrap":%s,"clip":%s,"fixed":%s}',
+                l, b, w, h, s, alpha, json(color), f.__color and '"flat"' or json(tostring(f.__texture or "")), json(f.__coord or { 0, 1, 0, 1 }),
+                tostring(f.__gray or false), f.__kind == "FontString" and json(f.__text or "") or "null", tostring(f.__size or 12),
+                tostring(f.__outline or false), json(f.__justify or "CENTER"), tostring(f.__wrap ~= false and not (f.__kind == "FontString" and f.__w == 0 and #f.__points < 2)), clip and json(clip) or "null",
+                tostring(f.__w > 0 or #f.__points >= 2)) }
+        return
+    end
+    if f.__kind == "ScrollFrame" then local l, b, w, h = M.rect(f) clip = { l, b, w, h } end
+    local own = f.__levelSet and f.__level or level
+    for _, child in ipairs(children[f] or {}) do
+        local region = child.__kind == "Texture" or child.__kind == "FontString"
+        visit(child, region and own or (child.__levelSet and child.__level or own + 1), alpha, clip)
+    end
+end
+visit(SurinOptions, 1, 1, nil)
+table.sort(pieces, function(a, b)
+    if a.level ~= b.level then return a.level < b.level end
+    if a.layer ~= b.layer then return a.layer < b.layer end
+    if a.sub ~= b.sub then return a.sub < b.sub end
+    return a.index < b.index
+end)
+local l, b, w, h = M.rect(SurinOptions)
+io.write(string.format('{"window":[%.2f,%.2f,%.2f,%.2f],"pieces":[\n', l, b, w, h))
+for i, p in ipairs(pieces) do io.write(p.out, i < #pieces and ",\n" or "\n") end
+io.write("]}\n")
+for tag, err in pairs(ns.errors) do io.stderr:write("ERROR " .. tag .. ": " .. err .. "\n") end
+for _, msg in ipairs(M.swallowed) do io.stderr:write("SWALLOWED " .. msg .. "\n") end

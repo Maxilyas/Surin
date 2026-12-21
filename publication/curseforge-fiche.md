@@ -17,4 +17,4 @@
 
 ## Captures d'écran
 
-Dans `screenshots/` : le HUD (`hud-combat.png`) et chaque onglet des options (`options-*.png`), pris en version 1.3.2-beta1. L'onglet Layout est à refaire après la 1.5.0 (nouveaux boutons), et le mode édition reste à prendre.
+Dans `screenshots/` : le HUD (`hud-combat.png`) et les options (`options-*.png`), pris en version 1.3.2-beta1. Les captures des options sont à refaire : la fenêtre a changé en 1.7.0. Le mode édition reste à prendre.

@@ -1,0 +1,638 @@
+-- Surin: the drawing of the HUD shown in the options window. It is made
+-- from the saved settings and from what each row really holds, with the same
+-- placement functions as the HUD itself (UI.CenterRow, UI.Grid): what it
+-- shows is what the player gets. Nothing here comes from the fight, so no
+-- hidden value is ever read.
+--
+-- Each part of the HUD is a button: clicking it opens its settings. While
+-- ordering, the icons themselves are buttons too.
+local _, ns = ...
+
+local UI = ns.UI
+local L = ns.L
+local C = ns.Controls
+
+local Preview = {}
+ns.Preview = Preview
+
+local GAP_ICON, GAP_TILE = 3, 4
+local ORANGE = { 1.00, 0.52, 0.10 }
+local RED = { 1.00, 0.20, 0.14 }
+local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
+local CAST_SPELL = 133                        -- Fireball, for the cast bar
+local SAMPLE_TIMES = { 9, 5, 14, 18, 7, 4, 22, 8 }
+
+---------------------------------------------------------------------------
+-- What the parts hold
+---------------------------------------------------------------------------
+function Preview.SpellTexture(id)
+    local get = C_Spell and C_Spell.GetSpellTexture
+    return get and id and ns.Plain(ns.Call(get, id)) or nil
+end
+function Preview.SpellName(id)
+    local get = C_Spell and C_Spell.GetSpellName
+    return get and id and ns.Plain(ns.Call(get, id)) or nil
+end
+
+-- Picture of a maintenance tile (same rule as Auras.lua).
+function Preview.TileSpell(key)
+    local def = ns.AURAS[key]
+    if def.icon then return def.icon end
+    return (def.cast and ns.KnownSpell(def.cast)) or def.ids[#def.ids]
+end
+
+-- The tiles in their order; also right while the row is switched off.
+local function tileItems()
+    local tiles = ns.modules.tiles
+    if tiles and tiles.enabled and tiles.inRow then return tiles.inRow end
+    local list = {}
+    for index, key in ipairs(ns.TILE_ORDER) do
+        local place = ns.GetPlace("tile:" .. key)
+        if ns.TileShown(key) and not (place and place.row == "free") then
+            list[#list + 1] = { itemID = "tile:" .. key, key = key, spellID = Preview.TileSpell(key),
+                order = (place and place.order) or index }
+        end
+    end
+    table.sort(list, function(a, b)
+        if a.order ~= b.order then return a.order < b.order end
+        return a.key < b.key
+    end)
+    return list
+end
+
+-- A few of the buffs and controls the player knows, as samples.
+local function flowItems(flow, count)
+    local keys = {}
+    for key, def in pairs(ns.AURAS) do
+        if def.flow == flow and def.cast and ns.KnownSpell(def.cast) then keys[#keys + 1] = key end
+    end
+    table.sort(keys)
+    local list = {}
+    for i = 1, math.min(count, #keys) do
+        list[i] = { itemID = "sample:" .. keys[i], key = keys[i], spellID = ns.KnownSpell(ns.AURAS[keys[i]].cast) }
+    end
+    return list
+end
+
+local function rowItems(key, state)
+    if key == "tiles" then return tileItems() end
+    if key == "util" and state == "stealth" then
+        local openers = ns.Edit.RowItems("opener")
+        if #openers > 0 then return openers end
+    end
+    return ns.Edit.RowItems(key)
+end
+
+---------------------------------------------------------------------------
+-- Icons
+---------------------------------------------------------------------------
+local function newIcon(owner, part)
+    local b = CreateFrame("Button", nil, part)
+    local back = b:CreateTexture(nil, "BACKGROUND")
+    back:SetAllPoints()
+    back:SetColorTexture(0, 0, 0, 0.9)
+    local icon = b:CreateTexture(nil, "ARTWORK")
+    icon:SetPoint("TOPLEFT", b, "TOPLEFT", 1, -1)
+    icon:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -1, 1)
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    b.icon = icon
+    b.border = UI.Border(b, 0, 0, 0, 1)
+    b.time = UI.Text(b, 12)
+    b.time:SetPoint("CENTER", b, "CENTER", 0, 0)
+    b:EnableMouse(false)
+    b:SetScript("OnClick", function(self)
+        if owner.onIcon and self.item then owner.onIcon(part.key, self.item) end
+    end)
+    b:SetScript("OnEnter", function(self) Preview.ItemTip(self, self.item, L.TIP_ORDER) end)
+    b:SetScript("OnLeave", C.HideTip)
+    return b
+end
+
+-- Tooltip of a spell or an item of the HUD, with one line of help.
+function Preview.ItemTip(frame, item, line)
+    if not GameTooltip or not item then return end
+    GameTooltip:SetOwner(frame, "ANCHOR_TOP")
+    local shown
+    if item.item and item.item.slot then
+        shown = pcall(GameTooltip.SetInventoryItem, GameTooltip, "player", item.item.slot)
+    elseif item.item then
+        shown = pcall(GameTooltip.SetItemByID, GameTooltip, item.item.itemID)
+    elseif item.spellID then
+        shown = pcall(GameTooltip.SetSpellByID, GameTooltip, item.spellID)
+    end
+    if not shown then GameTooltip:SetText(item.name or "Surin") end
+    if line then GameTooltip:AddLine(line, 0.6, 1, 0.75, true) end
+    GameTooltip:Show()
+end
+
+function Preview.ItemTexture(item)
+    return item.iconTexture or item.texture or Preview.SpellTexture(item.spellID)
+end
+
+local function setHalo(b, size, r, g, bl)
+    if not r then
+        if b.haloFrame then b.haloFrame:Hide() end
+        return
+    end
+    if not b.haloFrame then
+        b.haloFrame = CreateFrame("Frame", nil, b)
+        b.haloFrame:SetAllPoints()
+        b.haloFrame:SetFrameLevel(b:GetFrameLevel() + 3)
+        b.halo = UI.Halo(b.haloFrame, b)
+    end
+    b.halo:Layout(UI.HaloSize(size))
+    b.halo:Paint(r, g, bl)
+    b.haloFrame:Show()
+end
+
+-- look: { dim = shade 0-1, gray, text, halo = { r, g, b }, edge = { r, g, b } }
+local function paintIcon(b, item, size, look)
+    b.item = item
+    b:SetSize(size, size)
+    local texture = Preview.ItemTexture(item)
+    if not (texture and pcall(b.icon.SetTexture, b.icon, texture)) then b.icon:SetTexture(QUESTION) end
+    local shade = look.dim or 1
+    b.icon:SetVertexColor(shade, shade, shade)
+    ns.Method(b.icon, "SetDesaturated", look.gray and true or false)
+    UI.SetFont(b.time, math.max(8, math.floor(size * 0.42)))
+    b.time:SetText(look.text or "")
+    local edge = look.edge
+    b.border:SetColor(edge and edge[1] or 0, edge and edge[2] or 0, edge and edge[3] or 0, 1)
+    local halo = look.halo
+    setHalo(b, size, halo and halo[1], halo and halo[2], halo and halo[3])
+    b:Show()
+end
+
+---------------------------------------------------------------------------
+-- Parts
+---------------------------------------------------------------------------
+local PreviewMixin = {}
+
+function PreviewMixin:Part(key)
+    local p = self.parts[key]
+    if p then return p end
+    p = CreateFrame("Button", nil, self.hud)
+    p.key = key
+    p.icons, p.used = {}, 0
+    local tint = p:CreateTexture(nil, "BACKGROUND", nil, -6)
+    tint:SetPoint("TOPLEFT", p, "TOPLEFT", -4, 3)
+    tint:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", 4, -3)
+    tint:SetColorTexture(1, 1, 1, 0.13)
+    tint:Hide()
+    p.tint = tint
+    -- Outline of the part whose settings are open.
+    local mark = CreateFrame("Frame", nil, p)
+    mark:SetPoint("TOPLEFT", p, "TOPLEFT", -4, 3)
+    mark:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", 4, -3)
+    mark:SetFrameLevel(p:GetFrameLevel() + 8)
+    ns.Method(mark, "SetIgnoreParentAlpha", true)       -- clear on a faded part too
+    mark.border = UI.Border(mark, 1, 1, 1, 1)
+    mark.border[1]:SetHeight(1.5)
+    mark.border[2]:SetHeight(1.5)
+    mark.border[3]:SetWidth(1.5)
+    mark.border[4]:SetWidth(1.5)
+    mark:Hide()
+    p.mark = mark
+    if self.onPart then
+        p:SetScript("OnEnter", function() tint:Show() if self.onHover then self.onHover(key) end end)
+        p:SetScript("OnLeave", function() tint:Hide() if self.onHover then self.onHover(nil) end end)
+        p:SetScript("OnClick", function() self.onPart(key) end)
+    else
+        p:EnableMouse(false)
+    end
+    self.parts[key] = p
+    return p
+end
+
+local function nextIcon(self, part)
+    part.used = part.used + 1
+    local b = part.icons[part.used]
+    if not b then
+        b = newIcon(self, part)
+        part.icons[part.used] = b
+    end
+    b:EnableMouse(self.view.arrange and self.onIcon ~= nil or false)
+    return b
+end
+
+-- Places a part and remembers the room it takes. x, y: its top-left corner
+-- from the HUD's top centre.
+function PreviewMixin:Put(part, x, y, w, h)
+    part:SetSize(math.max(1, w), math.max(1, h))
+    part:ClearAllPoints()
+    part:SetPoint("TOPLEFT", self.hud, "TOP", x, y)
+    local box = self.box
+    box.left = math.min(box.left, x)
+    box.right = math.max(box.right, x + w)
+    box.top = math.max(box.top, y)
+    box.bottom = math.min(box.bottom, y - h)
+    part:Show()
+end
+
+-- A part with nothing in it still has to be found and clicked.
+local function placeholder(part, text, size)
+    if not part.empty then
+        part.empty = part:CreateTexture(nil, "BACKGROUND", nil, -5)
+        part.empty:SetAllPoints()
+        part.empty:SetColorTexture(1, 1, 1, 0.08)
+        part.emptyText = C.Label(part, 9, C.COLORS.soft)
+        part.emptyText:SetPoint("CENTER", part, "CENTER", 0, 0)
+        part.emptyText:SetWordWrap(false)
+    end
+    part.empty:SetShown(text ~= nil)
+    part.emptyText:SetShown(text ~= nil)
+    if text then
+        part.emptyText:SetText(text)
+        UI.SetFont(part.emptyText, math.max(8, math.min(11, math.floor((size or 12) * 0.8))), "")
+    end
+end
+
+-- How an icon looks in the state being shown.
+function PreviewMixin:Look(partKey, item, index, count)
+    local view, glow = self.view, ns.db.glow
+    local look = {}
+    local key = item.key
+    if view.arrange then
+        -- Ordering: plain pictures, the chosen one framed in gold.
+        if view.picked then
+            if view.picked == item.itemID then look.edge = { 1, 0.82, 0.25 } look.halo = { 1, 0.78, 0.05 } else look.dim = 0.65 end
+        end
+        return look
+    end
+    if view.calm then return look end
+    local combat, stealth = view.state == "combat", view.state == "stealth"
+    if partKey == "tiles" then
+        if not combat then
+            look.dim, look.gray = 0.45, true
+        elseif key == "snd" then
+            look.text = "3"
+            if glow.expiring then look.halo = ORANGE end
+        elseif index == count and count > 2 then
+            look.dim, look.gray = 0.6, true
+            if glow.missing then look.edge, look.halo = RED, RED end
+        else
+            look.text = tostring(SAMPLE_TIMES[index] or 9)
+        end
+    elseif partKey == "buffs" then
+        if combat then look.text = tostring(SAMPLE_TIMES[index] or 9) else look.dim, look.gray = 0.4, true end
+    elseif combat then
+        if key == "shank" and glow.shank or key == "riposte" and glow.riposte then
+            look.halo = { UI.HighlightColor() }
+        elseif key == "kick" and glow.interrupt then
+            look.halo = RED
+        elseif index % 3 == 2 then
+            look.dim, look.text = 0.35, tostring(SAMPLE_TIMES[index] or 9)
+        end
+    elseif stealth and glow.garroteWindow and (key == "garrote" or key == "ambush") then
+        look.halo = { UI.HighlightColor() }
+    end
+    if not ns.db.countdownNumbers and partKey ~= "tiles" then look.text = nil end
+    return look
+end
+
+function PreviewMixin:Icons(part, items, size)
+    local list = {}
+    for i, item in ipairs(items) do
+        local b = nextIcon(self, part)
+        paintIcon(b, item, size, self:Look(part.key, item, i, #items))
+        list[i] = b
+    end
+    return list
+end
+
+---------------------------------------------------------------------------
+-- Bars
+---------------------------------------------------------------------------
+local function barTexture(part, field, file, layer, sub)
+    if not part[field] then
+        part[field] = part:CreateTexture(nil, layer or "ARTWORK", nil, sub or 0)
+        part[field]:SetTexture(file)
+    end
+    return part[field]
+end
+
+-- Dark track with a coloured fill. from: "LEFT" or "RIGHT".
+local function drawBar(part, field, x, width, height, share, r, g, b, from)
+    local back = barTexture(part, field .. "Back", UI.WHITE, "BACKGROUND", 0)
+    back:SetVertexColor(0.035, 0.04, 0.055, 0.92)
+    back:ClearAllPoints()
+    back:SetPoint("TOPLEFT", part, "TOPLEFT", x, 0)
+    back:SetSize(width, height)
+    local fill = barTexture(part, field .. "Fill", UI.TEX.bar)
+    fill:SetVertexColor(r, g, b)
+    fill:ClearAllPoints()
+    fill:SetSize(math.max(1, (width - 2) * share), math.max(1, height - 2))
+    if from == "RIGHT" then
+        fill:SetPoint("TOPRIGHT", part, "TOPLEFT", x + width - 1, -1)
+    else
+        fill:SetPoint("TOPLEFT", part, "TOPLEFT", x + 1, -1)
+    end
+    fill:SetShown(share > 0)
+end
+
+function PreviewMixin:DrawCombo(part, width, height)
+    local view = self.view
+    local r, g, b = UI.ThemeAccent()
+    local gap, slots = 3, 5
+    local each = (width - gap * (slots - 1)) / slots
+    local threshold = ns.FinisherAt()
+    local points = view.calm and 3 or (view.state == "combat" and threshold or 0)
+    local hot = points >= threshold and not view.calm
+    part.pips = part.pips or {}
+    for i = 1, slots do
+        local pip = part.pips[i]
+        if not pip then
+            pip = {
+                glow = part:CreateTexture(nil, "BACKGROUND", nil, -3),
+                back = part:CreateTexture(nil, "BACKGROUND", nil, 1),
+                fill = part:CreateTexture(nil, "ARTWORK"),
+            }
+            pip.glow:SetTexture(UI.TEX.pipGlow)
+            pip.back:SetTexture(UI.TEX.pip)
+            pip.back:SetVertexColor(0.05, 0.055, 0.07, 0.95)
+            pip.fill:SetTexture(UI.TEX.pip)
+            part.pips[i] = pip
+        end
+        local x = (i - 1) * (each + gap)
+        for name, pad in pairs({ back = 0, fill = -1, glow = 10 }) do
+            pip[name]:ClearAllPoints()
+            pip[name]:SetPoint("TOPLEFT", part, "TOPLEFT", x - pad, pad)
+            pip[name]:SetSize(each + 2 * pad, height + 2 * pad)
+        end
+        local cr, cg, cb = r, g, b
+        if hot then
+            cr, cg, cb = 1, 0.80, 0.28
+            if i >= 5 then cr, cg, cb = 1, 0.25, 0.22 end
+        end
+        pip.fill:SetVertexColor(cr, cg, cb)
+        pip.fill:SetShown(i <= points)
+        pip.glow:SetVertexColor(cr, cg, cb, 0.7)
+        pip.glow:SetShown(hot and i <= points and ns.db.glow.finisher)
+    end
+end
+
+function PreviewMixin:DrawEnergy(part, width, height)
+    local db, view = ns.db, self.view
+    local theme = ns.Theme()
+    local maxPower = ns.Num(ns.Call(UnitPowerMax, "player", 3)) or 100
+    if maxPower <= 0 then maxPower = 100 end
+    local share = view.calm and 0.64 or (view.state == "combat" and 0.95 or 1)
+    drawBar(part, "energy", 0, width, height, share, theme.energy[1], theme.energy[2], theme.energy[3])
+    if not part.text then
+        part.text = UI.Text(part, 12)
+        part.text:SetPoint("CENTER", part, "CENTER", 0, 0)
+    end
+    UI.SetFont(part.text, math.max(9, math.floor(height * 0.72)))
+    part.text:SetText(tostring(math.floor(maxPower * share + 0.5)))
+    part.text:SetShown(db.energyText)
+    local module = ns.modules.energy
+    for field, cost in pairs({ builderMark = module.builderCost or 45, finisherMark = module.finisherCost or 35 }) do
+        local mark = barTexture(part, field, UI.WHITE, "OVERLAY", 1)
+        if field == "builderMark" then mark:SetVertexColor(1, 1, 1, 0.65) else mark:SetVertexColor(1, 0.82, 0.25, 0.95) end
+        mark:ClearAllPoints()
+        mark:SetSize(1, math.max(1, height - 2))
+        mark:SetPoint("TOPLEFT", part, "TOPLEFT", 1 + (width - 2) * cost / maxPower, -1)
+        mark:SetShown(db.energyTicks and cost < maxPower)
+    end
+    if not part.capFrame then
+        part.capFrame = CreateFrame("Frame", nil, part)
+        part.capFrame:SetAllPoints()
+        part.halo = UI.Halo(part.capFrame, part)
+        part.halo:Paint(RED[1], RED[2], RED[3])
+    end
+    part.halo:Layout(math.max(4, math.floor(9 * (db.glowSize or 1) + 0.5)), 1)
+    part.capFrame:SetShown(view.state == "combat" and not view.calm and db.energyCapGlow and true or false)
+end
+
+function PreviewMixin:DrawSwing(part, width, height)
+    local view = self.view
+    local moving = view.calm or view.state == "combat"
+    local r, g, b = UI.ThemeAccent()
+    local both = ns.db.swingOffhand
+    local half = both and (width - 3) / 2 or width
+    drawBar(part, "main", 0, half, height, moving and 0.6 or 0, 0.92, 0.94, 1.0)
+    drawBar(part, "off", half + 3, math.max(3, half), height, moving and 0.35 or 0, r, g, b, "RIGHT")
+    part.offBack:SetShown(both)
+    if not both then part.offFill:Hide() end
+end
+
+function PreviewMixin:DrawCast(part, width, height)
+    local view = self.view
+    local on = view.calm or view.state == "combat"
+    local icon = barTexture(part, "castIcon", QUESTION)
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    icon:SetTexture(Preview.SpellTexture(CAST_SPELL) or QUESTION)
+    icon:ClearAllPoints()
+    icon:SetPoint("TOPLEFT", part, "TOPLEFT", 0, 0)
+    icon:SetSize(height, height)
+    icon:SetVertexColor(on and 1 or 0.4, on and 1 or 0.4, on and 1 or 0.4)
+    drawBar(part, "cast", height + 2, width - height - 2, height, on and 0.62 or 0, 0.92, 0.22, 0.18)
+    if not part.text then
+        part.text = UI.Text(part, 10)
+        part.text:SetPoint("CENTER", part, "CENTER", height / 2, 0)
+        part.text:SetWordWrap(false)
+    end
+    UI.SetFont(part.text, math.max(8, math.floor(height * 0.8)))
+    part.text:SetText(on and (Preview.SpellName(CAST_SPELL) or L.PART_castbar) or L.PART_castbar)
+    part.text:SetTextColor(on and 1 or 0.62, on and 1 or 0.62, on and 1 or 0.62)
+end
+
+---------------------------------------------------------------------------
+-- Drawing
+--   view.state     "rest" | "combat" | "stealth"
+--   view.calm      no alert and no timer (the models of the welcome page)
+--   view.modules   parts switched on (default: the player's)
+--   view.all       parts switched off are drawn too, faded
+--   view.selected  part whose settings are open
+--   view.arrange   ordering icons; view.picked: the icon chosen
+--   view.opacity   opacity of the whole
+--   view.zoom      largest scale, instead of the drawing's own
+---------------------------------------------------------------------------
+local OFF = 0.28          -- opacity of a part that is switched off
+
+local function perLineOf(layout)
+    return math.max(0, tonumber(layout.perLine) or 0)
+end
+
+function PreviewMixin:Draw(view)
+    self.view = view
+    if view.arrange then view.calm = true end
+    local db = ns.db
+    local modules = view.modules or db.modules
+    local sizes, width = db.sizes, db.width
+    self.box = { left = -width / 2, right = width / 2, top = 0, bottom = 0 }
+    for _, p in pairs(self.parts) do
+        p:Hide()
+        p.used = 0
+        for _, icon in ipairs(p.icons) do icon:Hide() end
+    end
+    local function wanted(key)
+        return modules[key] or view.all
+    end
+    local function finish(part)
+        part:SetAlpha(modules[part.key] and 1 or OFF)
+        part.mark:SetShown(view.selected == part.key)
+        part.mark.border:SetColor(C.Accent())
+    end
+
+    -- Above the HUD: the target's cast.
+    if wanted("castbar") then
+        local part, height = self:Part("castbar"), sizes.castbar
+        self:DrawCast(part, width, height)
+        self:Put(part, -width / 2, height + 5, width, height)
+        finish(part)
+    end
+
+    -- The stack, as in Layout.lua.
+    local y, energyY = 0, nil
+    local detached = {}
+    for _, key in ipairs(ns.STACK) do
+        if wanted(key) then
+            local part, size, height = self:Part(key), sizes[key], 0
+            if key == "combo" or key == "energy" or key == "swing" then
+                height = size
+                if key == "combo" then self:DrawCombo(part, width, height)
+                elseif key == "energy" then self:DrawEnergy(part, width, height) energyY = y
+                else self:DrawSwing(part, width, height) end
+                self:Put(part, -width / 2, -y, width, height)
+            elseif key == "buffs" then
+                -- Own buffs from the left, controls from the middle.
+                local half = width / 2
+                local each = math.max(1, math.min(3, math.floor((half - 6) / (size + GAP_ICON))))
+                local left, right = flowItems("buffs", each), flowItems("cc", each)
+                local both = {}
+                for _, item in ipairs(left) do both[#both + 1] = item end
+                for _, item in ipairs(right) do both[#both + 1] = item end
+                for i, b in ipairs(self:Icons(part, both, size)) do
+                    b:ClearAllPoints()
+                    if i <= #left then
+                        b:SetPoint("TOPLEFT", part, "TOPLEFT", (i - 1) * (size + GAP_ICON), 0)
+                    else
+                        b:SetPoint("TOPLEFT", part, "TOP", 6 + (i - #left - 1) * (size + GAP_ICON), 0)
+                    end
+                end
+                placeholder(part, #both == 0 and L.PART_buffs or nil, size)
+                height = size
+                self:Put(part, -width / 2, -y, width, height)
+            else
+                local items = rowItems(key, view.state)
+                local layout = key ~= "tiles" and ns.RowLayout(key) or {}
+                local gap = key == "tiles" and GAP_TILE or GAP_ICON
+                local count = #items
+                if layout.mode == "row" or layout.mode == "column" then
+                    if count > 0 or view.all then
+                        detached[#detached + 1] = { key = key, part = part, layout = layout, y = y, items = items, size = size }
+                    end
+                elseif count == 0 then
+                    if view.all then
+                        placeholder(part, L["PART_" .. key], size)
+                        height = math.min(size, 18)
+                        self:Put(part, -width / 2, -y, width, height)
+                    end
+                else
+                    placeholder(part, nil)
+                    local perLine = perLineOf(layout)
+                    if perLine == 0 then perLine = math.max(1, math.floor((width + gap) / (size + gap))) end
+                    perLine = math.min(perLine, count)
+                    local rowWidth = perLine * size + (perLine - 1) * gap
+                    height = UI.CenterRow(part, self:Icons(part, items, size), size, gap, rowWidth)
+                    self:Put(part, -rowWidth / 2, -y, rowWidth, height)
+                end
+            end
+            finish(part)
+            if height > 0 then y = y + height + ns.STACK_GAP[key] end
+        end
+    end
+
+    -- Detached rows: at their real place, kept close enough to be drawn.
+    local reach = width / 2 + 120
+    for _, d in ipairs(detached) do
+        local size, part = d.size, d.part
+        local w, h = size, size
+        placeholder(part, #d.items == 0 and "..." or nil, size)
+        if #d.items > 0 then
+            local perLine = perLineOf(d.layout)
+            w, h = UI.Grid(part, self:Icons(part, d.items, size), size, GAP_ICON, perLine > 0 and perLine or #d.items,
+                d.layout.mode == "column")
+        end
+        local x, top = d.layout.x, d.layout.y
+        if type(x) ~= "number" or type(top) ~= "number" then
+            -- Never moved: beside the HUD, as in Icons.lua.
+            local half = width / 2 + 16
+            top = 0
+            if d.key == "main" then x = -half - w elseif d.key == "items" then x, top = -w / 2, -d.y - 16 else x = half end
+        end
+        x = math.max(-reach, math.min(reach - w, x))
+        top = math.max(-y - 90 + h, math.min(90, top))
+        self:Put(part, x, top, w, h)
+        finish(part)
+    end
+
+    -- Icons dropped anywhere with the mouse.
+    local free = ns.Edit.RowItems("free")
+    if #free > 0 and not view.modules then
+        local part = self:Part("free")
+        self:Put(part, 0, 0, 1, 1)
+        for i, item in ipairs(free) do
+            local place = item.place or {}
+            local size = place.size or (string.sub(item.itemID, 1, 5) == "tile:" and sizes.tiles or sizes.main)
+            local b = nextIcon(self, part)
+            if self.onPart then b:EnableMouse(true) end
+            paintIcon(b, item, size, self:Look("free", item, i, #free))
+            local x = math.max(-reach, math.min(reach, place.x or 0))
+            local iy = math.max(-y - 90, math.min(90, place.y or 0))
+            b:ClearAllPoints()
+            b:SetPoint("CENTER", self.hud, "TOP", x, iy)
+            local box = self.box
+            box.left, box.right = math.min(box.left, x - size / 2), math.max(box.right, x + size / 2)
+            box.top, box.bottom = math.max(box.top, iy + size / 2), math.min(box.bottom, iy - size / 2)
+            if view.selected == "free" and not view.arrange then
+                local r, g, bl = C.Accent()
+                b.border:SetColor(r, g, bl, 1)
+            end
+        end
+        part:SetAlpha(1)
+        part.mark:Hide()
+    end
+
+    -- Left of the energy bar: a weapon without poison.
+    if wanted("poisons") then
+        local part, size = self:Part("poisons"), 20
+        local b = nextIcon(self, part)
+        local texture = ns.Plain(ns.Call(GetInventoryItemTexture, "player", 16))
+        local resting = view.state ~= "combat" or view.calm
+        paintIcon(b, { itemID = "poisons", texture = texture }, size,
+            { gray = true, dim = resting and 1 or 0.45, edge = resting and RED or nil })
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", part, "TOPLEFT", 0, 0)
+        b:EnableMouse(false)
+        self:Put(part, -width / 2 - 8 - size, -(energyY or 0) - sizes.energy / 2 + size / 2, size, size)
+        finish(part)
+    end
+
+    -- Scale: everything drawn fits, and never larger than self.zoom.
+    local box, margin = self.box, 8
+    local boxWidth, boxHeight = box.right - box.left + margin * 2, box.top - box.bottom + margin * 2
+    local scale = math.min(view.zoom or self.zoom, self.width / boxWidth, self.height / boxHeight)
+    local hud = self.hud
+    hud:SetScale(scale)
+    hud:ClearAllPoints()
+    hud:SetPoint("TOP", self.frame, "CENTER", -(box.left + box.right) / 2, -(box.top + box.bottom) / 2)
+    hud:SetAlpha(view.opacity or 1)
+end
+
+-- options: zoom (largest scale), onPart(key), onHover(key or nil),
+-- onIcon(key, item).
+function Preview.New(parent, width, height, options)
+    local self = { parts = {}, width = width, height = height, zoom = 1.3 }
+    for k, v in pairs(PreviewMixin) do self[k] = v end
+    for k, v in pairs(options or {}) do self[k] = v end
+    local frame = CreateFrame("Frame", nil, parent)
+    frame:SetSize(width, height)
+    ns.Method(frame, "SetClipsChildren", true)
+    self.frame = frame
+    local hud = CreateFrame("Frame", nil, frame)
+    hud:SetSize(1, 1)
+    self.hud = hud
+    return self
+end

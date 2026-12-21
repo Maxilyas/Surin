@@ -28,4 +28,6 @@ CastBar.lua
 Reminders.lua
 Layout.lua
 Edit.lua
+Controls.lua
+Preview.lua
 Options.lua

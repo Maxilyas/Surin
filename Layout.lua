@@ -10,6 +10,7 @@ local GetTime = GetTime
 
 local STACK = { "buffs", "tiles", "combo", "energy", "swing", "main", "util", "items" }
 local GAP = { buffs = 4, tiles = 5, combo = 3, energy = 3, swing = 6, main = 4, util = 4, items = 0 }
+ns.STACK, ns.STACK_GAP = STACK, GAP      -- also read by the drawing in the options window
 
 ---------------------------------------------------------------------------
 -- Stack

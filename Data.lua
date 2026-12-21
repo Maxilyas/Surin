@@ -127,7 +127,8 @@ ns.TRINKET_SLOTS = {
 -- shown while one is in the bags, for the first of its list found there
 -- (best first; battleground-only versions last). group: kinds that share
 -- one cooldown (every potion shares the potion cooldown). label: text key
--- when the kind covers several items; else the item's own name is used.
+-- of the kinds that the options window always lists, carried or not; the
+-- others show there with the item's own name while they are carried.
 ns.CONSUMABLES = {
     { key = "healingPotion", order = 3, group = "potion", label = "HEALING_POTION",
         ids = { 13446, 3928, 1710, 929, 858, 118, 18839, 17348, 17349 } },
@@ -135,7 +136,7 @@ ns.CONSUMABLES = {
         ids = { 19013, 19012, 9421, 19011, 19010, 5510, 19009, 19008, 5509, 19007, 19006, 5511, 19005, 19004, 5512 } },
     { key = "bandage", order = 5, group = "bandage", label = "BANDAGE",
         ids = { 14530, 14529, 8545, 8544, 6451, 6450, 3531, 3530, 2581, 1251, 19307, 19066, 19067, 19068 } },
-    { key = "thistleTea", order = 6, group = "thistleTea", ids = { 7676 } },
+    { key = "thistleTea", order = 6, group = "thistleTea", label = "THISTLE_TEA", ids = { 7676 } },
     { key = "freeAction", order = 7, group = "potion", ids = { 5634 } },
     { key = "invulnerability", order = 8, group = "potion", ids = { 3387 } },
     { key = "swiftness", order = 9, group = "potion", ids = { 2459 } },
