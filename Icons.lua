@@ -222,15 +222,38 @@ local function glowFor(key, cdState, usable, look)
         return glow.shank and look == "ready" and state.combat and state.hostile and not state.stealth
     elseif key == "riposte" then
         return glow.riposte and usable == true and state.hostile, 1, 0.16, 0.12
-    elseif key == "kick" then
-        -- Interrupts are urgent: always red, whatever the highlight colour.
-        return glow.interrupt and state.targetCasting and state.hostile, 1, 0.16, 0.12
     elseif key == "deathMark" then
         return glow.finisher and state.hostile and state.cpReadable and state.cp >= ns.FinisherAt()
     elseif key == "garrote" or key == "ambush" then
         return glow.garroteWindow and not state.stealth and ns.TimerLeft("ghostly") > 0 and usable ~= false
     end
     return false
+end
+
+-- Kick while the target casts: a red halo, always red whatever the highlight
+-- colour. Whether the cast can be interrupted at all is hidden in combat, so
+-- the game decides if the halo shows; that is why it is steady and not the
+-- usual pulsing highlight. When nothing can be told, it shows.
+local function updateInterrupt(icon, on)
+    local halo = icon.interruptHalo
+    if not on then
+        icon.interruptOn = false
+        if halo then halo:Hide() end
+        return
+    end
+    local size = icon.iconSize or 32
+    local spread = math.max(5, math.floor(size * 0.36 * (ns.db.glowSize or 1) + 0.5))
+    if not halo or icon.interruptSpread ~= spread then
+        if halo then halo:Hide() end
+        halo = CreateFrame("Frame", nil, icon.over)
+        halo:SetAllPoints(icon)
+        halo:SetFrameLevel(icon.over:GetFrameLevel() + 2)
+        halo.parts = UI.Halo(halo, icon, 1, 0.16, 0.12, spread, math.max(2, math.floor(size * 0.10 + 0.5)))
+        icon.interruptHalo, icon.interruptSpread = halo, spread
+    end
+    icon.interruptOn = true
+    if not UI.ShowFromBoolean(halo, ns.state.castProtected, false, true) then halo:SetAlpha(1) end
+    halo:Show()
 end
 
 local function updateIcon(icon, force)
@@ -273,6 +296,10 @@ local function updateIcon(icon, force)
         icon:SetBorderColor(0, 0, 0, 1)
     end
 
+    if key == "kick" then
+        local state = ns.state
+        updateInterrupt(icon, ns.db.glow.interrupt and cdState == "ready" and state.targetCasting and state.hostile)
+    end
     local on, gr, gg, gb = glowFor(key, cdState, usable, look)
     if on then
         icon:SetGlow(true, gr, gg, gb)

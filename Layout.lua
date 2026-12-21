@@ -219,6 +219,7 @@ ns.Listen("DIAG", function()
         local n = tonumber(ns.RowLayout(key).perLine) or 0
         return n > 0 and (" (" .. n .. " per line)") or ""
     end
+    ns.Print("Opacity scale for hidden yes/no: " .. tostring(UI.opaqueAlpha or "not used yet"))
     ns.Print("Weapons: dagger=" .. tostring(ns.daggers and true or false) .. "  poison leaves a debuff=" .. tostring(ns.poisonLasts))
     ns.Print("Rows: main=" .. placeText("main") .. perLine("main") .. "  util=" .. placeText("util") .. perLine("util")
         .. "  items=" .. placeText("items") .. perLine("items"))

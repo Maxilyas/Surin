@@ -4,6 +4,7 @@ local ADDONDIR = arg[2]
 local mode = arg[3] or "native"
 dofile(TESTDIR .. "/mock.lua")
 local M = MOCK
+M.alpha255 = mode == "model"      -- each run covers one of the two opacity scales
 local function know(ids) for _, id in ipairs(ids) do M.player.known[id] = true end end
 know({ 11294, 25300, 31016, 6774, 11275, 11290, 1833, 8643, 1769, 11286, 11305, 5277, 1857, 1787, 2094, 25302, 11198, 11269, 11297, 1725, 1329549, 438040, 13877, 14177, 14278, 16511, 1325758 })
 M.player.talents = { [1329328] = 1, [13877] = 1, [14165] = 3, [14177] = 1, [1329284] = 5, [14278] = 1 }
@@ -101,12 +102,33 @@ M.target.cast = true
 M.fire("UNIT_SPELLCAST_START", "target")
 M.advance(0.2)
 check("cast bar visible", ns.modules.castbar.frame:GetAlpha() == 1)
-check("kick glows red while the target casts", kick.glowOn == true and kick.highlight.r == 1 and kick.highlight.g == 0.16)
+local function lit(parts)
+    local n = 0
+    for _, part in ipairs(parts or {}) do if M.visibleAlpha(part) > 0.9 then n = n + 1 end end
+    return n
+end
+local bar = ns.modules.castbar.frame
+check("kick lit in red while the target casts", kick.interruptOn and lit(kick.interruptHalo.parts) == 8, lit(kick.interruptHalo and kick.interruptHalo.parts))
+check("cast that can be interrupted: no grey bar over the red one", M.visibleAlpha(bar.dull) == 0 and M.visibleAlpha(bar.bar) == 1)
+M.target.cast = "protected"
+M.fire("UNIT_SPELLCAST_START", "target")
+M.advance(0.3)
+check("protected cast: Kick not lit", lit(kick.interruptHalo.parts) == 0 and kick.glowOn ~= true, lit(kick.interruptHalo.parts))
+check("protected cast: grey bar", M.visibleAlpha(bar.dull) > 0.9, M.visibleAlpha(bar.dull))
+M.target.cast = true
+M.fire("UNIT_SPELLCAST_START", "target")
+M.advance(0.3)
+check("next cast can be interrupted: lit again", lit(kick.interruptHalo.parts) == 8 and M.visibleAlpha(bar.dull) == 0)
+ns.db.glow.interrupt = false
+M.advance(0.2)
+check("the alert can be switched off", lit(kick.interruptHalo.parts) == 0)
+ns.db.glow.interrupt = true
+M.advance(0.2)
 M.cast(1769, 10)
 M.target.cast = nil
 M.fire("UNIT_SPELLCAST_INTERRUPTED", "target")
 M.advance(0.3)
-check("cast bar hidden, kick cooling", ns.modules.castbar.frame:GetAlpha() == 0 and kick.cdState == "cooling" and kick.glowOn == false)
+check("cast bar hidden, kick cooling", ns.modules.castbar.frame:GetAlpha() == 0 and kick.cdState == "cooling" and lit(kick.interruptHalo.parts) == 0)
 
 -- Ghostly Strike window: openers come up without stealth
 M.cast(14278, 20)

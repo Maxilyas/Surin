@@ -301,6 +301,31 @@ function UI.Halo(frame, host, r, g, b, spread, thickness)
     return parts
 end
 
+-- Shows a frame or not according to a yes/no the game may hide: hidden, the
+-- game itself picks the opacity. Returns false when that is not possible.
+-- Nothing may be animated above such a frame (see Resource.setCapAlpha).
+local opaque
+function UI.ShowFromBoolean(frame, value, whenTrue, whenFalse)
+    if not ns.IsSecret(value) then
+        local show = whenFalse
+        if value then show = whenTrue end
+        frame:SetAlpha(show and 1 or 0)
+        return true
+    end
+    if not frame.SetAlphaFromBoolean then return false end
+    if not opaque then
+        -- Is full opacity 1 or 255 here? Measured once on a plain value.
+        opaque = 1
+        local probe = CreateFrame("Frame")
+        pcall(probe.SetAlphaFromBoolean, probe, true, 1, 0)
+        local alpha = ns.Num(ns.Call(probe.GetAlpha, probe))
+        if alpha and alpha > 0 and alpha < 0.5 then opaque = 255 end
+        probe:Hide()
+        UI.opaqueAlpha = opaque
+    end
+    return (pcall(frame.SetAlphaFromBoolean, frame, value, whenTrue and opaque or 0, whenFalse and opaque or 0))
+end
+
 local HighlightMixin = {}
 
 function HighlightMixin:Layout(size)
