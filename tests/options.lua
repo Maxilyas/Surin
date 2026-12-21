@@ -286,6 +286,29 @@ check("not closer than three times", zoomButton("ZOOM_IN") == nil)
 for _ = 1, 6 do local f = zoomButton("ZOOM_OUT") if f then press(f, "further") end end
 check("and back to the whole HUD", part("tiles").__parent.__scale == whole and zoomButton("ZOOM_OUT") == nil)
 
+-- The wheel zooms where the cursor is: what is under it does not move
+local drawing = part("energy").__parent.__parent.__parent
+local function wheel(delta) drawing.__scripts.OnMouseWheel(drawing, delta) M.advance(0.1) end
+local cx, cy = drawing:GetCenter()
+for _, key in ipairs({ "combo", "util", "castbar", "items" }) do
+    local bx, by = middle(key)
+    M.cursor.x, M.cursor.y = cx + bx, cy + by
+    local off = 0
+    for _, delta in ipairs({ 1, 1, 1, -1, 1 }) do
+        wheel(delta)
+        local ax, ay = middle(key)
+        off = math.max(off, math.abs(ax - bx), math.abs(ay - by))
+    end
+    check("wheel on " .. key .. ": it stays under the cursor", off < 0.01, off)
+    local before = part(key).__parent.__points[1][5]
+    pressPart(key)
+    check("choosing " .. key .. " does not move the view", part(key).__parent.__points[1][5] == before)
+    for _ = 1, 6 do wheel(-1) end
+    local ax, ay = middle(key)
+    check("wheel back: the whole HUD again", part(key).__parent.__scale == whole and math.abs(ax - bx) < 0.01 and math.abs(ay - by) < 0.01)
+end
+M.cursor.x, M.cursor.y = 0, 0
+
 -- Rows placed far from the HUD: seen in game, two of them were drawn on top
 -- of each other and the HUD was pushed aside.
 local function spot(p)                       -- place and size in the drawing

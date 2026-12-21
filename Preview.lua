@@ -471,6 +471,23 @@ function PreviewMixin:DrawCast(part, width, height)
 end
 
 ---------------------------------------------------------------------------
+-- Zoom. The point of the HUD under the cursor is kept for the next drawing;
+-- Center() forgets it: the zoom is then on the selected part.
+---------------------------------------------------------------------------
+function PreviewMixin:AimAtCursor()
+    local seen, frame = self.seen, self.frame
+    local px, py = GetCursorPosition()
+    local scale = frame:GetEffectiveScale()
+    local cx, cy = frame:GetCenter()
+    if not (seen and px and cx and scale and scale > 0) then return end
+    local dx, dy = px / scale - cx, py / scale - cy
+    self.under = { x = seen.x + dx / seen.scale, y = seen.y + dy / seen.scale, dx = dx, dy = dy }
+end
+function PreviewMixin:Center()
+    self.under, self.look = nil, nil
+end
+
+---------------------------------------------------------------------------
 -- What stands away from the HUD. Drawn at its real place as long as the
 -- whole stays readable. Further away, the empty space is shortened: each
 -- piece keeps its side of the HUD and its order, and none covers another.
@@ -590,6 +607,7 @@ end
 --   view.opacity   opacity of the whole
 --   view.zoom      largest scale, instead of the drawing's own
 --   view.magnify   1 = everything fits; more: closer, on the selected part
+--                  or where the wheel was turned
 ---------------------------------------------------------------------------
 local OFF = 0.28          -- opacity of a part that is switched off
 
@@ -763,18 +781,31 @@ function PreviewMixin:Draw(view)
     box.right = math.max(-box.left, box.right)
     box.left = -box.right
     local x, y = 0, (box.top + box.bottom) / 2
-    local at = view.selected and self.places[view.selected]
-    if (view.magnify or 1) > 1 and at then
-        scale = scale * view.magnify
-        -- On the selected part, without looking past the edges.
-        local function aim(low, high, from, to, room)
-            local half = room / scale / 2
-            if high - low + 2 * MARGIN <= 2 * half then return (low + high) / 2 end
-            return math.max(low - MARGIN + half, math.min(high + MARGIN - half, (from + to) / 2))
+    if (view.magnify or 1) > 1 then
+        local at, under, look = view.selected and self.places[view.selected], self.under, self.look
+        local close = scale * view.magnify
+        local wantX, wantY = x, y
+        if under then
+            -- The wheel: what is under the cursor stays under it.
+            wantX, wantY = under.x - under.dx / close, under.y - under.dy / close
+        elseif look then
+            wantX, wantY = look.x, look.y
+        elseif at then
+            wantX, wantY = (at.left + at.right) / 2, (at.top + at.bottom) / 2
         end
-        x = aim(box.left, box.right, at.left, at.right, self.width)
-        y = aim(box.bottom, box.top, at.bottom, at.top, self.height)
+        -- Never past what is seen without zoom.
+        local function within(middle, want, room)
+            local reach = room / 2 * (1 / scale - 1 / close)
+            return math.max(middle - reach, math.min(middle + reach, want))
+        end
+        x, y = within(x, wantX, self.width), within(y, wantY, self.height)
+        if under or look then self.look = { x = x, y = y } end
+        scale = close
+    else
+        self.look = nil
     end
+    self.under = nil
+    self.seen = { x = x, y = y, scale = scale }
     hud:SetScale(scale)
     hud:ClearAllPoints()
     hud:SetPoint("TOP", self.canvas, "CENTER", -x, -y)
@@ -797,7 +828,10 @@ function Preview.New(parent, width, height, options)
     self.canvas = canvas
     if self.onWheel then
         frame:EnableMouseWheel(true)
-        frame:SetScript("OnMouseWheel", function(_, delta) self.onWheel(delta) end)
+        frame:SetScript("OnMouseWheel", function(_, delta)
+            self:AimAtCursor()
+            self.onWheel(delta)
+        end)
     end
     local hud = CreateFrame("Frame", nil, canvas)
     hud:SetSize(1, 1)

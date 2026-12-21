@@ -899,8 +899,8 @@ local function buildStage(parent)
     short:SetJustifyH("CENTER")
     short:SetWordWrap(false)
 
-    -- Zoom, also with the mouse wheel.
-    local closer = C.Button(stage, 24, 24, nil, "stage", function() magnify(1) end)
+    -- Zoom on the chosen part; the mouse wheel zooms where the cursor is.
+    local closer = C.Button(stage, 24, 24, nil, "stage", function() preview:Center() magnify(1) end)
     closer.text:SetText("+")
     closer:SetPoint("TOPRIGHT", stage, "TOPRIGHT", -10, -9)
     closer.tip = "ZOOM_IN"
