@@ -30,12 +30,12 @@ De haut en bas :
 
 1. **Incantation de la cible** (au-dessus du HUD) : barre rouge si Kick est prêt, grise sinon.
 2. **Buffs actifs et contrôles** : Blade Flurry, Adrenaline Rush, Cold Blood, Evasion, Sprint, Ghostly Strike, Boot Knife, Remorseless à gauche ; Kidney Shot, Cheap Shot, Gouge, Blind, Sap, silence de Kick à droite. Visibles seulement tant qu'ils durent.
-3. **Tuiles d'entretien** : une case fixe par effet à maintenir (Slice and Dice, Venom, Rupture, Garrote, Hemorrhage, Death Mark, Expose Armor, poison sur la cible). Grisée si l'effet est absent, pulsation rouge s'il manque en combat.
+3. **Tuiles d'entretien** : une case fixe par effet à maintenir (Slice and Dice, Venom, Rupture, Garrote, Hemorrhage, Death Mark, Expose Armor, poison sur la cible). Grisée si l'effet est absent, pulsation rouge s'il manque en combat. Slice and Dice et Rupture s'entourent d'orange dans leurs 3 dernières secondes si vous avez un point de combo pour les relancer (désactivable dans Alertes). La tuile de poison se masque si vos armes ne portent que du poison instantané, qui ne laisse rien sur la cible.
 4. **Points de combo** : s'embrasent au seuil du coup de grâce.
 5. **Énergie** : valeur, repère blanc au coût du builder, repère doré au coût du finisher (coût réel en combat, talents compris, sans la réduction passagère de Poised), lueur rouge avant de plafonner (en combat uniquement, et pas sur une monture).
 6. **Swing** main droite et main gauche.
 7. **Rotation et burst** : Shank, Ghostly Strike, Death Mark, Riposte, Cold Blood, Blade Flurry, Adrenaline Rush, Premeditation, Preparation, Vanish — uniquement ceux que vous connaissez.
-8. **Utilitaires** : Kick, Gouge, Kidney Shot, Blind, Evasion, Sprint, Feint, Redirect. En camouflage, ou pendant la fenêtre de Ghostly Strike, la ligne passe aux ouvertures : Premeditation, Garrote, Ambush, Cheap Shot, Sap, Distract.
+8. **Utilitaires** : Kick, Gouge, Kidney Shot, Blind, Evasion, Sprint, Feint, Redirect. En camouflage, ou pendant la fenêtre de Ghostly Strike, la ligne passe aux ouvertures : Premeditation, Garrote, Ambush (avec une dague en main droite), Cheap Shot, Sap, Distract.
 9. **Bijoux et consommables** : vos bijoux utilisables (n'importe quel bijou avec un effet « Utiliser : » ; les bijoux passifs sont ignorés), puis ce que vous avez dans les sacs, avec le nombre restant : la meilleure potion de soins, la pierre de soins, le meilleur bandage, Thé de chardon, potions de libre action, d'invulnérabilité limitée, de rapidité et de restauration.
 10. **Rappel de poison** (à gauche de la barre d'énergie, hors combat) : arme sans poison, ou poison à moins de 5 minutes.
 

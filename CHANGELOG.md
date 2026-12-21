@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.0
+
+- Slice and Dice and Rupture are highlighted in orange during their last 3 seconds, while you have a combo point to refresh them. Can be switched off in the Alerts tab.
+- The poison tile hides by itself when your weapons only carry Instant Poison, which leaves nothing on the target. Ambush hides without a dagger in the main hand. Ticking them in the Spells tab still shows them.
+- `/surin diag` also reports the dagger and the poison found.
+
 ## 1.5.2
 
 - The red halo of the energy bar no longer flickers: it stays lit as long as energy is at 90 % or more, and goes out below.

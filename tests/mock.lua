@@ -447,6 +447,14 @@ C_CVar = { GetCVar = function() return "0" end }
 C_Timer = { After = function(delay, fn) M.timers[#M.timers + 1] = { at = M.time + delay, fn = fn } end }
 C_AddOns = { LoadAddOn = function() return true end, IsAddOnLoaded = function() return true end,
     GetAddOnMetadata = function(_, field) if field == "Version" then return M.tocVersion or "@project-version@" end end }
+-- Tooltip lines of a worn item: M.tooltips[slot] = { "line", ... }
+M.tooltips = {}
+C_TooltipInfo = { GetInventoryItem = function(_, slot)
+    if M.combat then return M.secret({}) end
+    local lines = {}
+    for i, text in ipairs(M.tooltips[slot] or {}) do lines[i] = { leftText = text } end
+    return { lines = lines }
+end }
 -- Items: M.items[itemID] = { name, spell = use spell id or nil }.
 -- M.itemCooldowns[itemID] = { start, duration } (hidden in combat).
 -- M.bags[itemID] = how many are carried (hidden in combat).

@@ -468,7 +468,7 @@ end
 local function buildAlerts(panel)
     local db = function() return ns.db end
     local list = {}
-    for _, key in ipairs({ "finisher", "shank", "missing", "interrupt", "riposte", "garroteWindow" }) do
+    for _, key in ipairs({ "finisher", "shank", "expiring", "missing", "interrupt", "riposte", "garroteWindow" }) do
         list[#list + 1] = check(panel, L["GLOW_" .. key], function() return db().glow[key] end, function(v)
             db().glow[key] = v
             apply()

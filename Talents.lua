@@ -129,6 +129,47 @@ local function mainHandIsDagger()
 end
 
 ---------------------------------------------------------------------------
+-- Weapon poisons: do they leave a debuff on the target? Read from the
+-- weapons' tooltips, by the poisons' names in the client's language.
+-- ns.poisonLasts: false only when Instant Poison is there and no other one;
+-- unchanged when nothing can be told (no poison, hidden values).
+---------------------------------------------------------------------------
+ns.poisonLasts = true
+local INSTANT_POISON = { 8679, 8680 }
+local LASTING_POISONS = { 2818, 13218, 3409, 5760 }      -- Deadly, Wound, Crippling, Mind-numbing
+
+local function weaponText(slot)
+    local get = C_TooltipInfo and C_TooltipInfo.GetInventoryItem
+    if not get then return "" end
+    local parts = {}
+    pcall(function()
+        for _, line in ipairs(Call(get, "player", slot).lines) do
+            local text = ns.Plain(line.leftText)
+            if type(text) == "string" then parts[#parts + 1] = text end
+        end
+    end)
+    return table.concat(parts, "\n")
+end
+
+local function namesOne(text, ids)
+    for _, id in ipairs(ids) do
+        local name = C_Spell and C_Spell.GetSpellName and ns.Plain(Call(C_Spell.GetSpellName, id))
+        if type(name) == "string" and name ~= "" and text:find(name, 1, true) then return true end
+    end
+    return false
+end
+
+local function refreshPoisons()
+    if ns.Restriction() then return end
+    local text = weaponText(16) .. "\n" .. weaponText(17)
+    if namesOne(text, LASTING_POISONS) then
+        ns.poisonLasts = true
+    elseif namesOne(text, INSTANT_POISON) then
+        ns.poisonLasts = false
+    end
+end
+
+---------------------------------------------------------------------------
 -- Items: the on-use trinkets worn, the consumables carried and the extra
 -- items the player listed. ns.items[key] = { key, kind, order, group,
 -- itemID, spellID, slot, def } with kind "trinket" | "consumable" |
@@ -340,6 +381,7 @@ local function signature()
     for key in pairs(ns.TALENTS) do parts[#parts + 1] = key .. ":" .. tostring(ns.talents[key] or 0) end
     table.sort(parts)
     parts[#parts + 1] = ns.daggers and "D" or "d"
+    parts[#parts + 1] = ns.poisonLasts and "P" or "p"
     local items = {}
     for key, item in pairs(ns.items) do items[#items + 1] = key .. "=" .. item.itemID .. ":" .. item.spellID end
     table.sort(items)
@@ -353,6 +395,7 @@ local function refreshAll()
     refreshTalents()
     refreshKnown()
     ns.daggers = mainHandIsDagger()
+    refreshPoisons()
     refreshItems()
     ns.build = detectBuild()
     ns.builderKey = ns.build.builder(ns.talents, ns.daggers)
@@ -403,6 +446,12 @@ end
 ns.On("PLAYER_EQUIPMENT_CHANGED", function(slot)
     slot = Num(slot)
     if slot == nil or slot == 16 or slot == 17 or slot == 13 or slot == 14 then queueCheck() end
+end)
+-- A poison applied to a weapon. Not in combat: every charge used says so too.
+ns.Listen("INIT", function()
+    ns.OnUnit("UNIT_INVENTORY_CHANGED", "player", function()
+        if not ns.InCombat() then queueCheck() end
+    end)
 end)
 -- An item's data arrived after it was first read.
 ns.On("GET_ITEM_INFO_RECEIVED", function()

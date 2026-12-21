@@ -106,7 +106,8 @@ spell("stealth", { ids = { 1784, 1785, 1786, 1787 }, cd = 10, row = "util", orde
 
 -- Openers: the utility row shows these instead while stealthed.
 spell("garrote", { ids = { 703, 8631, 8632, 8633, 11289, 11290 }, row = "opener", order = 2, show = "known", range = true })
-spell("ambush", { ids = { 8676, 8724, 8725, 11267, 11268, 11269 }, row = "opener", order = 3, show = "known", range = true })
+spell("ambush", { ids = { 8676, 8724, 8725, 11267, 11268, 11269 }, row = "opener", order = 3, range = true,
+    show = function() return ns.daggers and true or false end })      -- needs a dagger in the main hand
 spell("cheapShot", { ids = { 1833 }, row = "opener", order = 4, show = "known", range = true })
 spell("sap", { ids = { 6770, 2070, 11297 }, row = "opener", order = 5, show = "known", range = true })
 
@@ -234,12 +235,12 @@ ns.BUILDS = {
         match = function(T) return has(T, "mutilate") end,
         builder = function() return "mutilate" end,
         finisher = "eviscerate", finisherAt = 5,
-        tiles = { snd = true, venom = true, garrote = true, poison = true, rupture = "bleed" } },
+        tiles = { snd = true, venom = true, garrote = true, poison = "poison", rupture = "bleed" } },
     {   key = "combatVenom", label = "Combat - Venom", theme = "venom",
         match = function(T) return has(T, "venom") and (has(T, "bladeFlurry") or has(T, "hackAndSlash") or has(T, "flawlessExecution")) end,
         builder = function(T, daggers) return (daggers and has(T, "puncturingWounds")) and "backstab" or "sinisterStrike" end,
         finisher = "eviscerate", finisherAt = 5,
-        tiles = { snd = true, venom = true, garrote = true, poison = true } },
+        tiles = { snd = true, venom = true, garrote = true, poison = "poison" } },
     {   key = "hemoSealFate", label = "Subtlety - Hemorrhage / Seal Fate", theme = "subtlety",
         match = function(T) return has(T, "hemorrhage") end,
         builder = function() return "hemorrhage" end,
@@ -266,6 +267,8 @@ ns.BUILDS = {
 ns.TILE_RULES = {
     venom = function(T) return has(T, "venom") end,
     hemo = function(T) return has(T, "hemorrhage") end,
+    -- Pointless with Instant Poison alone: it leaves nothing on the target.
+    poison = function() return ns.poisonLasts ~= false end,
     -- Rupture is worth maintaining with Blood Splatter or Serrated Blades,
     -- unless Flawless Execution makes Eviscerate the better spender.
     bleed = function(T) return (has(T, "bloodSplatter") or has(T, "serratedBlades")) and not has(T, "flawlessExecution") end,
