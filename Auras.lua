@@ -341,7 +341,37 @@ local function formatLeft(text, left)
     end
 end
 
+-- A finisher effect about to run out, with a combo point to refresh it: the
+-- tile is highlighted while there is still time. The time left comes from
+-- the player's own cast (the game hides it), on both display paths.
+local EXPIRING = 3
+local function aboutToExpire(tile)
+    local key, def, state = tile.key, tile.def, ns.state
+    if not (def.finisher and ns.TILE_MAINTAIN[key] and ns.db.glow.expiring) then return false end
+    if ns.testing or not state.combat then return false end
+    if def.unit == "target" and not state.hostile then return false end
+    if state.cpReadable and state.cp < 1 then return false end
+    local left = ns.TimerLeft(key)
+    return left > 0 and left <= EXPIRING
+end
+
+local function updateExpiring(tile)
+    if not aboutToExpire(tile) then
+        tile:SetGlow(false)
+        return
+    end
+    tile:SetGlow(true, 1, 0.45, 0.10)
+    if not tile.glowRaised then
+        -- Above the game's own button, which covers the tile.
+        tile.glowRaised = true
+        local level = ns.root:GetFrameLevel() + 30
+        tile.highlight.frame:SetFrameLevel(level)
+        tile.highlight.ping:SetFrameLevel(level + 1)
+    end
+end
+
 local function updateTile(tile)
+    updateExpiring(tile)
     local key = tile.key
     local left, start, duration = 0, nil, nil
     local model = usesModel(key)

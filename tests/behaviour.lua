@@ -207,6 +207,74 @@ for _, f in ipairs(M.frames) do
 end
 check("two markers: main hand missing, off hand about to expire", marksShown == 2, marksShown)
 
+-- Slice and Dice about to run out: warned while it can still be refreshed.
+local function setPoints(n)
+    M.player.cp = n
+    M.fire("UNIT_POWER_UPDATE", "player", "COMBO_POINTS")
+    M.advance(0.2)
+end
+M.target = { hostile = true, guid = "Creature-0-9" }
+M.fire("PLAYER_TARGET_CHANGED")
+M.setCombat(true)
+setPoints(2)
+M.cast(6774)
+setPoints(1)
+local sndTile = tile("snd")
+check("snd just cast: no warning", sndTile.glowOn ~= true and ns.TimerLeft("snd") > 15, ns.TimerLeft("snd"))
+M.advance(ns.TimerLeft("snd") - 3.4)
+check("snd with 3.4 s left: not yet", sndTile.glowOn ~= true, ns.TimerLeft("snd"))
+M.advance(0.8)
+check("snd in its last 3 seconds: highlighted", sndTile.glowOn == true, ns.TimerLeft("snd"))
+check("highlight above the game's own button", sndTile.highlight.frame:GetFrameLevel() > SurinHUD:GetFrameLevel() + 25)
+setPoints(0)
+check("no warning without a combo point", sndTile.glowOn == false)
+setPoints(1)
+check("warning back with a point", sndTile.glowOn == true)
+ns.db.glow.expiring = false
+M.advance(0.2)
+check("warning can be switched off", sndTile.glowOn == false)
+ns.db.glow.expiring = true
+M.cast(6774)
+M.advance(0.2)
+check("refreshed: warning gone", sndTile.glowOn == false and ns.TimerLeft("snd") > 10, ns.TimerLeft("snd"))
+M.advance(ns.TimerLeft("snd") + 0.3)
+check("run out: red missing alert, no warning", sndTile.glowOn == false and sndTile.alertOn == true)
+setPoints(0)
+M.setCombat(false)
+M.advance(0.5)
+
+-- Poison tile: pointless with Instant Poison only.
+check("poison tile kept while nothing is known", ns.TileShown("poison"))
+M.tooltips = { [16] = { "Sword", "Spell8679 VI (25 min) (250 charges)" }, [17] = { "Mace", "Spell8679 VI (25 min)" } }
+M.fire("UNIT_INVENTORY_CHANGED", "player")
+M.advance(1)
+check("instant poison on both weapons: tile hidden", not ns.TileShown("poison") and tile("poison") == nil)
+M.setCombat(true)
+M.fire("BAG_UPDATE_DELAYED")
+M.advance(1)
+check("hidden tooltips in a fight change nothing", not ns.TileShown("poison"))
+M.setCombat(false)
+M.tooltips[17] = { "Mace", "Spell2818 V (30 min)" }
+M.fire("UNIT_INVENTORY_CHANGED", "player")
+M.advance(1)
+check("deadly poison on one weapon: tile back", ns.TileShown("poison"))
+M.tooltips = { [16] = { "Sword", "Spell8679 VI" }, [17] = {} }
+M.fire("UNIT_INVENTORY_CHANGED", "player")
+M.advance(1)
+ns.BuildDB().tiles.poison = true
+check("ticked by hand: always shown", ns.TileShown("poison"))
+ns.BuildDB().tiles.poison = nil
+
+-- Ambush needs a dagger.
+check("no dagger: Ambush hidden", ns.KnownSpell("ambush") ~= nil and not ns.SpellShown("ambush"))
+M.player.mainHandDagger = true
+M.fire("PLAYER_EQUIPMENT_CHANGED", 16)
+M.advance(1)
+check("dagger in the main hand: Ambush shown", ns.SpellShown("ambush"))
+M.player.mainHandDagger = false
+M.fire("PLAYER_EQUIPMENT_CHANGED", 16)
+M.advance(1)
+
 -- Visibility modes
 M.target = nil
 M.fire("PLAYER_TARGET_CHANGED")

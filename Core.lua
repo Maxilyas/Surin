@@ -251,7 +251,7 @@ ns.defaults = {
     countdownNumbers = true,
     showKeybinds = true,
     glow = {
-        finisher = true, shank = true, missing = true, interrupt = true, riposte = true, garroteWindow = true,
+        finisher = true, shank = true, missing = true, expiring = true, interrupt = true, riposte = true, garroteWindow = true,
     },
     glowColor = "gold",         -- highlight colour: see Widgets.HIGHLIGHTS, or "theme"
     glowSize = 1.0,             -- halo size multiplier
