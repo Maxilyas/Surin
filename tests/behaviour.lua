@@ -57,9 +57,21 @@ M.noPower = false
 M.advance(0.2)
 check("shank highlight back once usable", shank.glowOn == true)
 local h = shank.highlight
-check("highlight built: frame shown, pulsing, ring growing", h ~= nil and h.frame:IsShown() and h.pulse:IsPlaying() and h.ping:IsShown() and h.pingAnim ~= nil and h.pingAnim:IsPlaying())
+check("highlight built: frame shown, breathing, one wave", h ~= nil and h.frame:IsShown() and h.pulse:IsPlaying() and h.ping:IsShown() and h.pingAnim ~= nil and h.pingAnim:IsPlaying())
 check("highlight colour is gold by default", h and h.r == 1 and h.g == 0.78 and h.b == 0.05, h and (h.r .. "," .. h.g .. "," .. h.b))
-check("halo sits outside the icon, border inside", h and h.strips[1]:GetBottom() >= shank:GetTop() and h.border[1]:GetTop() <= shank:GetTop() + 0.01)
+do
+    -- The eight pieces make one even ring: same reach on each side, no gap.
+    local g, reach = h.halo.glow, h.halo.spread
+    local function near(a, b) return math.abs(a - b) < 0.01 end
+    check("glow reaches as far on every side", near(g[1]:GetLeft(), shank:GetLeft() - reach) and near(g[4]:GetRight(), shank:GetRight() + reach)
+        and near(g[5]:GetTop(), shank:GetTop() + reach) and near(g[6]:GetBottom(), shank:GetBottom() - reach))
+    check("corners and sides meet exactly", near(g[1]:GetRight(), g[5]:GetLeft()) and near(g[5]:GetRight(), g[2]:GetLeft())
+        and near(g[1]:GetBottom(), g[7]:GetTop()) and near(g[7]:GetBottom(), g[3]:GetTop())
+        and near(g[2]:GetBottom(), g[8]:GetTop()) and near(g[8]:GetBottom(), g[4]:GetTop()) and near(g[3]:GetRight(), g[6]:GetLeft()))
+    check("the picture stays clear", g[7]:GetRight() < shank:GetLeft() + 5 and g[5]:GetBottom() > shank:GetTop() - 5)
+    local e = h.halo.edges
+    check("border edges meet without overlapping", near(e[1]:GetBottom(), e[3]:GetTop()) and near(e[2]:GetTop(), e[3]:GetBottom()))
+end
 M.cast(1329549, 7.5)
 M.advance(0.3)
 check("shank cooling after cast", shank.cdState == "cooling" and shank.look == "cooling", tostring(shank.cdState) .. "/" .. tostring(shank.look))
@@ -108,27 +120,27 @@ local function lit(parts)
     return n
 end
 local bar = ns.modules.castbar.frame
-check("kick lit in red while the target casts", kick.interruptOn and lit(kick.interruptHalo.parts) == 8, lit(kick.interruptHalo and kick.interruptHalo.parts))
+check("kick lit in red while the target casts", kick.interruptOn and lit(kick.interruptHalo.halo.parts) == 12, lit(kick.interruptHalo and kick.interruptHalo.halo.parts))
 check("cast that can be interrupted: no grey bar over the red one", M.visibleAlpha(bar.dull) == 0 and M.visibleAlpha(bar.bar) == 1)
 M.target.cast = "protected"
 M.fire("UNIT_SPELLCAST_START", "target")
 M.advance(0.3)
-check("protected cast: Kick not lit", lit(kick.interruptHalo.parts) == 0 and kick.glowOn ~= true, lit(kick.interruptHalo.parts))
+check("protected cast: Kick not lit", lit(kick.interruptHalo.halo.parts) == 0 and kick.glowOn ~= true, lit(kick.interruptHalo.halo.parts))
 check("protected cast: grey bar", M.visibleAlpha(bar.dull) > 0.9, M.visibleAlpha(bar.dull))
 M.target.cast = true
 M.fire("UNIT_SPELLCAST_START", "target")
 M.advance(0.3)
-check("next cast can be interrupted: lit again", lit(kick.interruptHalo.parts) == 8 and M.visibleAlpha(bar.dull) == 0)
+check("next cast can be interrupted: lit again", lit(kick.interruptHalo.halo.parts) == 12 and M.visibleAlpha(bar.dull) == 0)
 ns.db.glow.interrupt = false
 M.advance(0.2)
-check("the alert can be switched off", lit(kick.interruptHalo.parts) == 0)
+check("the alert can be switched off", lit(kick.interruptHalo.halo.parts) == 0)
 ns.db.glow.interrupt = true
 M.advance(0.2)
 M.cast(1769, 10)
 M.target.cast = nil
 M.fire("UNIT_SPELLCAST_INTERRUPTED", "target")
 M.advance(0.3)
-check("cast bar hidden, kick cooling", ns.modules.castbar.frame:GetAlpha() == 0 and kick.cdState == "cooling" and lit(kick.interruptHalo.parts) == 0)
+check("cast bar hidden, kick cooling", ns.modules.castbar.frame:GetAlpha() == 0 and kick.cdState == "cooling" and lit(kick.interruptHalo.halo.parts) == 0)
 
 -- Ghostly Strike window: openers come up without stealth
 M.cast(14278, 20)
@@ -182,12 +194,12 @@ check("energy bar got the secret value", issecretvalue(e.bar.__value))
 check("energy text", e.text.__text == "95", e.text.__text)
 check("cap glow opacity handed over by the game", issecretvalue(e.capFrame.__alpha))
 check("cap glow frame shown in combat", e.capFrame:IsShown())
-local function haloParts()      -- how many of the halo's 8 parts are on screen
+local function haloParts()      -- how many of the halo's 12 parts are on screen
     local seen = 0
-    for _, part in ipairs(e.capParts) do if M.visibleAlpha(part) > 0 then seen = seen + 1 end end
+    for _, part in ipairs(e.capHalo.parts) do if M.visibleAlpha(part) > 0 then seen = seen + 1 end end
     return seen
 end
-check("whole halo on screen at 95 energy", haloParts() == 8, haloParts())
+check("whole halo on screen at 95 energy", haloParts() == 12, haloParts())
 M.player.energy = 26
 M.advance(0.1)
 check("nothing red around the bar at 26 energy", haloParts() == 0, haloParts() .. " parts visible")
@@ -196,7 +208,7 @@ M.advance(0.1)
 check("still nothing just under the threshold", haloParts() == 0, haloParts() .. " parts visible")
 M.player.energy = 90
 M.advance(0.1)
-check("halo back at the threshold (90%)", haloParts() == 8, haloParts())
+check("halo back at the threshold (90%)", haloParts() == 12, haloParts())
 M.setCombat(false)
 M.player.energy = 100
 M.advance(0.5)

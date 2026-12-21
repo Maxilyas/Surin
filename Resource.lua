@@ -191,7 +191,8 @@ ns.Listen("INIT", function()
     cap:SetAllPoints(f)
     cap:SetFrameLevel(f:GetFrameLevel() + 6)
     cap:SetAlpha(0)
-    f.capParts = UI.Halo(cap, f, 1, 0.18, 0.10, 9, 2)
+    f.capHalo = UI.Halo(cap, f)
+    f.capHalo:Paint(1, 0.20, 0.14)
     f.capFrame = cap
     cap:Hide()
     ns.Listen("COMBAT", gateCapGlow)
@@ -232,6 +233,7 @@ function energy:Place(width)
     UI.SetFont(f.text, math.max(9, math.floor(height * 0.72)))
 
     self.capGlow = db.energyCapGlow
+    f.capHalo:Layout(math.max(4, math.floor(9 * (db.glowSize or 1) + 0.5)), 1)
     gateCapGlow(ns.state.combat)
 
     self.innerWidth = width - 2
@@ -353,7 +355,7 @@ ns.Listen("INIT", function()
         glow:SetPoint("BOTTOMRIGHT", pip, "BOTTOMRIGHT", 10, -10)
         glow:Hide()
         pip.glow = glow
-        pip.pulse = UI.Pulse(glow, 0.45, 1, 0.30)
+        pip.pulse = UI.Pulse(glow, 0.55, 1, 0.75)
         -- White heat over the fill at the finisher threshold.
         local hot = pip:CreateTexture(nil, "OVERLAY", nil, 1)
         hot:SetPoint("TOPLEFT", 1, -1)
@@ -363,7 +365,7 @@ ns.Listen("INIT", function()
         hot:SetAlpha(0)
         hot:Hide()
         pip.hot = hot
-        pip.hotPulse = UI.Pulse(hot, 0, 0.65, 0.30)
+        pip.hotPulse = UI.Pulse(hot, 0, 0.30, 0.75)
         -- White flash when the point is gained.
         local flash = pip:CreateTexture(nil, "OVERLAY", nil, 2)
         flash:SetAllPoints(fill)

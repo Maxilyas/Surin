@@ -360,13 +360,13 @@ local function updateExpiring(tile)
         tile:SetGlow(false)
         return
     end
-    tile:SetGlow(true, 1, 0.45, 0.10)
+    tile:SetGlow(true, 1, 0.52, 0.10)
     if not tile.glowRaised then
         -- Above the game's own button, which covers the tile.
         tile.glowRaised = true
         local level = ns.root:GetFrameLevel() + 30
-        tile.highlight.frame:SetFrameLevel(level)
-        tile.highlight.ping:SetFrameLevel(level + 1)
+        tile.highlight.frame:SetFrameLevel(level + 1)
+        tile.highlight.ping:SetFrameLevel(level)
     end
 end
 
@@ -427,19 +427,19 @@ local function makeTile(key, def)
     text:SetPoint("BOTTOM", tile, "BOTTOM", 0, 2)
     tile.timeText = text
 
-    -- Alert layer: red wash and a thick bright-red frame, both inside the tile.
+    -- Alert layer: light red wash and a red frame, both inside the tile (the
+    -- game's own button covers them while the effect is up).
     local alert = CreateFrame("Frame", nil, tile.over)
     alert:SetAllPoints(tile)
     local wash = alert:CreateTexture(nil, "ARTWORK")
     wash:SetPoint("TOPLEFT", 1, -1)
     wash:SetPoint("BOTTOMRIGHT", -1, 1)
-    wash:SetColorTexture(1, 0.08, 0.06, 0.50)
-    UI.Border(alert, 1, 0.20, 0.15, 1, "OVERLAY", 0)
-    UI.Border(alert, 1, 0.20, 0.15, 1, "OVERLAY", 1)
-    UI.Border(alert, 1, 0.75, 0.70, 1, "OVERLAY", 2)
+    wash:SetColorTexture(1, 0.10, 0.07, 0.34)
+    UI.Border(alert, 1, 0.44, 0.40, 1, "OVERLAY", 0)
+    UI.Border(alert, 1, 0.24, 0.18, 1, "OVERLAY", 1)
     alert:Hide()
     tile.alert = alert
-    tile.alertPulse = UI.Pulse(alert, 0.30, 1, 0.32)
+    tile.alertPulse = UI.Pulse(alert, 0.45, 1, 0.75)
     tile.alertOn = false
     tiles[key] = tile
     if ns.Edit then ns.Edit.Register(tile, "tile") end

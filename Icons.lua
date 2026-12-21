@@ -241,16 +241,15 @@ local function updateInterrupt(icon, on)
         if halo then halo:Hide() end
         return
     end
-    local size = icon.iconSize or 32
-    local spread = math.max(5, math.floor(size * 0.36 * (ns.db.glowSize or 1) + 0.5))
-    if not halo or icon.interruptSpread ~= spread then
-        if halo then halo:Hide() end
+    if not halo then
         halo = CreateFrame("Frame", nil, icon.over)
         halo:SetAllPoints(icon)
         halo:SetFrameLevel(icon.over:GetFrameLevel() + 2)
-        halo.parts = UI.Halo(halo, icon, 1, 0.16, 0.12, spread, math.max(2, math.floor(size * 0.10 + 0.5)))
-        icon.interruptHalo, icon.interruptSpread = halo, spread
+        halo.halo = UI.Halo(halo, icon)
+        halo.halo:Paint(1, 0.20, 0.14)
+        icon.interruptHalo = halo
     end
+    halo.halo:Layout(UI.HaloSize(icon.iconSize or 32))
     icon.interruptOn = true
     if not UI.ShowFromBoolean(halo, ns.state.castProtected, false, true) then halo:SetAlpha(1) end
     halo:Show()
