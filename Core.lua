@@ -231,16 +231,18 @@ ns.defaults = {
         swing = true,
         main = true,            -- rotation / burst icons
         util = true,            -- utility icons
+        items = true,           -- trinkets, potions, bandages, healthstones
         castbar = true,         -- target cast + interrupt alert
         poisons = true,         -- missing poison reminder
     },
     sizes = {
-        buffs = 22, tiles = 34, combo = 11, energy = 17, swing = 5, main = 34, util = 25, castbar = 12,
+        buffs = 22, tiles = 34, combo = 11, energy = 17, swing = 5, main = 34, util = 25, items = 25, castbar = 12,
     },
-    -- Where the spell rows go: "stack" (inside the HUD, the default), or
+    -- Where the icon rows go: "stack" (inside the HUD, the default), or
     -- detached as a "row" or a "column" whose top-left corner sits at x, y
     -- from the HUD's top centre (nil until first moved: beside the HUD).
-    rowLayout = { main = { mode = "stack" }, util = { mode = "stack" } },
+    -- perLine: icons per line, or per column (0 = automatic).
+    rowLayout = { main = { mode = "stack" }, util = { mode = "stack" }, items = { mode = "stack" } },
     energyText = true,
     energyTicks = true,
     energyCapGlow = true,
@@ -259,6 +261,7 @@ ns.defaults = {
     builds = {},
     customBuffs = "",           -- extra spell ids (self buffs) for the buff row
     customSpells = "",          -- extra spell ids (cooldowns) for the utility row
+    customItems = "",           -- extra item ids for the items row (shown while carried or worn)
 }
 
 local function mergeDefaults(dst, src)
@@ -277,12 +280,27 @@ function ns.LoadSettings()
     if type(SurinDB) ~= "table" then SurinDB = {} end
     mergeDefaults(SurinCharDB, ns.defaults)
     ns.db = SurinCharDB
+    -- 1.5.0: trinkets left the rotation row for the items row. Reordering
+    -- the rotation row in 1.4.0 had pinned them there: unpin them once.
+    if not ns.db.trinketsMoved then
+        for _, build in pairs(ns.db.builds) do
+            local places = type(build) == "table" and build.place
+            if type(places) == "table" then
+                for _, slot in ipairs(ns.TRINKET_SLOTS) do
+                    local place = places[slot.key]
+                    if type(place) == "table" and place.row == "main" then places[slot.key] = nil end
+                end
+            end
+        end
+        ns.db.trinketsMoved = true
+    end
 end
 
 function ns.ResetSettings()
     local keep = SurinCharDB
     for k in pairs(keep) do keep[k] = nil end
     mergeDefaults(keep, ns.defaults)
+    keep.trinketsMoved = true
     ns.db = keep
 end
 

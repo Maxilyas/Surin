@@ -8,8 +8,8 @@ local UI = ns.UI
 local root = ns.root
 local GetTime = GetTime
 
-local STACK = { "buffs", "tiles", "combo", "energy", "swing", "main", "util" }
-local GAP = { buffs = 4, tiles = 5, combo = 3, energy = 3, swing = 6, main = 4, util = 0 }
+local STACK = { "buffs", "tiles", "combo", "energy", "swing", "main", "util", "items" }
+local GAP = { buffs = 4, tiles = 5, combo = 3, energy = 3, swing = 6, main = 4, util = 4, items = 0 }
 
 ---------------------------------------------------------------------------
 -- Stack
@@ -47,7 +47,7 @@ local function rebuild()
     for _, key in ipairs(STACK) do
         local module = ns.modules[key]
         if module and module.frame and module.Place then
-            local height = place(key, module, width)
+            local height = place(key, module, width, y)
             if module.detached then
                 -- A detached row anchors itself; re-anchored here if it comes back.
                 offsets[key] = nil
@@ -208,14 +208,19 @@ ns.Listen("DIAG", function()
         local set = row and row.sets and row.sets[row.activeSet]
         return set and #set or 0
     end
-    ns.Print(string.format("Content: tiles=%d main=%d util=%d free=%d",
-        #(ns.modules.tiles and ns.modules.tiles.shown or {}), count("main"), count("util"), count("free")))
+    ns.Print(string.format("Content: tiles=%d main=%d util=%d items=%d free=%d",
+        #(ns.modules.tiles and ns.modules.tiles.shown or {}), count("main"), count("util"), count("items"), count("free")))
     local function placeText(key)
         local layout = ns.RowLayout(key)
         if layout.mode == "stack" then return "stack" end
         return string.format("%s at %s,%s", tostring(layout.mode), tostring(layout.x or "auto"), tostring(layout.y or "auto"))
     end
-    ns.Print("Rows: main=" .. placeText("main") .. "  util=" .. placeText("util"))
+    local function perLine(key)
+        local n = tonumber(ns.RowLayout(key).perLine) or 0
+        return n > 0 and (" (" .. n .. " per line)") or ""
+    end
+    ns.Print("Rows: main=" .. placeText("main") .. perLine("main") .. "  util=" .. placeText("util") .. perLine("util")
+        .. "  items=" .. placeText("items") .. perLine("items"))
 end)
 
 ---------------------------------------------------------------------------

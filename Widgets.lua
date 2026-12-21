@@ -607,17 +607,35 @@ function UI.CenterRow(row, items, size, gap, width)
     return lines * size + (lines - 1) * gap
 end
 
--- Layout helper: a column of frames, top to bottom from the row's top.
--- Returns the total height used.
-function UI.ColumnRow(row, items, size, gap)
+-- Layout helper: a grid of frames from the row's top-left corner.
+-- perLine icons per line (left to right, lines top to bottom, each line
+-- centred), or with `vertical` per column (top to bottom, columns left to
+-- right). Returns the width and height used.
+function UI.Grid(row, items, size, gap, perLine, vertical)
     local count = #items
-    if count == 0 then return 0 end
+    if count == 0 then return 0, 0 end
+    perLine = math.max(1, math.min(perLine or count, count))
+    local lines = math.ceil(count / perLine)
+    local step = size + gap
+    if vertical then
+        for i = 1, count do
+            local column, rank = math.floor((i - 1) / perLine), (i - 1) % perLine
+            local item = items[i]
+            item:ClearAllPoints()
+            item:SetPoint("TOPLEFT", row, "TOPLEFT", column * step, -rank * step)
+        end
+        return lines * size + (lines - 1) * gap, perLine * size + (perLine - 1) * gap
+    end
+    local width = perLine * size + (perLine - 1) * gap
     for i = 1, count do
+        local line, rank = math.floor((i - 1) / perLine), (i - 1) % perLine
+        local inLine = math.min(perLine, count - line * perLine)
+        local offset = (width - (inLine * size + (inLine - 1) * gap)) / 2
         local item = items[i]
         item:ClearAllPoints()
-        item:SetPoint("TOP", row, "TOP", 0, -(i - 1) * (size + gap))
+        item:SetPoint("TOPLEFT", row, "TOPLEFT", offset + rank * step, -line * step)
     end
-    return count * size + (count - 1) * gap
+    return width, lines * size + (lines - 1) * gap
 end
 
 function UI.ThemeAccent()

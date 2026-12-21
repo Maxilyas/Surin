@@ -41,7 +41,7 @@ local function containerAt(kind, cx, cy)
     if kind == "tile" then
         candidates = { ns.modules.tiles }
     else
-        candidates = { ns.modules.main, ns.modules.util }
+        candidates = { ns.modules.main, ns.modules.util, ns.modules.items }
     end
     local best, bestDistance
     for _, container in ipairs(candidates) do
@@ -64,7 +64,7 @@ local function displayed(container)
 end
 
 -- The items of a row as shown now, in order. rowName: "tiles", "main",
--- "util", "opener" or "free".
+-- "util", "opener", "items" or "free".
 function Edit.RowItems(rowName)
     local modules = ns.modules
     local out = {}
@@ -77,6 +77,8 @@ function Edit.RowItems(rowName)
         add(modules.main.sets and modules.main.sets.normal)
     elseif rowName == "util" then
         add(modules.util.sets and modules.util.sets.normal)
+    elseif rowName == "items" then
+        add(modules.items.sets and modules.items.sets.normal)
     elseif rowName == "opener" then
         add(modules.util.sets and modules.util.sets.opener)
     elseif rowName == "free" then
@@ -130,11 +132,12 @@ local function dropInRow(frame, container, cx, cy)
         if item ~= frame then
             local ix, iy = item:GetCenter()
             local half = (item:GetHeight() or 0) / 2 + 2
-            -- Before this item: in a column, above its middle; in a row, on
-            -- a line above it, or left of it on its line.
+            -- Before this item: in columns, in a column left of it, or above
+            -- its middle in its column; in rows, on a line above it, or left
+            -- of it on its line.
             local isBefore
             if container.vertical then
-                isBefore = iy and cy > iy
+                isBefore = ix and iy and (cx < ix - half or (cx <= ix + half and cy > iy))
             else
                 isBefore = ix and iy and (cy > iy + half or (cy >= iy - half and cx < ix))
             end
@@ -227,8 +230,10 @@ function Edit.Register(frame, kind)
         if GameTooltip and self.spellID then
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
             local shown
-            if self.trinket then
-                shown = pcall(GameTooltip.SetInventoryItem, GameTooltip, "player", self.trinket.slot)
+            if self.item and self.item.slot then
+                shown = pcall(GameTooltip.SetInventoryItem, GameTooltip, "player", self.item.slot)
+            elseif self.item then
+                shown = pcall(GameTooltip.SetItemByID, GameTooltip, self.item.itemID)
             else
                 shown = pcall(GameTooltip.SetSpellByID, GameTooltip, self.spellID)
             end
@@ -244,11 +249,11 @@ function Edit.Register(frame, kind)
 end
 
 ---------------------------------------------------------------------------
--- Handles of the detached spell rows: drag = move the row, right-click =
--- row / column, wheel = icon size.
+-- Handles of the detached icon rows: drag = move the row, right-click =
+-- row / column, wheel = icon size, shift + wheel = icons per line.
 ---------------------------------------------------------------------------
-local ROW_KEYS = { "main", "util" }
-local ROW_SIZES = { main = { 20, 56 }, util = { 16, 48 } }
+local ROW_KEYS = { "main", "util", "items" }
+local ROW_SIZES = { main = { 20, 56 }, util = { 16, 48 }, items = { 16, 48 } }
 local rowHandles = {}
 
 -- Saves where a dragged row was dropped: its top-left corner, from the
@@ -304,6 +309,15 @@ local function rowHandle(row)
     end)
     h:SetScript("OnMouseWheel", function(_, delta)
         if not active or ns.InCombat() then return end
+        if IsShiftKeyDown and IsShiftKeyDown() then
+            -- Shift + wheel: icons per line / column (0 = automatic).
+            local layout = ns.RowLayout(row.key)
+            local n = (tonumber(layout.perLine) or 0) + (delta > 0 and 1 or -1)
+            layout.perLine = math.max(0, math.min(20, n))
+            ns.RequestRebuild()
+            ns.Fire("OPTIONS_REFRESH")
+            return
+        end
         local sizes, range = ns.db.sizes, ROW_SIZES[row.key]
         local size = (sizes[row.key] or range[1]) + (delta > 0 and 2 or -2)
         sizes[row.key] = math.max(range[1], math.min(range[2], size))
@@ -330,8 +344,9 @@ local function showRowHandles(want)
             local h = rowHandle(row)
             h:ClearAllPoints()
             h:SetPoint("BOTTOMLEFT", row.frame, "TOPLEFT", 0, 3)
-            h:SetWidth(math.max(70, row.frame:GetWidth() or 0))
             h.label:SetText(L["ROW_" .. key])
+            local textWidth = ns.Num(ns.Method(h.label, "GetStringWidth")) or 62
+            h:SetWidth(math.max(textWidth + 8, row.frame:GetWidth() or 0))
             h:Show()
         elseif rowHandles[key] then
             if rowHandles[key].moving then

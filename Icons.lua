@@ -13,7 +13,7 @@ local GetTime = GetTime
 
 local GCD_MAX = 1.6
 local castAt = {}            -- spell key -> GetTime() of the last cast
-local usedItem = {}          -- trinket key -> item id used at castAt[key]
+local groupUse = {}          -- item cooldown group -> { at = GetTime(), itemID } of the last use
 local rows = {}
 
 ---------------------------------------------------------------------------
@@ -74,42 +74,49 @@ local function cooldownState(key, id, def)
     return "ready"
 end
 
--- Trinkets. The item's cooldown is read when the game shows it (out of
--- combat at least); when it is hidden, our own record of the use is used,
--- with the cooldown length learned from an earlier reading (kept per item,
--- account-wide).
+-- Items (trinkets, consumables). The item's cooldown is read when the
+-- game shows it (out of combat at least); when it is hidden, our own record
+-- of the last use in the item's cooldown group is used (every potion shares
+-- the potion cooldown), with the length learned from an earlier reading
+-- (kept per item, account-wide).
 local function learnedLengths()
     if type(SurinDB) ~= "table" then return {} end
     if type(SurinDB.itemCooldowns) ~= "table" then SurinDB.itemCooldowns = {} end
     return SurinDB.itemCooldowns
 end
 
-local function readItemCooldown(trinket)
-    local start, duration
+-- Returns start, duration, held (nil when hidden). held: used, but the
+-- cooldown only starts later (a potion drunk in a fight, on some clients).
+local function readItemCooldown(item)
+    local start, duration, enabled
     if C_Item and C_Item.GetItemCooldown then
-        start, duration = Call(C_Item.GetItemCooldown, trinket.itemID)
-    elseif GetInventoryItemCooldown then
-        start, duration = Call(GetInventoryItemCooldown, "player", trinket.slot)
+        start, duration, enabled = Call(C_Item.GetItemCooldown, item.itemID)
+    elseif item.slot and GetInventoryItemCooldown then
+        start, duration, enabled = Call(GetInventoryItemCooldown, "player", item.slot)
     end
-    return Num(start), Num(duration)
+    local held = not ns.IsSecret(enabled) and (enabled == false or enabled == 0)
+    return Num(start), Num(duration), held
 end
 
-local function trinketState(key, trinket)
+local function itemState(item)
     local now = GetTime()
-    -- A use only counts for the trinket worn then (not after a swap).
-    local cast = usedItem[key] == trinket.itemID and castAt[key] or nil
+    local use = groupUse[item.group]
+    local cast = use and use.at
+    -- A trinket's use only counts for the trinket worn then (not after a swap).
+    if use and item.kind == "trinket" and use.itemID ~= item.itemID then cast = nil end
     local lengths = learnedLengths()
-    local start, duration = readItemCooldown(trinket)
+    local start, duration, held = readItemCooldown(item)
+    if held then return "cooling" end
     if start and duration then
         if duration > GCD_MAX and start > 0 and start + duration > now then
-            -- Only the trinket's own use teaches its length (another
-            -- trinket's use may lock this one for a shorter while).
-            if cast and math.abs(start - cast) < 1.5 then lengths[trinket.itemID] = duration end
+            -- Learned only from a use in the item's own group, read right
+            -- then (another trinket's use may lock one for a shorter while).
+            if cast and math.abs(start - cast) < 1.5 then lengths[item.itemID] = duration end
             return "cooling", start, duration
         end
         return "ready"
     end
-    local length = lengths[trinket.itemID]
+    local length = lengths[item.itemID] or (use and lengths[use.itemID])
     if cast and length and now < cast + length then return "cooling", cast, length end
     if cast and not length and ns.state.combat then
         -- Used in this fight, length still unknown: cooling until the game
@@ -119,9 +126,32 @@ local function trinketState(key, trinket)
     return "ready"
 end
 
-local function updateTrinket(icon, force)
-    local key, trinket = icon.key, icon.trinket
-    local cdState, start, duration = trinketState(key, trinket)
+local function itemTexture(item)
+    local texture = C_Item and C_Item.GetItemIconByID and Call(C_Item.GetItemIconByID, item.itemID)
+    if not Present(texture) and item.slot and GetInventoryItemTexture then
+        texture = Call(GetInventoryItemTexture, "player", item.slot)
+    end
+    if Present(texture) then return texture end
+    return nil
+end
+
+local function setItemTexture(icon, item)
+    icon.iconTexture = nil
+    local texture = itemTexture(item)
+    if texture and pcall(icon.icon.SetTexture, icon.icon, texture) then icon.iconTexture = texture end
+end
+
+local function updateItem(icon, force)
+    -- A consumable used up in a fight: the next one carried takes over.
+    local current = ns.items[icon.key]
+    if current and current ~= icon.item and current.kind == "consumable" and icon.item.kind == "consumable" then
+        icon.item = current
+        icon.spellID = current.spellID
+        setItemTexture(icon, current)
+        force = true
+    end
+    local item = icon.item
+    local cdState, start, duration = itemState(item)
     if cdState ~= icon.cdState or force then
         icon.cdState = cdState
         if cdState == "cooling" and start and duration then
@@ -131,11 +161,20 @@ local function updateTrinket(icon, force)
         end
     end
     local usable
-    if C_Item and C_Item.IsUsableItem then usable = Bool(Call(C_Item.IsUsableItem, trinket.itemID)) end
+    if C_Item and C_Item.IsUsableItem then usable = Bool(Call(C_Item.IsUsableItem, item.itemID)) end
+    local count
+    if item.kind ~= "trinket" then
+        -- How many are left, in the corner (the game may hide the number:
+        -- the text takes it as it is).
+        local getCount = (C_Item and C_Item.GetItemCount) or GetItemCount
+        local raw = getCount and Call(getCount, item.itemID)
+        if Present(raw) then pcall(icon.label.SetFormattedText, icon.label, "%d", raw) end
+        count = Num(raw)
+    end
     local look = "ready"
     if cdState == "cooling" then
         look = "cooling"
-    elseif usable == false then
+    elseif usable == false or count == 0 then
         look = "unusable"
     end
     icon:SetLook(look)
@@ -193,7 +232,7 @@ local function glowFor(key, cdState, usable)
 end
 
 local function updateIcon(icon, force)
-    if icon.trinket then return updateTrinket(icon, force) end
+    if icon.item then return updateItem(icon, force) end
     local key, id, def = icon.key, icon.spellID, icon.def
     local cdState, start, duration = cooldownState(key, id, def)
 
@@ -274,18 +313,12 @@ local function acquire(row, poolKey, entry)
     end
     icon.key, icon.def = entry.key, entry.def
     icon.itemID, icon.place, icon.extra = entry.itemID, entry.place, entry.extra
-    icon.trinket = entry.trinket
+    icon.item = entry.item
     icon.rowName = row.key
     icon:SetSpell(entry.id)
+    icon.label:SetText("")
     icon.iconTexture = nil
-    if entry.trinket then
-        -- The item's own picture rather than its spell's.
-        local texture = C_Item and C_Item.GetItemIconByID and Call(C_Item.GetItemIconByID, entry.trinket.itemID)
-        if not Present(texture) and GetInventoryItemTexture then
-            texture = Call(GetInventoryItemTexture, "player", entry.trinket.slot)
-        end
-        if Present(texture) and pcall(icon.icon.SetTexture, icon.icon, texture) then icon.iconTexture = texture end
-    end
+    if entry.item then setItemTexture(icon, entry.item) end
     icon.cdState = nil
     icon.look = nil
     return icon
@@ -314,12 +347,11 @@ local function buildSet(row, rowName, setName)
                 extra = true, order = (extraPlace and extraPlace.order) or ns.OPENER_EXTRA[key] }
         end
     end
-    for _, slot in ipairs(ns.TRINKET_SLOTS) do
-        local trinket = ns.trinkets[slot.key]
-        local home, place = homeRow(slot.key, "main")
-        if trinket and home == rowName and setName ~= "opener" and ns.TrinketShown(slot.key) then
-            entries[#entries + 1] = { itemID = slot.key, key = slot.key, id = trinket.spellID, def = nil, place = place,
-                trinket = trinket, order = (place and place.order) or slot.order }
+    for key, item in pairs(ns.items) do
+        local home, place = homeRow(key, "items")
+        if home == rowName and setName ~= "opener" and ns.ItemShown(key) then
+            entries[#entries + 1] = { itemID = key, key = key, id = item.spellID, def = nil, place = place,
+                item = item, order = (place and place.order) or item.order }
         end
     end
     for index, id in ipairs(parseIDs(ns.db.customSpells)) do
@@ -348,8 +380,9 @@ local function keyTextFor(icon)
     return ns.KeybindFor(icon.key)
 end
 
--- Where a spell row goes: { mode = "stack" | "row" | "column", x, y }
--- (the saved table itself: callers may change it).
+-- Where a spell row goes: { mode = "stack" | "row" | "column", x, y,
+-- perLine } (perLine: icons per line, or per column; 0 / nil = automatic).
+-- The saved table itself: callers may change it.
 function ns.RowLayout(name)
     local all = ns.db.rowLayout
     if type(all) ~= "table" then all = {} ns.db.rowLayout = all end
@@ -372,18 +405,18 @@ local function showSet(row, setName)
             icon:ClearAllPoints()
             icon:SetPoint("CENTER", ns.root, "TOP", place.x or 0, place.y or 0)
         end
-    elseif row.vertical then
-        -- Detached column: the frame is exactly as big as its icons.
-        height = UI.ColumnRow(row.frame, set, row.size, row.gap)
-        row.frame:SetSize(row.size, math.max(1, height))
     elseif row.detached then
-        -- Detached row: a single line, as long as it needs.
-        local n = #set
-        local lineWidth = math.max(row.size, n * row.size + (n - 1) * row.gap)
-        height = UI.CenterRow(row.frame, set, row.size, row.gap, lineWidth)
-        row.frame:SetSize(lineWidth, math.max(1, height))
+        -- Detached: a grid exactly as big as its icons. perLine icons per
+        -- line (row) or per column; automatic = all on one line / column.
+        local perLine = (row.perLine or 0) > 0 and row.perLine or #set
+        local width
+        width, height = UI.Grid(row.frame, set, row.size, row.gap, perLine, row.vertical)
+        row.frame:SetSize(math.max(1, width), math.max(1, height))
     else
-        height = UI.CenterRow(row.frame, set, row.size, row.gap, row.width)
+        -- In the HUD: lines as wide as the HUD, or of perLine icons.
+        local width = row.width
+        if (row.perLine or 0) > 0 then width = row.perLine * row.size + (row.perLine - 1) * row.gap end
+        height = UI.CenterRow(row.frame, set, row.size, row.gap, width)
     end
     for i = 1, #set do
         local icon = set[i]
@@ -403,7 +436,8 @@ local function makeRow(name, spellRow, free)
     rows[name] = row
     ns.modules[name] = row
 
-    function row:Place(width)
+    -- stackY: how far down the stack this row comes.
+    function row:Place(width, stackY)
         local db = ns.db
         self.enabled = free or db.modules[name]
         if not self.frame then return 0 end
@@ -416,6 +450,7 @@ local function makeRow(name, spellRow, free)
         local layout = (not free) and ns.RowLayout(name) or nil
         self.detached = layout ~= nil and (layout.mode == "row" or layout.mode == "column")
         self.vertical = self.detached and layout.mode == "column"
+        self.perLine = layout and tonumber(layout.perLine) or 0
         self.sets.normal = buildSet(self, spellRow, "normal")
         self.sets.opener = (name == "util") and buildSet(self, "opener", "opener") or nil
         if not self.detached then self.frame:SetSize(free and 1 or width, free and 1 or self.size) end
@@ -424,7 +459,7 @@ local function makeRow(name, spellRow, free)
         if name == "util" then self:PickSet() end
         if self.detached then
             -- Placed on its own: it takes no room in the HUD's stack.
-            self:AnchorDetached(layout)
+            self:AnchorDetached(layout, stackY or 0)
             return 0
         end
         if not free then self.frame:SetHeight(math.max(1, height)) end
@@ -432,18 +467,22 @@ local function makeRow(name, spellRow, free)
     end
 
     -- Top-left corner at the saved place, from the HUD's top centre. Never
-    -- moved yet: beside the HUD, level with its top (utility on the right,
-    -- rotation on the left).
-    function row:AnchorDetached(layout)
+    -- moved yet: around the HUD, each row on its own side (utility on the
+    -- right, rotation on the left, items underneath).
+    function row:AnchorDetached(layout, stackY)
         local x, y = layout.x, layout.y
         if type(x) ~= "number" or type(y) ~= "number" then
             local half = ns.db.width / 2 + 16
+            local own = self.frame:GetWidth() or self.size
+            y = 0
             if name == "main" then
-                x = -half - (self.frame:GetWidth() or self.size)
+                x = -half - own
+            elseif name == "items" then
+                x, y = -own / 2, -stackY - 16
             else
                 x = half
             end
-            x, y = math.floor(x + 0.5), 0
+            x, y = math.floor(x + 0.5), math.floor(y + 0.5)
         end
         self.frame:ClearAllPoints()
         self.frame:SetPoint("TOPLEFT", ns.root, "TOP", x, y)
@@ -463,6 +502,7 @@ end
 
 makeRow("main", "main")
 makeRow("util", "util")
+makeRow("items", "items")
 makeRow("free", "free", true)
 
 ns.Listen("INIT", function()
@@ -481,10 +521,10 @@ ns.Listen("INIT", function()
         updateAll(true)
     end)
     ns.Listen("CAST_ANY", function(id)
-        local trinketKey = ns.trinketBySpell[id]
-        if trinketKey then
-            castAt[trinketKey] = GetTime()
-            usedItem[trinketKey] = ns.trinkets[trinketKey] and ns.trinkets[trinketKey].itemID
+        local itemKey = ns.itemBySpell[id]
+        local item = itemKey and ns.items[itemKey]
+        if item then
+            groupUse[item.group] = { at = GetTime(), itemID = item.itemID }
             updateAll(true)
         elseif not ns.SPELL_BY_ID[id] then
             castAt["custom" .. id] = GetTime()
@@ -508,7 +548,7 @@ ns.Listen("INIT", function()
 
     local refresh = function() updateAll(true) end
     ns.On("SPELL_UPDATE_COOLDOWN", refresh)
-    -- Item cooldowns (trinkets) change without a spell cooldown event.
+    -- Item cooldowns (trinkets, potions...) change without a spell cooldown event.
     ns.On("BAG_UPDATE_COOLDOWN", refresh)
     ns.On("SPELL_UPDATE_USABLE", function() updateAll(false) end)
 

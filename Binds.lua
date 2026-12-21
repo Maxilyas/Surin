@@ -14,7 +14,7 @@ local _, ns = ...
 
 local Call, Num, Plain, IsSecret = ns.Call, ns.Num, ns.Plain, ns.IsSecret
 
-ns.bindText = {}             -- icon key ("shank", "custom12345", "trinket13") -> short label
+ns.bindText = {}             -- icon key ("shank", "custom12345", "trinket13", "healingPotion") -> short label
 local report = {}            -- spell key -> list of { slot, command, text, state } (for /surin keys)
 
 local MAX_SLOT = 180
@@ -183,12 +183,8 @@ end
 
 -- Key of the icon a slot's content belongs to, or nil.
 local function contentKey(spellID, itemID)
-    if spellID then return ns.SPELL_BY_ID[spellID] or ns.trinketBySpell[spellID] or ("custom" .. spellID) end
-    if itemID then
-        for key, trinket in pairs(ns.trinkets) do
-            if trinket.itemID == itemID then return key end
-        end
-    end
+    if spellID then return ns.SPELL_BY_ID[spellID] or ns.itemBySpell[spellID] or ("custom" .. spellID) end
+    if itemID then return ns.itemKeyByID[itemID] end
     return nil
 end
 
@@ -303,9 +299,9 @@ ns.Listen("KEYS_DIAG", function()
         end
         local id = ns.KnownSpell(key) or tonumber((key:gsub("^custom", "")))
         local name = id and C_Spell and C_Spell.GetSpellName and Plain(Call(C_Spell.GetSpellName, id)) or key
-        local trinket = ns.trinkets[key]
-        if trinket and C_Item and C_Item.GetItemNameByID then
-            name = Plain(Call(C_Item.GetItemNameByID, trinket.itemID)) or key
+        local item = ns.items[key]
+        if item and C_Item and C_Item.GetItemNameByID then
+            name = Plain(Call(C_Item.GetItemNameByID, item.itemID)) or key
         end
         ns.Print("  " .. tostring(name) .. ": " .. table.concat(parts, "; "))
     end
