@@ -104,16 +104,20 @@ local function placeTick(tick, cost, maxPower, innerWidth)
     tick:Show()
 end
 
--- Opacity (maybe a secret from the game) of the whole halo. Set on the
--- frame that holds it: its strips are gradients, and a gradient texture
--- ignores its own SetAlpha (they stayed red at any energy).
+-- Opacity (maybe a secret from the game) of the whole halo. Two things seen
+-- in game decide how it is built:
+--   - it is set on the frame that holds the halo, because a gradient texture
+--     ignores its own SetAlpha (the strips stayed red at any energy);
+--   - nothing is animated above that frame: an animation playing on a parent
+--     wipes a hidden alpha on its next frame (the halo flickered instead of
+--     pulsing). So the halo is steady.
 local function setCapAlpha(f, alpha)
-    return (pcall(f.capGlow.SetAlpha, f.capGlow, alpha))
+    return (pcall(f.capFrame.SetAlpha, f.capFrame, alpha))
 end
 
 -- The "about to cap" glow is only shown in combat and on foot. At rest the
 -- bar is always full, and on a mount energy fills while riding and cannot
--- be spent: the glow would pulse for nothing.
+-- be spent: the glow would warn for nothing.
 local function capGlowWanted(inCombat)
     if inCombat == nil then inCombat = ns.state.combat end
     return (energy.enabled and energy.capGlow and inCombat and not ns.state.mounted) and true or false
@@ -125,9 +129,7 @@ local function gateCapGlow(inCombat)
     local on = capGlowWanted(inCombat)
     if on then
         f.capFrame:Show()
-        if not f.capPulse:IsPlaying() then f.capPulse:Play() end
     else
-        f.capPulse:Stop()
         f.capFrame:Hide()
         setCapAlpha(f, 0)
     end
@@ -182,20 +184,16 @@ ns.Listen("INIT", function()
     f.finisherTick:SetColorTexture(1, 0.82, 0.25, 0.85)
     f.finisherTick:SetWidth(1)
 
-    -- "About to cap" halo: a frame that pulses above the neighbouring rows,
-    -- holding a second one whose opacity the game sets from the energy
-    -- percentage, with the hollow halo in it (the bar itself stays readable).
-    local pulse = CreateFrame("Frame", nil, f)
-    pulse:SetAllPoints(f)
-    pulse:SetFrameLevel(f:GetFrameLevel() + 6)
-    local glow = CreateFrame("Frame", nil, pulse)
-    glow:SetAllPoints(f)
-    glow:SetAlpha(0)
-    f.capParts = UI.Halo(glow, f, 1, 0.18, 0.10, 9, 2)
-    f.capGlow = glow
-    f.capFrame = pulse
-    f.capPulse = UI.Pulse(pulse, 0.35, 1, 0.38)
-    pulse:Hide()
+    -- "About to cap" halo: a frame above the neighbouring rows, whose opacity
+    -- the game sets from the energy percentage, with the hollow halo in it
+    -- (the bar itself stays readable). Not animated: see setCapAlpha.
+    local cap = CreateFrame("Frame", nil, f)
+    cap:SetAllPoints(f)
+    cap:SetFrameLevel(f:GetFrameLevel() + 6)
+    cap:SetAlpha(0)
+    f.capParts = UI.Halo(cap, f, 1, 0.18, 0.10, 9, 2)
+    f.capFrame = cap
+    cap:Hide()
     ns.Listen("COMBAT", gateCapGlow)
     -- Mounting or dismounting fires VISIBILITY.
     ns.Listen("VISIBILITY", function() gateCapGlow() end)

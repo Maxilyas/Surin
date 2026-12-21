@@ -46,6 +46,15 @@ M.advance(0.3)
 -- Shank: ready in combat -> glow; cast -> cooling; back to ready after its cooldown
 local shank = icon("main", "shank")
 check("shank glows when ready in combat", shank.glowOn == true)
+M.outOfRange = true
+M.advance(0.2)
+check("no shank highlight out of range", shank.glowOn == false and shank.look == "range", shank.look)
+M.outOfRange, M.noPower = false, true
+M.advance(0.2)
+check("no shank highlight without the energy", shank.glowOn == false and shank.look == "nopower", shank.look)
+M.noPower = false
+M.advance(0.2)
+check("shank highlight back once usable", shank.glowOn == true)
 local h = shank.highlight
 check("highlight built: frame shown, pulsing, ring growing", h ~= nil and h.frame:IsShown() and h.pulse:IsPlaying() and h.ping:IsShown() and h.pingAnim ~= nil and h.pingAnim:IsPlaying())
 check("highlight colour is gold by default", h and h.r == 1 and h.g == 0.78 and h.b == 0.05, h and (h.r .. "," .. h.g .. "," .. h.b))
@@ -149,8 +158,8 @@ M.advance(0.1)
 local e = ns.modules.energy.frame
 check("energy bar got the secret value", issecretvalue(e.bar.__value))
 check("energy text", e.text.__text == "95", e.text.__text)
-check("cap glow opacity handed over by the game", issecretvalue(e.capGlow.__alpha))
-check("cap glow frame shown and pulsing in combat", e.capFrame:IsShown() and e.capPulse:IsPlaying())
+check("cap glow opacity handed over by the game", issecretvalue(e.capFrame.__alpha))
+check("cap glow frame shown in combat", e.capFrame:IsShown())
 local function haloParts()      -- how many of the halo's 8 parts are on screen
     local seen = 0
     for _, part in ipairs(e.capParts) do if M.visibleAlpha(part) > 0 then seen = seen + 1 end end
@@ -169,7 +178,7 @@ check("halo back at the threshold (90%)", haloParts() == 8, haloParts())
 M.setCombat(false)
 M.player.energy = 100
 M.advance(0.5)
-check("no cap glow at rest, even at full energy", (not e.capFrame:IsShown()) and e.capGlow.__alpha == 0 and not e.capPulse:IsPlaying(), tostring(e.capGlow.__alpha))
+check("no cap glow at rest, even at full energy", (not e.capFrame:IsShown()) and e.capFrame.__alpha == 0, tostring(e.capFrame.__alpha))
 
 -- Attacked while riding: energy is full but cannot be spent, so no glow
 -- until the player dismounts.
@@ -178,13 +187,13 @@ M.player.mounted = true
 M.advance(0.6)
 M.setCombat(true)
 M.advance(0.5)
-check("no cap glow on a mount in combat", (not e.capFrame:IsShown()) and e.capGlow.__alpha == 0 and not e.capPulse:IsPlaying(), shownAlpha(e.capGlow.__alpha))
+check("no cap glow on a mount in combat", (not e.capFrame:IsShown()) and e.capFrame.__alpha == 0, shownAlpha(e.capFrame.__alpha))
 M.player.mounted = false
 M.advance(0.6)
-check("cap glow back once dismounted", e.capFrame:IsShown() and e.capPulse:IsPlaying() and issecretvalue(e.capGlow.__alpha))
+check("cap glow back once dismounted", e.capFrame:IsShown() and issecretvalue(e.capFrame.__alpha))
 M.player.mounted = true
 M.advance(0.6)
-check("cap glow off again when mounting in combat", (not e.capFrame:IsShown()) and e.capGlow.__alpha == 0 and not e.capPulse:IsPlaying(), shownAlpha(e.capGlow.__alpha))
+check("cap glow off again when mounting in combat", (not e.capFrame:IsShown()) and e.capFrame.__alpha == 0, shownAlpha(e.capFrame.__alpha))
 M.player.mounted = false
 M.setCombat(false)
 M.advance(0.6)
