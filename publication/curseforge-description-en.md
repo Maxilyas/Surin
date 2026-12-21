@@ -1,69 +1,63 @@
 # Surin – Rogue HUD for WoW Forever
 
-**Everything a rogue watches in a fight, in one place between your character and your target.** Energy, combo points, swing timers, the effects you have to keep up, your cooldowns and the alerts that matter. The HUD builds itself from your talents: nothing to import, nothing to script.
+**Keep your eyes on the fight.** Surin puts your whole rogue right under your character: energy, combo points, timers, cooldowns, and a glow when there is something to press.
 
-Made for **WoW Forever** (1.60.x), where WeakAuras is not available.
+Install it, log in, play. It reads your talents and sets itself up. Nothing to import, nothing to script.
 
-## What you see
+## It tells you when to act
 
-- **Energy bar** with the cost of your builder and of your finisher marked on it, and a red halo when you are about to cap.
-- **Combo points** that light up when you reach your finisher threshold.
-- **Swing timers** for main hand and off hand.
-- **Maintenance tiles**, one fixed slot per effect to keep up: Slice and Dice, Venom, Rupture, Garrote, Hemorrhage, Death Mark, Expose Armor, poison on the target. Greyed out when missing, pulsing red when missing in combat.
-- **Active buffs and crowd control**: Blade Flurry, Adrenaline Rush, Cold Blood, Evasion, Sprint... and your stuns on the target, shown only while they last.
-- **Rotation and burst icons**: Shank, Ghostly Strike, Death Mark, Riposte, Cold Blood, Blade Flurry, Adrenaline Rush, Premeditation, Preparation, Vanish. Only the ones you know.
-- **Utility icons**: Kick, Gouge, Kidney Shot, Blind, Evasion, Sprint, Feint, Redirect. While stealthed the row switches to your openers.
-- **Trinkets and consumables**: on-use trinkets, potions, healthstone, bandages, Thistle Tea, with their cooldown and how many are left.
-- **Target cast bar**, with Kick lighting up in red while the target casts.
-- **Missing poison reminder** out of combat.
-- **Key bindings** in the corner of each icon, read from your action bars (macros included).
+- **Slice and Dice** glows orange in its last 3 seconds if you have a combo point to refresh it, and turns red if it is missing in a fight.
+- **Shank** lights up in gold as soon as you can press it.
+- **Kick** lights up in red when your target casts something you can interrupt.
+- **Energy** glows red when it is about to go to waste.
+- **Combo points** light up when you have enough to finish.
+- **No poison on a weapon?** You see it before the pull.
 
-## Follows your talents
+The rest of the time, it stays quiet.
 
-Six builds are recognised and each one gets the right tiles, builder and finisher threshold:
+## Everything in one look
 
-- Subtlety – Death Mark
-- Subtlety – Hemorrhage / Seal Fate
-- Assassination – Mutilate
-- Combat – Venom
-- Combat – Backstab
-- Combat – Sinister Strike
+- Energy, with the cost of your builder and of your finisher marked on the bar
+- Combo points, and swing timers for both hands
+- Slice and Dice, Venom, Rupture, Garrote, Hemorrhage, Death Mark, Expose Armor, poison: each in its own place, with the time left
+- Your cooldowns, your active buffs, your stuns on the target
+- Trinkets, healing potion, healthstone, bandage, Thistle Tea, with how many you have left
+- Your openers instead of your utility spells while you are stealthed
+- Your key bindings on the icons, read from your own action bars
 
-Switching talents or dual spec rebuilds the HUD on its own. Each build keeps its own layout and its own choice of spells.
+## Click your HUD to set it up
 
-## Make it yours
+Type `/surin`. Your HUD is drawn in the window: click a part of it, and its size, its place, its icons and its alerts open beside it.
 
-- **Click your HUD** (`/surin`): it is drawn in the options window. One click on a part opens all its settings: size, place, icons, alerts. See it at rest, in combat or stealthed.
-- **Three models to start from**: Essential, Balanced or Complete.
-- **Sorting in two clicks** (`/surin layout`): click an icon, click its new place. Any order, any row.
-- **Mouse edit mode** (`/surin unlock`): drag the whole HUD, or drag any single icon onto a row or anywhere on screen.
-- **Rows or columns**: rotation, utility and items stay in the HUD or detach as a row or a column, anywhere, with as many icons per line as you like.
-- Every row can be switched off or resized. Scale, width, opacity in and out of combat, colour theme, highlight colour and size.
-- Show or hide any spell per build. Add your own spell ids (racials) or item ids.
-- English and French interface.
+- **Three models to start from**: Essential, Balanced or Complete
+- **One click** on an icon shows it or hides it, two clicks move it
+- **Any row, anywhere**: in the HUD, or on its own as a row or a column
+- **Your look**: size, width, opacity, colours, highlights
+- In English and in French
+
+## It knows your build
+
+- **Combat**: Venom, Backstab, Sinister Strike
+- **Assassination**: Mutilate
+- **Subtlety**: Death Mark, Hemorrhage / Seal Fate
+
+Change your talents or switch spec, and the HUD follows. Each build keeps its own icons and their order. Still levelling? Only the spells you know are shown.
 
 ## Commands
 
-- `/surin` : options
-- `/surin layout` : arrange the icons
-- `/surin unlock` and `/surin lock` : mouse edit mode
-- `/surin test` : 20-second preview with fake timers
-- `/surin keys` : where each spell sits on your bars and which key is shown
-- `/surin diag` : status and errors, to paste in a bug report
-
-## How it works on Forever
-
-In combat, WoW Forever hides energy, auras and cooldown durations from addons, as Midnight does. Surin lets the game draw those values itself (bars, sweeps, aura timers) and drives its alerts from what stays readable: combo points, stealth, ready / on cooldown, "enough energy for this spell".
-
-Buff and debuff timers come from the game's own aura display, so they follow misses, refreshes and target swaps. If that display does not answer on your client, Surin falls back to timers estimated from your casts.
+- `/surin`: options
+- `/surin unlock`: move the HUD and its icons with the mouse
+- `/surin test`: see it move for 20 seconds, without a fight
+- `/surin diag`: status and errors, for a bug report
 
 ## Good to know
 
-- Rogue only: the addon stays idle on other classes.
-- Layout changes made in combat are applied when combat ends.
-- No numbers on the cooldown icons? Enable "Show Numbers for Cooldowns" in the game's Action Bars options.
-- Not covered yet: trinket procs, a single "next spell" suggestion.
+- Rogue only. On your other characters, it does nothing.
+- In combat, WoW Forever hides energy, auras and cooldown times from addons. Surin lets the game draw them itself, so your timers follow a miss, a refresh or a change of target.
+- A change made in combat is applied when the fight ends.
+- No numbers on the cooldown icons? Turn on "Show Numbers for Cooldowns" in the game's Action Bars options.
+- Surin shows you the state of your rogue. It does not tell you which spell comes next: that part is yours.
 
-## Feedback
+## Something wrong, or missing?
 
-This is a young addon. If something looks wrong, type `/surin diag` and post the lines it prints with your report.
+Surin is young and updated often. Leave a comment with what you would like to see. For a bug, type `/surin diag` and paste the lines it prints.
