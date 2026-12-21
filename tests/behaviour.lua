@@ -184,6 +184,12 @@ for _, f in ipairs(M.frames) do
     if f.__kind == "StatusBar" and f.__max == 2.0 then swingBar = f end
 end
 check("main-hand swing bar half way", swingBar and math.abs(swingBar.__value - 1.0) < 0.06, swingBar and swingBar.__value)
+local swingTip = swingBar and swingBar:GetParent().spark
+check("light at the tip of a swing bar that fills", swingTip and swingTip:IsShown())
+M.advance(1.2)
+check("no light once the swing is due", swingTip and not swingTip:IsShown())
+M.advance(2)
+check("no light on a swing bar at rest", swingTip and swingBar.__value == 0 and not swingTip:IsShown())
 
 -- Energy: secret value reaches the bar and the text, cap glow from the curve
 M.player.energy = 95
@@ -192,6 +198,16 @@ M.advance(0.1)
 local e = ns.modules.energy.frame
 check("energy bar got the secret value", issecretvalue(e.bar.__value))
 check("energy text", e.text.__text == "95", e.text.__text)
+local function tipAt(value)
+    M.player.energy = value
+    M.fire("UNIT_POWER_FREQUENT", "player", "ENERGY")
+    M.advance(0.1)
+    return M.visibleAlpha(e.spark)
+end
+check("light at the tip of the energy bar", tipAt(50) > 0)
+check("no light on a full energy bar", tipAt(M.player.maxEnergy) == 0)
+check("no light on an empty energy bar", tipAt(0) == 0)
+check("light back below full energy", tipAt(95) > 0)
 check("cap glow opacity handed over by the game", issecretvalue(e.capFrame.__alpha))
 check("cap glow frame shown in combat", e.capFrame:IsShown())
 local function haloParts()      -- how many of the halo's 12 parts are on screen

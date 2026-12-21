@@ -188,9 +188,17 @@ function UI.Bar(parent)
 end
 
 -- A bright vertical spark that follows the edge of a status bar's fill.
+-- It only makes sense while the bar is moving: at either end it looks like a
+-- stain on the edge. It sits in a frame of its own (spark.mount), under the
+-- border and the text, so that the energy bar can hide it with an opacity
+-- given by the game.
 function UI.Spark(holder, height)
     local fill = holder.bar:GetStatusBarTexture()
-    local spark = holder.over:CreateTexture(nil, "OVERLAY", nil, 4)
+    local mount = CreateFrame("Frame", nil, holder)
+    mount:SetAllPoints()
+    mount:SetFrameLevel(holder.bar:GetFrameLevel() + 1)
+    local spark = mount:CreateTexture(nil, "OVERLAY", nil, 4)
+    spark.mount = mount
     spark:SetTexture(UI.TEX.spark)
     spark:SetBlendMode("ADD")
     spark:SetSize(12, height or 24)

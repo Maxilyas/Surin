@@ -35,6 +35,40 @@ local function getCapCurve(threshold)
     return capCurve
 end
 
+-- Opacity of the light at the tip of the bar: none when the bar is empty or
+-- full, where it would stay stuck on the edge. Energy is secret in combat, so
+-- the game does the comparison here too.
+local tipCurve
+local function getTipCurve()
+    if tipCurve ~= nil then return tipCurve or nil end
+    tipCurve = false
+    if not (C_CurveUtil and C_CurveUtil.CreateCurve and UnitPowerPercent) then return nil end
+    local ok, curve = pcall(C_CurveUtil.CreateCurve)
+    if not ok or not curve then return nil end
+    local built = pcall(function()
+        if Enum and Enum.LuaCurveType and Enum.LuaCurveType.Step ~= nil then
+            curve:SetType(Enum.LuaCurveType.Step)
+        end
+        curve:AddPoint(0, 0)
+        curve:AddPoint(0.01, 1)
+        curve:AddPoint(0.99, 1)
+        curve:AddPoint(1, 0)
+    end)
+    if built then tipCurve = curve end
+    return tipCurve or nil
+end
+
+local function updateTip(f, current, maxPower)
+    local mount = f.spark.mount
+    local curve = getTipCurve()
+    if curve then
+        local ok, alpha = pcall(UnitPowerPercent, "player", ENERGY, false, curve)
+        if ok and ns.Present(alpha) and pcall(mount.SetAlpha, mount, alpha) then return end
+    end
+    local c, m = Num(current), Num(maxPower)
+    mount:SetAlpha((c and m and c > 0 and c < m) and 1 or 0)
+end
+
 -- What the game says a spell costs right now. Temporary discounts are
 -- included: Poised (-10 on the next ability at full energy out of combat,
 -- which is exactly when the HUD is laid out) and Boot Knife (-10 on the next
@@ -146,6 +180,7 @@ local function updateEnergy()
     if energy.showText then
         pcall(f.text.SetFormattedText, f.text, "%d", current)
     end
+    updateTip(f, current, maxPower)
     if capGlowWanted() then
         local curve = getCapCurve(ns.db.capThreshold or 0.9)
         local done = false
