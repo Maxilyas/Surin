@@ -221,18 +221,32 @@ function PreviewMixin:Put(part, x, y, w, h)
     part:SetSize(math.max(1, w), math.max(1, h))
     part:ClearAllPoints()
     part:SetPoint("TOPLEFT", self.hud, "TOP", x, y)
-    self:Grow(x, y, w, h)
+    -- Thin bars are easier to click than they look.
+    local pad = h < 12 and -3 or 0
+    part:SetHitRectInsets(0, 0, pad, pad)
+    self:Grow(x, y, w, h, part.key)
     part:Show()
 end
-function PreviewMixin:Grow(x, y, w, h)
+-- key: the part it belongs to; the zoom looks at the middle of a part.
+function PreviewMixin:Grow(x, y, w, h, key)
+    if key then
+        local at = self.places[key]
+        if at then
+            at.left, at.right = math.min(at.left, x), math.max(at.right, x + w)
+            at.top, at.bottom = math.max(at.top, y), math.min(at.bottom, y - h)
+        else
+            self.places[key] = { left = x, right = x + w, top = y, bottom = y - h }
+        end
+    end
     local box = self.box
     box.left, box.right = math.min(box.left, x), math.max(box.right, x + w)
     box.top, box.bottom = math.max(box.top, y), math.min(box.bottom, y - h)
 end
 
 -- Largest scale at which a box fits in the drawing.
+local MARGIN = 8
 function PreviewMixin:Fit(box, zoom)
-    local margin = 8
+    local margin = MARGIN
     return math.min(zoom, self.width / (box.right - box.left + margin * 2), self.height / (box.top - box.bottom + margin * 2))
 end
 
@@ -531,6 +545,7 @@ end
 --   view.arrange   ordering icons; view.picked: the icon chosen
 --   view.opacity   opacity of the whole
 --   view.zoom      largest scale, instead of the drawing's own
+--   view.magnify   1 = everything fits; more: closer, on the selected part
 ---------------------------------------------------------------------------
 local OFF = 0.28          -- opacity of a part that is switched off
 
@@ -545,6 +560,7 @@ function PreviewMixin:Draw(view)
     local modules = view.modules or db.modules
     local sizes, width = db.sizes, db.width
     self.box = { left = -width / 2, right = width / 2, top = 0, bottom = 0 }
+    self.places = {}
     for _, p in pairs(self.parts) do
         p:Hide()
         p.used = 0
@@ -690,7 +706,7 @@ function PreviewMixin:Draw(view)
                 place = function(px, py)
                     b:ClearAllPoints()
                     b:SetPoint("TOPLEFT", self.hud, "TOP", px, py)
-                    self:Grow(px, py, size, size)
+                    self:Grow(px, py, size, size, "free")
                 end }
         end
     end
@@ -700,23 +716,44 @@ function PreviewMixin:Draw(view)
     -- Scale: everything drawn fits, and never larger than the zoom.
     local scale = self:Fit(self.box, zoom)
     local box, hud = self.box, self.hud
+    local x, y = (box.left + box.right) / 2, (box.top + box.bottom) / 2
+    local at = view.selected and self.places[view.selected]
+    if (view.magnify or 1) > 1 and at then
+        scale = scale * view.magnify
+        -- On the selected part, without looking past the edges.
+        local function aim(low, high, from, to, room)
+            local half = room / scale / 2
+            if high - low + 2 * MARGIN <= 2 * half then return (low + high) / 2 end
+            return math.max(low - MARGIN + half, math.min(high + MARGIN - half, (from + to) / 2))
+        end
+        x = aim(box.left, box.right, at.left, at.right, self.width)
+        y = aim(box.bottom, box.top, at.bottom, at.top, self.height)
+    end
     hud:SetScale(scale)
     hud:ClearAllPoints()
-    hud:SetPoint("TOP", self.frame, "CENTER", -(box.left + box.right) / 2, -(box.top + box.bottom) / 2)
+    hud:SetPoint("TOP", self.canvas, "CENTER", -x, -y)
     hud:SetAlpha(view.opacity or 1)
 end
 
 -- options: zoom (largest scale), onPart(key), onHover(key or nil),
--- onIcon(key, item).
+-- onIcon(key, item), onWheel(delta).
 function Preview.New(parent, width, height, options)
     local self = { parts = {}, width = width, height = height, zoom = 1.3 }
     for k, v in pairs(PreviewMixin) do self[k] = v end
     for k, v in pairs(options or {}) do self[k] = v end
-    local frame = CreateFrame("Frame", nil, parent)
+    -- A scroll frame: what goes past its edges is neither drawn nor clickable.
+    local frame = CreateFrame("ScrollFrame", nil, parent)
     frame:SetSize(width, height)
-    ns.Method(frame, "SetClipsChildren", true)
     self.frame = frame
-    local hud = CreateFrame("Frame", nil, frame)
+    local canvas = CreateFrame("Frame", nil, frame)
+    canvas:SetSize(width, height)
+    frame:SetScrollChild(canvas)
+    self.canvas = canvas
+    if self.onWheel then
+        frame:EnableMouseWheel(true)
+        frame:SetScript("OnMouseWheel", function(_, delta) self.onWheel(delta) end)
+    end
+    local hud = CreateFrame("Frame", nil, canvas)
     hud:SetSize(1, 1)
     self.hud = hud
     return self

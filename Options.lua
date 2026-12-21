@@ -35,7 +35,10 @@ local shown = {
     order = false,                      -- sorting icons instead of choosing them
     picked = nil,                       -- { itemID, extra }: the icon being moved
     bad = false,                        -- the last place clicked was refused
+    magnify = 1,                        -- zoom of the preview
+    moving = false,                     -- closed by "Move with the mouse": back once done
 }
+local MAX_MAGNIFY = 3
 
 ---------------------------------------------------------------------------
 -- Refresh: once per frame at most, whatever the number of changes.
@@ -209,6 +212,12 @@ end
 local function setOrder(on)
     shown.order = on and true or false
     shown.picked, shown.bad = nil, false
+    touch()
+end
+
+local function magnify(delta)
+    if shown.page ~= "hud" then return end
+    shown.magnify = math.max(1, math.min(MAX_MAGNIFY, shown.magnify + (delta > 0 and 0.5 or -0.5)))
     touch()
 end
 
@@ -862,12 +871,13 @@ local function buildStage(parent)
 
     local hint = C.Label(stage, 12, { 0.90, 0.83, 0.77 })
     hint:SetPoint("TOP", stage, "TOP", 0, -14)
-    hint:SetWidth(STAGE - 24)
+    hint:SetWidth(STAGE - 116)
     hint:SetJustifyH("CENTER")
     local hovered
 
     preview = Preview.New(stage, STAGE - 12, HEIGHT - HEAD - FOOT - 38 - 20, {
         onPart = selectPart,
+        onWheel = magnify,
         onHover = function(key)
             hovered = key
             hint:SetText(key and L["PART_" .. key] or L.HUD_HINT)
@@ -889,6 +899,18 @@ local function buildStage(parent)
     short:SetJustifyH("CENTER")
     short:SetWordWrap(false)
 
+    -- Zoom, also with the mouse wheel.
+    local closer = C.Button(stage, 24, 24, nil, "stage", function() magnify(1) end)
+    closer.text:SetText("+")
+    closer:SetPoint("TOPRIGHT", stage, "TOPRIGHT", -10, -9)
+    closer.tip = "ZOOM_IN"
+    closer.tipLine = "ZOOM_TIP"
+    local further = C.Button(stage, 24, 24, nil, "stage", function() magnify(-1) end)
+    further.text:SetText("-")
+    further:SetPoint("RIGHT", closer, "LEFT", -4, 0)
+    further.tip = "ZOOM_OUT"
+    further.tipLine = "ZOOM_TIP"
+
     local page = C.NewPage()
     local states = C.Segments(page, foot, STAGE - 32, { { "rest", "STATE_rest" }, { "combat", "STATE_combat" }, { "stealth", "STATE_stealth" } },
         function() return shown.state end, function(v) shown.state = v touch() end)
@@ -897,6 +919,7 @@ local function buildStage(parent)
     move = C.Button(foot, STAGE - 32, 30, nil, "stage", function()
         if ns.db.locked then
             ns.db.locked = false
+            shown.moving = true
             window:Hide()
         else
             ns.db.locked = true
@@ -909,6 +932,8 @@ local function buildStage(parent)
         move:SetOn(not ns.db.locked)
         hint:SetText(hovered and L["PART_" .. hovered] or L.HUD_HINT)
         local hud = shown.page == "hud"
+        closer:SetShown(hud and shown.magnify < MAX_MAGNIFY)
+        further:SetShown(hud and shown.magnify > 1)
         -- Under "Appearance": the real opacity, and the real size as far as
         -- it fits.
         local opacity, zoom = 1, nil
@@ -917,7 +942,8 @@ local function buildStage(parent)
             zoom = ns.db.scale
         end
         preview:Draw({ state = shown.state, all = hud, selected = hud and shown.part or nil, arrange = hud and shown.order,
-            picked = shown.picked and shown.picked.itemID, opacity = opacity, zoom = zoom })
+            picked = shown.picked and shown.picked.itemID, opacity = opacity, zoom = zoom,
+            magnify = hud and shown.magnify or 1 })
         short:SetShown(preview.shortened)
     end)
     stage.page = page
@@ -1027,6 +1053,7 @@ end
 -- what: nil = open or close, "layout" = sort the icons, "welcome".
 local function open(what)
     if not window then createWindow() end
+    shown.moving = false
     if what == "layout" then
         shown.page, shown.order, shown.picked = "hud", true, nil
         if not ICON_PARTS[shown.part] or shown.part == "free" then shown.part = "main" end
@@ -1053,6 +1080,15 @@ end
 ns.Listen("OPTIONS_REFRESH", follow)
 ns.Listen("LAYOUT_DONE", follow)
 ns.Listen("COMBAT", follow)
+-- "Move with the mouse" closes the window: it comes back once the player is
+-- done, where it was.
+ns.Listen("LOCK", function(locked)
+    if locked and shown.moving and window and not window:IsShown() then
+        window:Show()
+        refreshNow()
+    end
+    if locked then shown.moving = false end
+end)
 
 -- First time on this character: the welcome page, a few seconds after the
 -- HUD, when the player is not fighting.

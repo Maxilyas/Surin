@@ -111,6 +111,12 @@ else
         ns.db.rowLayout.items = { mode = "row", x = -208, y = 50 }
         ns.RequestRebuild()
         clickPart("util")
+    elseif scene == "zoom" then
+        ns.db.rowLayout.util = { mode = "row", perLine = 2, x = -240, y = 350 }
+        ns.db.rowLayout.items = { mode = "row", x = -208, y = 50 }
+        ns.RequestRebuild()
+        clickPart("swing")
+        for _ = 1, 3 do M.click(find(function(f) return rawget(f, "tip") == "ZOOM_IN" end)) M.advance(0.1) end
     elseif scene == "off" then           -- few parts, another colour, rows and icons out of the HUD
         ns.db.theme = "subtlety"
         for _, key in ipairs({ "buffs", "swing", "castbar" }) do ns.db.modules[key] = false end

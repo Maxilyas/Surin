@@ -146,8 +146,11 @@ check("part switched back on", ns.db.modules.util == true and ns.modules.util.fr
 -- Place, icons per line
 press(find(function(f) return rawget(f, "mode") == "column" end), "column card")
 check("row placed as a column", ns.RowLayout("util").mode == "column" and ns.modules.util.detached)
-press(byText("+"), "plus") press(byText("+"), "plus") press(byText("+"), "plus") press(byText("-"), "minus")
-check("icons per column", ns.RowLayout("util").perLine == 2 and byText("+") ~= nil)
+local function perLine(sign)                 -- the zoom has a "+" and a "-" too, with a tooltip
+    press(find(function(f) return textOf(f) == sign and rawget(f, "tip") == nil and rawget(f, "Refresh") ~= nil end), sign)
+end
+perLine("+") perLine("+") perLine("+") perLine("-")
+check("icons per column", ns.RowLayout("util").perLine == 2)
 press(find(function(f) return rawget(f, "mode") == "stack" end), "stack card")
 check("row back in the HUD", not ns.modules.util.detached)
 ns.RowLayout("util").perLine = 0
@@ -242,6 +245,46 @@ press(drawn("free", "blind"), "blind")
 pressText("FREE_RESET")
 check("all free icons back at once", onHud("util", "blind") and part("free") == nil and part("main").mark:IsShown())
 check("places saved per build", SurinCharDB.builds.subDeathMark.place.kick.row == "main")
+
+-- Moving with the mouse closes the window, "Done" brings it back
+pressPart("util")
+pressText("MOVE_MOUSE")
+check("the window leaves room to move the HUD", not SurinOptions:IsShown() and ns.db.locked == false)
+local done
+for _, f in ipairs(M.frames) do
+    if f.__kind == "Button" and textOf(f) == ns.L.EDIT_DONE and visible(f) then done = f end
+end
+press(done, "done")
+check("Done brings the window back, on the same part", SurinOptions:IsShown() and ns.db.locked and part("util").mark:IsShown())
+pressText("MOVE_MOUSE")
+SlashCmdList["SURIN"]("lock") M.advance(0.1)
+check("so does /surin lock", SurinOptions:IsShown())
+SlashCmdList["SURIN"]("")
+SlashCmdList["SURIN"]("unlock") SlashCmdList["SURIN"]("lock") M.advance(0.1)
+check("unlocked without the window: it stays closed", not SurinOptions:IsShown())
+SlashCmdList["SURIN"]("") M.advance(0.1)
+
+-- Zoom of the preview
+local function zoomButton(tip) return find(function(f) return rawget(f, "tip") == tip end) end
+local function middle(key)                   -- of a part, from the middle of the drawing
+    local p, frame = part(key), part(key).__parent
+    local at, anchor = p.__points[1], frame.__points[1]
+    return (at[4] + p.__w / 2 + anchor[4]) * frame.__scale, (at[5] - p.__h / 2 + anchor[5]) * frame.__scale
+end
+pressPart("swing")
+local whole = part("swing").__parent.__scale
+check("at first everything is drawn: no way further", zoomButton("ZOOM_OUT") == nil)
+press(zoomButton("ZOOM_IN"), "closer") press(zoomButton("ZOOM_IN"), "closer")
+check("two steps closer", math.abs(part("swing").__parent.__scale / whole - 2) < 0.001, part("swing").__parent.__scale / whole)
+local mx, my = middle("swing")
+check("on the chosen part", math.abs(mx) < 60 and math.abs(my) < 1, mx .. " " .. my)
+pressPart("tiles")
+mx, my = middle("tiles")
+check("the zoom follows the part chosen next", math.abs(mx) < 60 and math.abs(my) < 120, mx .. " " .. my)
+press(zoomButton("ZOOM_IN"), "closer") press(zoomButton("ZOOM_IN"), "closer")
+check("not closer than three times", zoomButton("ZOOM_IN") == nil)
+for _ = 1, 6 do local f = zoomButton("ZOOM_OUT") if f then press(f, "further") end end
+check("and back to the whole HUD", part("tiles").__parent.__scale == whole and zoomButton("ZOOM_OUT") == nil)
 
 -- Rows placed far from the HUD: seen in game, two of them were drawn on top
 -- of each other and the HUD was pushed aside.

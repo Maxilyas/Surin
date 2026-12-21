@@ -47,7 +47,7 @@ Bijoux et consommables : l'icône est celle de l'objet, avec sa recharge. Si le 
 
 `/surin` ouvre la fenêtre. Trois pages :
 
-- **Mon HUD** : votre HUD est dessiné à gauche. Cliquez sur une partie (énergie, rotation, incantation de la cible...) et tout ce qui la concerne s'ouvre à droite : affichée ou non, taille, place, icônes, alertes. Sous le dessin, trois boutons le montrent au repos, en combat (avec les surbrillances) ou en camouflage. Une partie désactivée reste dessinée, en pâle, pour pouvoir la réactiver. Une rangée posée loin du HUD est dessinée du bon côté ; si elle est trop loin, seule la distance est raccourcie, et la fenêtre le dit.
+- **Mon HUD** : votre HUD est dessiné à gauche. Cliquez sur une partie (énergie, rotation, incantation de la cible...) et tout ce qui la concerne s'ouvre à droite : affichée ou non, taille, place, icônes, alertes. Sous le dessin, trois boutons le montrent au repos, en combat (avec les surbrillances) ou en camouflage. Une partie désactivée reste dessinée, en pâle, pour pouvoir la réactiver. Une rangée posée loin du HUD est dessinée du bon côté ; si elle est trop loin, seule la distance est raccourcie, et la fenêtre le dit. La molette, ou les boutons **+** et **−** au-dessus du dessin, zooment sur la partie choisie.
 - **Apparence** : taille, largeur, couleurs, opacité, quand afficher le HUD, décompte et raccourcis sur les icônes.
 - **Avancé** : suivre d'autres sorts, buffs ou objets par leur numéro, source des timers, langue, outils et réinitialisations.
 
@@ -80,7 +80,7 @@ Les boutons **−** et **+** fixent le nombre d'icônes par ligne, ou par colonn
 
 ## Déplacer les icônes à la souris (mode édition)
 
-`/surin unlock`, ou « Déplacer à la souris » dans les options. Hors combat uniquement ; le mode se coupe tout seul quand un combat commence.
+`/surin unlock`, ou « Déplacer à la souris » dans les options. Hors combat uniquement ; le mode se coupe tout seul quand un combat commence. Ouvert depuis les options, il y revient quand vous cliquez « Terminé ».
 
 - **Barre verte au-dessus du HUD** : glisser pour déplacer tout le HUD, molette pour l'échelle, clic droit pour verrouiller.
 - **Glisser une icône sur une ligne** (rotation ou utilitaires) : elle s'y range à l'endroit où vous la lâchez. Vous pouvez ainsi changer l'ordre ou passer un sort d'une ligne à l'autre.
