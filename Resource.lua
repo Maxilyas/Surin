@@ -104,13 +104,11 @@ local function placeTick(tick, cost, maxPower, innerWidth)
     tick:Show()
 end
 
--- Same opacity (maybe a secret from the game) on every part of the halo.
+-- Opacity (maybe a secret from the game) of the whole halo. Set on the
+-- frame that holds it: its strips are gradients, and a gradient texture
+-- ignores its own SetAlpha (they stayed red at any energy).
 local function setCapAlpha(f, alpha)
-    local ok = true
-    for _, part in ipairs(f.capParts) do
-        if not pcall(part.SetAlpha, part, alpha) then ok = false end
-    end
-    return ok
+    return (pcall(f.capGlow.SetAlpha, f.capGlow, alpha))
 end
 
 -- The "about to cap" glow is only shown in combat and on foot. At rest the
@@ -185,14 +183,15 @@ ns.Listen("INIT", function()
     f.finisherTick:SetWidth(1)
 
     -- "About to cap" halo: a frame that pulses above the neighbouring rows,
-    -- holding a hollow halo whose opacity the game sets from the energy
-    -- percentage (the bar itself stays readable).
+    -- holding a second one whose opacity the game sets from the energy
+    -- percentage, with the hollow halo in it (the bar itself stays readable).
     local pulse = CreateFrame("Frame", nil, f)
     pulse:SetAllPoints(f)
     pulse:SetFrameLevel(f:GetFrameLevel() + 6)
-    f.capParts = UI.Halo(pulse, f, 1, 0.18, 0.10, 9, 2)
-    for _, part in ipairs(f.capParts) do part:SetAlpha(0) end
-    local glow = f.capParts[1]
+    local glow = CreateFrame("Frame", nil, pulse)
+    glow:SetAllPoints(f)
+    glow:SetAlpha(0)
+    f.capParts = UI.Halo(glow, f, 1, 0.18, 0.10, 9, 2)
     f.capGlow = glow
     f.capFrame = pulse
     f.capPulse = UI.Pulse(pulse, 0.35, 1, 0.38)
