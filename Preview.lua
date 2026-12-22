@@ -758,49 +758,97 @@ function PreviewMixin:Draw(view)
     end
 
     -- Left of the energy bar, or where they were moved: the reminders
-    -- between fights.
+    -- between fights. The trinket is a part of its own.
     local apart = {}
-    if wanted("poisons") then
-        local part, size, layout = self:Part("poisons"), sizes.poisons, ns.RowLayout("poisons")
+    do
+        local size, layout = sizes.poisons, ns.RowLayout("poisons")
         local resting = view.state ~= "combat" or view.calm
-        local icons = {}
-        local function draw(kind, texture)
+        local block = {}                    -- { icon, part }, in order
+        local function draw(kind, key, texture)
+            local part = self:Part(key)
             local place = not view.modules and ns.ReminderPlace(kind) or nil
             local own = place and place.size or size
+            local edge = kind == "trinket" and { UI.ThemeAccent() } or RED
+            if place and key == "poisons" and view.selected == key then edge = { C.Accent() } end
             local b = nextIcon(self, part)
-            paintIcon(b, { itemID = "poisons", texture = texture }, own, { gray = not resting, dim = resting and 1 or 0.45,
-                edge = resting and (kind == "trinket" and { UI.ThemeAccent() } or RED) or nil })
-            b:EnableMouse(place ~= nil and self.onPart ~= nil)
-            if not place then icons[#icons + 1] = b return end
-            -- Taken out of the block: where it was dropped.
+            paintIcon(b, { itemID = "reminder:" .. kind, texture = texture }, own,
+                { gray = not resting, dim = resting and 1 or 0.45, edge = resting and edge or nil })
+            b:EnableMouse(false)
+            if not place then
+                block[#block + 1] = { icon = b, part = part }
+                return
+            end
             apart[#apart + 1] = { x = place.x - own / 2, y = place.y + own / 2, w = own, h = own, place = function(px, py)
                 b:ClearAllPoints()
-                b:SetPoint("TOPLEFT", self.hud, "TOP", px, py)
-                self:Grow(px, py, own, own, "poisons")
+                if key == "trinket" then
+                    b:SetPoint("TOPLEFT", part, "TOPLEFT", 0, 0)
+                    self:Put(part, px, py, own, own)
+                    finish(part)
+                else
+                    -- The part stays with the block: this one is clicked itself.
+                    b:EnableMouse(self.onPart ~= nil)
+                    b:SetPoint("TOPLEFT", self.hud, "TOP", px, py)
+                    self:Grow(px, py, own, own, key)
+                end
             end }
         end
-        draw("poison", ns.PoisonPicture() or QUESTION)
-        if ns.db.stones ~= "never" then draw("stone", ns.StonePicture() or QUESTION) end
-        local trinket = ns.db.trinkets ~= "never" and ns.TrinketPicture()
-        if trinket then draw("trinket", trinket) end
-        local perLine, row = layout.mode ~= "stack" and perLineOf(layout) or 0, layout.mode == "row"
-        local w, h = UI.Grid(part, icons, size, 4, perLine > 0 and perLine or #icons, not row)
-        if #icons == 0 then
-            -- All of them on their own: nothing left of the block.
+        for _, kind in ipairs(ns.ReminderOrder()) do
+            if kind == "trinket" then
+                local texture = ns.TrinketPicture() or (not view.modules and ns.TRINKET_ICON)
+                if wanted("trinket") and texture then draw(kind, "trinket", texture) end
+            elseif wanted("poisons") and (kind == "poison" or ns.db.stones ~= "never") then
+                draw(kind, "poisons", (kind == "poison" and ns.PoisonPicture() or kind == "stone" and ns.StonePicture()) or QUESTION)
+            end
+        end
+        if wanted("poisons") then
+            -- Shown even with nothing left in the block: its icons are its children.
+            local part = self:Part("poisons")
             part:SetSize(1, 1)
             part:ClearAllPoints()
             part:SetPoint("TOPLEFT", self.hud, "TOP", 0, 0)
             part:Show()
             finish(part)
             part.mark:Hide()
-        elseif layout.mode ~= "stack" and type(layout.x) == "number" and type(layout.y) == "number" then
-            apart[#apart + 1] = { x = layout.x, y = layout.y, w = w, h = h, place = function(px, py)
-                self:Put(part, px, py, w, h)
-                finish(part)
-            end }
-        else
-            self:Put(part, -width / 2 - 8 - w, -(energyY or 0) - sizes.energy / 2 + size / 2, w, h)
-            finish(part)
+        end
+        local step = size + 4
+        local perLine = layout.mode ~= "stack" and perLineOf(layout) or 0
+        if perLine == 0 then perLine = math.max(1, #block) end
+        local columns, lines = 0, 0
+        for i, one in ipairs(block) do
+            local along, across = (i - 1) % perLine, math.floor((i - 1) / perLine)
+            if layout.mode == "row" then one.column, one.line = along, across else one.column, one.line = across, along end
+            columns, lines = math.max(columns, one.column + 1), math.max(lines, one.line + 1)
+        end
+        local w, h = columns * step - 4, lines * step - 4
+        local function putBlock(px, py)
+            for _, key in ipairs({ "poisons", "trinket" }) do
+                local part, left, right, top, bottom = self:Part(key), nil, nil, nil, nil
+                for _, one in ipairs(block) do
+                    if one.part == part then
+                        left, right = math.min(left or one.column, one.column), math.max(right or one.column, one.column)
+                        top, bottom = math.min(top or one.line, one.line), math.max(bottom or one.line, one.line)
+                    end
+                end
+                if left then
+                    for _, one in ipairs(block) do
+                        if one.part == part then
+                            one.icon:ClearAllPoints()
+                            one.icon:SetPoint("TOPLEFT", part, "TOPLEFT", (one.column - left) * step, -(one.line - top) * step)
+                        end
+                    end
+                    self:Put(part, px + left * step, py - top * step, (right - left + 1) * step - 4, (bottom - top + 1) * step - 4)
+                    finish(part)
+                end
+            end
+        end
+        if #block > 0 then
+            -- The trinket may stand between the poison and the stone.
+            self:Part("trinket"):SetFrameLevel(self:Part("poisons"):GetFrameLevel() + 6)
+            if layout.mode ~= "stack" and type(layout.x) == "number" and type(layout.y) == "number" then
+                apart[#apart + 1] = { x = layout.x, y = layout.y, w = w, h = h, place = putBlock }
+            else
+                putBlock(-width / 2 - 8 - w, -(energyY or 0) - sizes.energy / 2 + size / 2)
+            end
         end
     end
 

@@ -476,7 +476,7 @@ local SIZE_RANGE = {
     main = { 20, 56 }, util = { 16, 48 }, items = { 16, 48 }, castbar = { 8, 24 }, poisons = { 16, 40 },
 }
 local MAX_PER_LINE = 20
-local REMINDER_KINDS = { "poison", "stone", "trinket" }
+local WEAPON_REMINDERS = { "poison", "stone" }
 
 -- Switches of each part: { title key, { text key, table, setting [, spells
 -- it is about] }, ... }
@@ -550,14 +550,43 @@ local function buildPart(parent, key)
         column:Add(C.Segments(page, frame, SIDE, when, getter(db, "stones"), setter(db, "stones")), 8)
         local help = note(frame, SIDE, "STONES_HELP")
         column:Add(help, 8, help.Fit)
-        column:Add(heading(frame, "TRINKETS"), 18)
-        column:Add(C.Segments(page, frame, SIDE, when, getter(db, "trinkets"), setter(db, "trinkets")), 8)
-        local how = note(frame, SIDE, "TRINKETS_HELP")
-        column:Add(how, 8, how.Fit)
+    end
+
+    if key == "trinket" then
+        column:Add(heading(frame, "WHEN"), 16)
+        column:Add(C.Segments(page, frame, SIDE, { { "always", "WHEN_always" }, { "instance", "WHEN_instance" } },
+            getter(db, "trinkets"), setter(db, "trinkets")), 8)
         column:Add(C.Button(frame, 260, 28, "TRINKETS_FORGET", "plain", function()
             ns.trinkets.ForgetSkipped()
             apply()
         end), 10, nil, ns.trinkets.AnySkipped)
+        column:Add(heading(frame, "TRINKET_PLACE"), 18)
+        column:Add(C.Segments(page, frame, SIDE, { { "first", "TRINKET_first" }, { "last", "TRINKET_last" }, { "free", "TRINKET_free" } },
+            function()
+                if ns.ReminderPlace("trinket") then return "free" end
+                return ns.ReminderOrder()[1] == "trinket" and "first" or "last"
+            end,
+            function(where)
+                if where == "free" then
+                    ns.TakeReminderOut("trinket")
+                else
+                    local order = ns.ReminderOrder()
+                    local front = order[1] == "trinket" and order[2] or order[1]
+                    ns.PutReminder("trinket", where == "first" and front or nil)
+                end
+                apply()
+            end), 8)
+        local help = note(frame, SIDE, "TRINKET_MOVE")
+        column:Add(help, 8, help.Fit)
+        column:Add(C.Slider(page, frame, SIDE, 96, "SIZE", 16, 56, 1,
+            function()
+                local place = ns.ReminderPlace("trinket")
+                return place and place.size or ns.db.sizes.poisons
+            end,
+            function(v)
+                local place = ns.ReminderPlace("trinket")
+                if place then place.size = v apply() end
+            end, "%d"), 14, nil, function() return ns.ReminderPlace("trinket") ~= nil end)
     end
 
     if key == "main" or key == "util" or key == "items" or key == "poisons" then
@@ -574,10 +603,10 @@ local function buildPart(parent, key)
 
     if key == "poisons" then
         column:Add(C.Button(frame, 260, 28, "REMINDERS_GATHER", "plain", function()
-            for _, kind in ipairs(REMINDER_KINDS) do ns.SetPlace("reminder:" .. kind, nil) end
+            for _, kind in ipairs(WEAPON_REMINDERS) do ns.SetPlace("reminder:" .. kind, nil) end
             apply()
         end), 10, nil, function()
-            for _, kind in ipairs(REMINDER_KINDS) do if ns.ReminderPlace(kind) then return true end end
+            for _, kind in ipairs(WEAPON_REMINDERS) do if ns.ReminderPlace(kind) then return true end end
             return false
         end)
     end
@@ -870,9 +899,10 @@ end
 ---------------------------------------------------------------------------
 local MODELS = {
     { key = "essential", on = { tiles = true, combo = true, energy = true } },
-    { key = "balanced", on = { tiles = true, combo = true, energy = true, main = true, castbar = true, poisons = true } },
+    { key = "balanced", on = { tiles = true, combo = true, energy = true, main = true, castbar = true, poisons = true,
+        trinket = true } },
     { key = "full", on = { buffs = true, tiles = true, combo = true, energy = true, swing = true, main = true, util = true,
-        items = true, castbar = true, poisons = true } },
+        items = true, castbar = true, poisons = true, trinket = true } },
 }
 
 local function currentModel()

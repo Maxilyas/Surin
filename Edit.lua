@@ -166,18 +166,6 @@ local function dropFree(frame)
     ns.SetPlace(frame.itemID, place)
 end
 
--- A reminder comes and goes: it never joins a row, whose icons would shift
--- each time. Dropped on its block it goes back in, anywhere else it is free.
-local function dropReminder(frame, cx, cy)
-    local block = ns.modules.poisons.frame
-    local left, right, top, bottom = block:GetLeft(), block:GetRight(), block:GetTop(), block:GetBottom()
-    if left and right and top and bottom and cx >= left and cx <= right and cy >= bottom and cy <= top then
-        ns.SetPlace(frame.itemID, nil)
-    else
-        dropFree(frame)
-    end
-end
-
 local function finishDrag(frame, kind)
     if ns.InCombat() then
         ns.RequestRebuild()
@@ -185,7 +173,9 @@ local function finishDrag(frame, kind)
     end
     local cx, cy = cursor()
     if kind == "reminder" then
-        dropReminder(frame, cx, cy)
+        -- It comes and goes, so it never joins a row of spells, whose icons
+        -- would shift each time: with the other reminders, or on its own.
+        if not ns.modules.poisons:Drop(frame.kind, cx, cy) then dropFree(frame) end
         ns.RequestRebuild()
         ns.Fire("OPTIONS_REFRESH")
         return
@@ -367,7 +357,7 @@ end
 local function showRowHandles(want)
     for _, key in ipairs(ROW_KEYS) do
         local row = ns.modules[key]
-        local show = want and row and row.enabled and (row.detached or key == "poisons") and row.frame and row.frame:IsShown()
+        local show = want and row and row.enabled and (row.detached or key == "poisons") and row.inBlock ~= 0 and row.frame and row.frame:IsShown()
         if show then
             local h = rowHandle(row)
             h:ClearAllPoints()

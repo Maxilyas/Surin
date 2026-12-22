@@ -233,12 +233,14 @@ ns.defaults = {
         util = true,            -- utility icons
         items = true,           -- trinkets, potions, bandages, healthstones
         castbar = true,         -- target cast + interrupt alert
-        poisons = true,         -- reminders between fights: poison, stone, trinket
+        poisons = true,         -- reminders between fights: poison and stone
+        trinket = true,         -- the same: trinket to change
     },
     stones = "always",          -- stones in those reminders: "always" | "instance" | "never"
-    trinkets = "always",        -- trinket to change in those reminders: same values
-    -- Reminders taken out of their block, whatever the build:
-    -- reminderPlaces[kind] = { row = "free", x, y, size } (as for the spells)
+    trinkets = "always",        -- trinket to change: "always" | "instance"
+    -- Where the player put each reminder ("poison", "stone", "trinket"),
+    -- whatever the build: { order = rank in their block } or, on its own,
+    -- { row = "free", x, y, size } (as for the spells).
     reminderPlaces = {},
     sizes = {
         buffs = 22, tiles = 34, combo = 11, energy = 17, swing = 5, main = 34, util = 25, items = 25, castbar = 12, poisons = 20,

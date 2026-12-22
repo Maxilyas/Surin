@@ -214,12 +214,17 @@ end
 function trinkets.AnySkipped() return next(memory().skip) ~= nil end
 function trinkets.ForgetSkipped() memory().skip = {} end
 
--- One on-use trinket carried, for the drawing in the options window.
+-- One on-use trinket, carried or else worn, for the drawing in the options
+-- window and while the HUD is being moved.
 function trinkets.Sample()
     if stale and not ns.InCombat() then scan() end
     local found
     for itemID, item in pairs(carried) do
         if item.use and (not found or item.level > carried[found].level) then found = itemID end
+    end
+    for _, slot in ipairs(SLOTS) do
+        local now = not found and wornIn(slot)
+        if now and ns.ItemSpell(now) then found = now end
     end
     return found
 end

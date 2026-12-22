@@ -145,7 +145,7 @@ local function stoneFor(subclass, hand)
     return first
 end
 
--- when: "always" | "instance" | "never"
+-- when: "always" | "instance" (dungeon and raid) | "never"
 local function wantedHere(when)
     if when == "never" then return false end
     if when == "instance" then
@@ -168,6 +168,7 @@ function ns.StonePicture()
     local subclass = weaponType(16)
     return itemPicture((subclass and stoneFor(subclass, 16)) or 12404)
 end
+ns.TRINKET_ICON = "Interface\\Icons\\INV_Jewelry_Talisman_07"      -- when there is none to show
 function ns.TrinketPicture()
     return itemPicture(ns.trinkets.Sample())
 end
@@ -192,7 +193,7 @@ end
 
 local function paint(mark, want)
     if not (want.picture and pcall(mark.icon.SetTexture, mark.icon, want.picture)) then
-        mark.icon:SetTexture(mark.kind == "trinket" and "Interface\\Icons\\INV_Jewelry_Talisman_07" or "Interface\\Icons\\INV_Misc_QuestionMark")
+        mark.icon:SetTexture(mark.kind == "trinket" and ns.TRINKET_ICON or "Interface\\Icons\\INV_Misc_QuestionMark")
     end
     mark.item, mark.offer, mark.low = want.item, want.offer, want.low
     if mark.kind == "trinket" then
@@ -212,6 +213,50 @@ local function ownPlace(kind)
     return nil
 end
 function ns.ReminderPlace(kind) return ownPlace(kind) end
+
+-- The kinds in the order of the block.
+function ns.ReminderOrder()
+    local out, rank = {}, {}
+    for i, kind in ipairs(KINDS) do
+        local place = ns.GetPlace("reminder:" .. kind)
+        out[i], rank[kind] = kind, { type(place) == "table" and tonumber(place.order) or i, i }
+    end
+    table.sort(out, function(a, b)
+        if rank[a][1] ~= rank[b][1] then return rank[a][1] < rank[b][1] end
+        return rank[a][2] < rank[b][2]
+    end)
+    return out
+end
+-- Puts a kind in the block, in front of another one (nil = at the end).
+function ns.PutReminder(kind, before)
+    local list = {}
+    for _, other in ipairs(ns.ReminderOrder()) do
+        if other == before then list[#list + 1] = kind end
+        if other ~= kind then list[#list + 1] = other end
+    end
+    if not before then list[#list + 1] = kind end
+    for i, one in ipairs(list) do
+        local place = ns.GetPlace("reminder:" .. one) or {}
+        place.order = i
+        if one == kind then place.row = nil end
+        ns.SetPlace("reminder:" .. one, place)
+    end
+end
+-- Takes a kind out of the block: where it last was on its own, else on the
+-- other side of the HUD, level with the energy bar.
+function ns.TakeReminderOut(kind)
+    local place = ns.GetPlace("reminder:" .. kind) or {}
+    if not (type(place.x) == "number" and type(place.y) == "number") then
+        local energy = ns.modules.energy
+        local _, y = Call(ns.root.GetCenter, ns.root)
+        if energy and energy.enabled and energy.frame then _, y = Call(energy.frame.GetCenter, energy.frame) end
+        local top = Num(Call(ns.root.GetTop, ns.root))
+        place.x = math.floor(ns.db.width / 2 + 8 + ns.db.sizes.poisons / 2 + 0.5)
+        place.y = Num(y) and top and math.floor(y - top + 0.5) or -60
+    end
+    place.row = "free"
+    ns.SetPlace("reminder:" .. kind, place)
+end
 
 -- Places the markers shown, and gives the frame the size of the block. In
 -- the HUD: a line per kind, from the bar outwards. On its own: the same block
@@ -253,8 +298,43 @@ local function arrange(shown)
         end
         mark:Show()
     end
+    reminders.inBlock = rank                             -- how many are left in it
     columns, lines = math.max(1, columns), math.max(1, lines)
     reminders.frame:SetSize(columns * stepX - GAP, lines * stepY)
+end
+
+-- A kind dropped at cx, cy: back in the block when it is on it or right next
+-- to it, in front of the first one it was dropped before. False elsewhere.
+function reminders:Drop(kind, cx, cy)
+    local f, size, layout = self.frame, ns.db.sizes.poisons, ns.RowLayout("poisons")
+    local left, right, top, bottom = f:GetLeft(), f:GetRight(), f:GetTop(), f:GetBottom()
+    if not (left and right and top and bottom) then return false end
+    if cx < left - size / 2 or cx > right + size / 2 or cy < bottom - size / 2 or cy > top + size then return false end
+    local perLine = self.detached and tonumber(layout.perLine) or 0
+    local inRow = self.detached and layout.mode == "row"
+    local before
+    for _, other in ipairs(ns.ReminderOrder()) do
+        if other ~= kind and not ownPlace(other) and not before then
+            for _, slot in ipairs(SLOTS_OF[other]) do
+                local mark = marks[slot][other]
+                if mark:IsShown() then
+                    local x, y = mark:GetCenter()
+                    local half, first = size / 2 + 2, nil
+                    if inRow then
+                        first = cy > y + size + LABEL or (cy >= y - half and cx < x)
+                    elseif perLine > 0 then
+                        first = cx < x - half or (cx <= x + half and cy > y)
+                    else
+                        first = cy > y
+                    end
+                    if first then before = other end
+                    break
+                end
+            end
+        end
+    end
+    ns.PutReminder(kind, before)
+    return true
 end
 
 local function tooltip(owner, mark)
@@ -390,10 +470,10 @@ end
 local function missing()
     -- [kind][slot] = { picture, item (to put on), low (about to run out), offer (trinkets) }
     local wanted = { poison = {}, stone = {}, trinket = {} }
-    if not reminders.enabled or ns.state.combat then return wanted end
+    if ns.state.combat then return wanted end
     local level = Num(Call(UnitLevel, "player")) or 0
     local stones = wantedHere(ns.db.stones)
-    for _, hand in ipairs(HANDS) do
+    for _, hand in ipairs(ns.db.modules.poisons and HANDS or {}) do
         local subclass = weaponType(hand)
         local list = subclass and coatings(hand)
         if list then
@@ -409,7 +489,7 @@ local function missing()
         end
     end
     -- Never where the HUD cannot be seen: this one takes the mouse.
-    if wantedHere(ns.db.trinkets) and ns.HudAlpha() > 0 then
+    if ns.db.modules.trinket and wantedHere(ns.db.trinkets) and ns.HudAlpha() > 0 then
         for slot, offer in pairs(ns.trinkets.Wanted()) do
             wanted.trinket[slot] = { picture = itemPicture(offer.item), item = offer.item, offer = offer }
         end
@@ -420,12 +500,11 @@ end
 -- While the HUD is being moved: everything that could be there.
 local function examples()
     local wanted = { poison = {}, stone = {}, trinket = {} }
-    if not reminders.enabled then return wanted end
-    for _, hand in ipairs(HANDS) do
+    for _, hand in ipairs(ns.db.modules.poisons and HANDS or {}) do
         wanted.poison[hand] = { picture = ns.PoisonPicture(hand) }
         if ns.db.stones ~= "never" then wanted.stone[hand] = { picture = ns.StonePicture() } end
     end
-    if ns.db.trinkets ~= "never" then wanted.trinket[13] = { picture = ns.TrinketPicture() } end
+    if ns.db.modules.trinket then wanted.trinket[13] = { picture = ns.TrinketPicture() } end
     return wanted
 end
 
@@ -435,7 +514,7 @@ function update()
     if moving and ns.Edit.IsDragging() then return end
     local wanted = moving and examples() or missing()
     local shown = {}
-    for _, kind in ipairs(KINDS) do
+    for _, kind in ipairs(ns.ReminderOrder()) do
         for _, slot in ipairs(SLOTS_OF[kind]) do
             local mark, want = marks[slot][kind], wanted[kind][slot]
             if want then
@@ -491,7 +570,7 @@ ns.Listen("LOCK", reminders.Update)
 
 -- At the saved place; never moved: left of the HUD, level with the energy bar.
 function reminders:Place(_, anchor)
-    self.enabled = ns.db.modules.poisons
+    self.enabled = ns.db.modules.poisons or ns.db.modules.trinket
     local layout, size = ns.RowLayout("poisons"), ns.db.sizes.poisons
     self.detached = layout.mode == "row" or layout.mode == "column"
     local f = self.frame
