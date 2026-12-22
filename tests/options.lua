@@ -121,7 +121,7 @@ SlashCmdList["SURIN"]("")
 M.advance(0.1)
 
 -- Preview ----------------------------------------------------------------------------
-for _, key in ipairs({ "castbar", "buffs", "tiles", "combo", "energy", "swing", "main", "util", "items", "poisons" }) do
+for _, key in ipairs({ "castbar", "buffs", "tiles", "combo", "energy", "swing", "main", "util", "items", "poisons", "trinket" }) do
     pressPart(key)
     check("part " .. key .. " opens its settings", byText ~= nil and part(key).mark:IsShown() and (function()
         for _, f in ipairs(M.frames) do
@@ -129,6 +129,25 @@ for _, key in ipairs({ "castbar", "buffs", "tiles", "combo", "energy", "swing", 
         end
     end)())
 end
+-- The trinket to change: a part of its own, wherever it is, even with no trinket at all
+local function spot(key) return M.rect(part(key)) end
+local function choose(value) press(find(function(f) return rawget(f, "value") == value end), value) end
+local function below(a, b) local _, ay = spot(a) local _, by = spot(b) return ay < by end
+pressPart("poisons")
+check("poison and stone: the trinket is not part of it", part("poisons").mark:IsShown() and not part("trinket").mark:IsShown())
+pressPart("trinket")
+check("the trinket: framed alone", part("trinket").mark:IsShown() and not part("poisons").mark:IsShown())
+check("under the poisons to begin with", below("trinket", "poisons"))
+choose("first")
+check("before the poison, in one click", below("poisons", "trinket") and ns.ReminderOrder()[1] == "trinket")
+choose("free")
+local tx = spot("trinket")
+check("on its own, on the other side", tx > spot("energy") and ns.ReminderPlace("trinket") ~= nil)
+pressPart("poisons") pressPart("trinket")
+check("and clicked there too", part("trinket").mark:IsShown() and part("trinket"):IsMouseEnabled() ~= nil and part("trinket").__w > 10)
+choose("last")
+check("back under the stone", below("trinket", "poisons") and ns.ReminderPlace("trinket") == nil)
+ns.ResetPlaces() ns.RequestRebuild() M.advance(0.1)
 check("the preview holds the icons of the HUD", drawn("main", "shank") ~= nil and drawn("util", "kick") ~= nil
     and drawn("tiles", "tile:snd") ~= nil and drawn("items", "healingPotion") ~= nil)
 check("openers are not drawn out of stealth", drawn("util", "garrote") == nil)
@@ -448,7 +467,7 @@ end
 for _, page in ipairs({ "hud", "look", "more" }) do
     press(find(function(f) return rawget(f, "value") == page end), page)
     if page == "hud" then
-        for _, key in ipairs({ "castbar", "buffs", "tiles", "combo", "energy", "swing", "main", "util", "items", "poisons" }) do
+        for _, key in ipairs({ "castbar", "buffs", "tiles", "combo", "energy", "swing", "main", "util", "items", "poisons", "trinket" }) do
             pressPart(key)
             touchAll()
         end

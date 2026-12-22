@@ -97,6 +97,7 @@ local function readItemCooldown(item)
     local held = not ns.IsSecret(enabled) and (enabled == false or enabled == 0)
     return Num(start), Num(duration), held
 end
+ns.ReadItemCooldown = readItemCooldown
 
 local function itemState(item)
     local now = GetTime()

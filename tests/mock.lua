@@ -63,7 +63,10 @@ end
 function impl:CreateAnimation(kind) return newWidget(kind or "Animation", self) end
 function impl:SetScript(name, fn) self.__scripts[name] = fn end
 function impl:GetScript(name) return self.__scripts[name] end
-function impl:HookScript(name, fn) self.__scripts[name] = fn end
+function impl:HookScript(name, fn)
+    local before = self.__scripts[name]
+    self.__scripts[name] = before and function(...) before(...) fn(...) end or fn
+end
 function impl:RegisterEvent(event)
     if not API_EVENTS[event] then error("Attempt to register unknown event \"" .. tostring(event) .. "\"", 2) end
     self.__events = self.__events or {}
@@ -152,6 +155,18 @@ function impl:GetCenter() local l, b, w, h = rect(self) return l + w / 2, b + h 
 function impl:GetNumPoints() return #self.__points end
 function impl:EnableMouse(on) self.__mouse = on and true or false end
 function impl:EnableMouseWheel(on) self.__wheel = on and true or false end
+-- M.mouse: the frame under the cursor (and so are the ones it sits in).
+function impl:IsMouseOver()
+    local f = M.mouse
+    while f do if f == self then return true end f = f.__parent end
+    return false
+end
+function M.point(frame)
+    local old = M.mouse
+    if old and old.__scripts.OnLeave then old.__scripts.OnLeave(old) end
+    M.mouse = frame
+    if frame and frame.__scripts.OnEnter then frame.__scripts.OnEnter(frame) end
+end
 function impl:IsMouseEnabled() return self.__mouse or false end
 function impl:GetParent() return self.__parent end
 function impl:GetStatusBarTexture() self.__fill = self.__fill or newWidget("Texture", self) return self.__fill end
@@ -326,7 +341,68 @@ local function newAuraContainer(parent)
     return box
 end
 
-local TEMPLATES = { CooldownFrameTemplate = true, CustomAuraContainerTemplate = true, DisableUntrustedLayoutScriptsTemplate = true }
+---------------------------------------------------------------------------
+-- Secure buttons. In a fight (or when the test says so) the game refuses to
+-- show, hide, move, size or set up such a button, the frames it sits in and
+-- the ones it is anchored to: refusals are listed in M.blocked.
+---------------------------------------------------------------------------
+M.blocked, M.secure, M.drivers = {}, {}, {}
+local function within(frame, top)
+    while frame do
+        if frame == top then return true end
+        frame = frame.__parent
+    end
+    return false
+end
+local function isProtected(frame)
+    if frame == UIParent then return false end
+    for _, button in ipairs(M.secure) do
+        if within(button, frame) then return true end
+        local up = button
+        while up and up ~= UIParent do
+            for _, p in ipairs(up.__points) do
+                if type(p[2]) == "table" and p[2] ~= UIParent and within(p[2], frame) then return true end
+            end
+            up = up.__parent
+        end
+    end
+    return false
+end
+for _, name in ipairs({ "Show", "Hide", "SetShown", "SetPoint", "ClearAllPoints", "SetAllPoints", "SetSize", "SetWidth", "SetHeight",
+    "SetScale", "SetAttribute", "SetFrameLevel", "SetFrameStrata", "EnableMouse", "SetParent", "RegisterForClicks" }) do
+    local plain = impl[name] or function() end
+    impl[name] = function(self, ...)
+        if #M.secure > 0 and (M.combat or M.protectedBlocked) and isProtected(self) then
+            M.blocked[#M.blocked + 1] = name
+            return
+        end
+        return plain(self, ...)
+    end
+end
+local plainAttribute = impl.SetAttribute
+function impl:SetAttribute(name, value)
+    local before = #M.blocked
+    plainAttribute(self, name, value)
+    if #M.blocked == before then self.__attributes = self.__attributes or {} self.__attributes[name] = value end
+end
+function RegisterStateDriver(frame, state, rule)
+    assert(state == "visibility" and rule == "[combat] hide; show")
+    M.drivers[#M.drivers + 1] = frame
+end
+-- A real click on one: the item is used, then the weapon is chosen.
+function M.secureClick(button, which)
+    local up = button
+    while up do if not up.__shown then return false end up = up.__parent end
+    local a = button.__attributes or {}
+    if (which or "LeftButton") == "LeftButton" and a.type1 == "item" and M.onUse then
+        M.onUse(tonumber(a.item:match("^item:(%d+)$")), a["target-slot"])
+    end
+    local script = button.__scripts.OnClick              -- registered for both: runs twice
+    if script then script(button, which or "LeftButton", true) script(button, which or "LeftButton", false) end
+    return true
+end
+
+local TEMPLATES = { SecureActionButtonTemplate = true, CooldownFrameTemplate = true, CustomAuraContainerTemplate = true, DisableUntrustedLayoutScriptsTemplate = true }
 function CreateFrame(kind, name, parent, template)
     assert(type(kind) == "string", "CreateFrame: kind")
     if template then
@@ -338,7 +414,12 @@ function CreateFrame(kind, name, parent, template)
         if M.noAuraContainer then error("Unknown frame type: AuraContainer", 2) end
         return newAuraContainer(parent)
     end
-    return newWidget(kind, parent, name)
+    local made = newWidget(kind, parent, name)
+    if template == "SecureActionButtonTemplate" then
+        if M.noSecure then error("CreateFrame: refused", 2) end
+        M.secure[#M.secure + 1] = made
+    end
+    return made
 end
 function CreateFont(name) local f = newWidget("Font", nil, name) return f end
 function CreateColor(r, g, b, a) return { r = r, g = g, b = b, a = a } end
@@ -393,7 +474,7 @@ function UnitClass() return "Rogue", M.player.class, 4 end
 function UnitLevel() return M.player.level end
 function UnitExists(unit) return unit == "player" or (unit == "target" and M.target ~= nil) end
 function UnitCanAttack(_, unit) return unit == "target" and M.target ~= nil and M.target.hostile or false end
-function UnitIsDeadOrGhost() return false end
+function UnitIsDeadOrGhost() return M.player.dead or false end
 function UnitGUID(unit)
     if unit == "target" and M.target then
         if M.instance then return M.secret(M.target.guid) end
@@ -477,6 +558,7 @@ end
 function IsShiftKeyDown() return M.shift or false end
 C_Item = {
     GetItemInfoInstant = function(id)
+        if M.items[id] and M.items[id].trinket then return id, "Armor", "Miscellaneous", "INVTYPE_TRINKET", 1, 4, 0 end
         local class, subclass = 2, M.player.mainHandDagger and 15 or 7
         if M.weaponTypes and M.weaponTypes[id] ~= nil then
             subclass = M.weaponTypes[id]
@@ -493,6 +575,21 @@ C_Item = {
             out[#out + 1] = { hasEnchant = S(true), enchantType = S(c[1]), enchantID = S(c[2]), timeLeft = S(c[3]), charges = S(c[4] or 0), enchantIconID = S(1) }
         end
         return out
+    end,
+    -- name, link, quality, level, minimum level... binding (1 pickup, 2 equip)
+    GetItemInfo = function(id)
+        local item = M.items[id]
+        if not item or item.loading then return nil end
+        return item.name, "link", 3, item.level or 60, item.minLevel or 0, "Armor", "Misc", 1, "INVTYPE_TRINKET", 1, 1, 4, 0, item.bind or 1
+    end,
+    RequestLoadItemDataByID = function(id) M.requested = id end,
+    -- As the game does: the two change places, and the one put on is locked
+    -- for 30 seconds. M.equipFails: nothing happens; "forbidden": refused to addons.
+    EquipItemByName = function(id, slot)
+        M.equipCalls = (M.equipCalls or 0) + 1
+        if M.equipFails == "forbidden" then M.fire("ADDON_ACTION_FORBIDDEN", "Surin", "UNKNOWN()") return end
+        if M.combat or M.equipFails then return end
+        M.wear(id, slot)
     end,
     GetItemSpell = function(id)
         local item = M.items[id]
@@ -515,6 +612,32 @@ C_Item = {
     GetItemNameByID = function(id) local item = M.items[id] return item and item.name or nil end,
     IsItemDataCachedByID = function() return true end,
 }
+-- What the bags hold, one item per place: M.carried = { itemID, ... }.
+M.carried = {}
+C_Container = {
+    GetContainerNumSlots = function(bag) return bag == 0 and 16 or 0 end,
+    GetContainerItemID = function(bag, slot) return bag == 0 and M.carried[slot] or nil end,
+    GetContainerItemInfo = function(bag, slot)
+        local id = bag == 0 and M.carried[slot]
+        if not id then return nil end
+        return { itemID = id, isBound = not (M.items[id] and M.items[id].unbound), isLocked = false }
+    end,
+}
+function M.wear(id, slot)
+    local old
+    for i, carried in ipairs(M.carried) do
+        if carried == id then
+            old = M.player.equipped[slot]
+            if old then M.carried[i] = old else table.remove(M.carried, i) end
+            break
+        end
+    end
+    M.player.equipped[slot] = id
+    local cd = M.itemCooldowns[id]
+    if M.items[id].spell and not (cd and cd[1] + cd[2] > M.time + 30) then M.itemCooldowns[id] = { M.time, 30 } end
+    M.fire("PLAYER_EQUIPMENT_CHANGED", slot, false)
+    M.fire("BAG_UPDATE_DELAYED")
+end
 C_SpellBook = { IsSpellKnown = function(id) return M.player.known[id] or false end }
 C_ClassTalents = { GetActiveConfigID = function() if M.noTraits then return nil end return 268209 end }
 C_Traits = {
@@ -623,6 +746,7 @@ function M.advance(seconds, step)
 end
 function M.setCombat(on)
     M.combat = on
+    for _, frame in ipairs(M.drivers) do frame.__shown = not on end
     M.fire(on and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
 end
 function M.cast(id, cooldown)

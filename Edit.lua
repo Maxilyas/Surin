@@ -1,6 +1,7 @@
 -- Surin: edit mode (/surin unlock, or "Lock the HUD" unticked).
 --   handle above the HUD   drag = move the whole HUD, wheel = scale,
 --                          right-click = lock
+--   a reminder             the same, without the rows (it comes and goes)
 --   any spell icon or tile drag onto a row = put it there, at that rank;
 --                          drop anywhere else = free position;
 --                          right-click = back to its automatic place;
@@ -159,7 +160,8 @@ local function dropFree(frame)
     if not (fx and fy and rx and top) then return end
     local place = ns.GetPlace(frame.itemID) or {}
     place.row = "free"
-    place.x = math.floor(fx - rx + 0.5)
+    -- Two reminders of a kind go together: the place is the first one's.
+    place.x = math.floor(fx - rx - (frame.placeShift or 0) + 0.5)
     place.y = math.floor(fy - top + 0.5)
     ns.SetPlace(frame.itemID, place)
 end
@@ -170,6 +172,14 @@ local function finishDrag(frame, kind)
         return
     end
     local cx, cy = cursor()
+    if kind == "reminder" then
+        -- It comes and goes, so it never joins a row of spells, whose icons
+        -- would shift each time: with the other reminders, or on its own.
+        if not ns.modules.poisons:Drop(frame.kind, cx, cy) then dropFree(frame) end
+        ns.RequestRebuild()
+        ns.Fire("OPTIONS_REFRESH")
+        return
+    end
     local container = containerAt(kind, cx, cy)
     if frame.extra then
         -- A copy shown with the openers only moves within the openers.
@@ -227,6 +237,12 @@ function Edit.Register(frame, kind)
     frame:SetScript("OnEnter", function(self)
         if not active then return end
         self.editEdge:SetColor(1, 0.85, 0.3, 1)
+        if GameTooltip and self.editTitle then
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(L[self.editTitle])
+            GameTooltip:AddLine(L.EDIT_TIP_REMINDER, 0.6, 1, 0.75, true)
+            GameTooltip:Show()
+        end
         if GameTooltip and self.spellID then
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
             local shown
@@ -252,8 +268,8 @@ end
 -- Handles of the detached icon rows: drag = move the row, right-click =
 -- row / column, wheel = icon size, shift + wheel = icons per line.
 ---------------------------------------------------------------------------
-local ROW_KEYS = { "main", "util", "items" }
-local ROW_SIZES = { main = { 20, 56 }, util = { 16, 48 }, items = { 16, 48 } }
+local ROW_KEYS = { "main", "util", "items", "poisons" }
+local ROW_SIZES = { main = { 20, 56 }, util = { 16, 48 }, items = { 16, 48 }, poisons = { 16, 40 } }
 local rowHandles = {}
 
 -- Saves where a dragged row was dropped: its top-left corner, from the
@@ -264,6 +280,7 @@ local function saveRowPlace(row)
     local rtop = root:GetTop()
     if not (left and top and rx and rtop) then return end
     local layout = ns.RowLayout(row.key)
+    if layout.mode ~= "row" then layout.mode = "column" end        -- dragged out of the HUD
     layout.x = math.floor(left - rx + 0.5)
     layout.y = math.floor(top - rtop + 0.5)
 end
@@ -336,10 +353,11 @@ local function rowHandle(row)
     return h
 end
 
+-- The reminders stand beside the HUD: their handle is always there.
 local function showRowHandles(want)
     for _, key in ipairs(ROW_KEYS) do
         local row = ns.modules[key]
-        local show = want and row and row.enabled and row.detached and row.frame and row.frame:IsShown()
+        local show = want and row and row.enabled and (row.detached or key == "poisons") and row.inBlock ~= 0 and row.frame and row.frame:IsShown()
         if show then
             local h = rowHandle(row)
             h:ClearAllPoints()
@@ -456,7 +474,7 @@ function Edit.Sync()
     local want = (not ns.db.locked) and not ns.InCombat() and not ns.state.combat and not ns.testing
     active = want
     for frame in pairs(Edit.items) do
-        frame:EnableMouse(want)
+        frame:EnableMouse(want or frame.clickable or false)
         frame:EnableMouseWheel(want and isFree(frame))
         frame.editEdge:SetShown(want)
     end
@@ -466,6 +484,9 @@ end
 
 function Edit.IsActive()
     return active
+end
+function Edit.IsDragging()
+    return dragging ~= nil
 end
 
 ns.Listen("LOCK", function(locked)

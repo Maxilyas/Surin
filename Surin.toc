@@ -25,6 +25,7 @@ Swing.lua
 Icons.lua
 Auras.lua
 CastBar.lua
+Trinkets.lua
 Reminders.lua
 Layout.lua
 Edit.lua

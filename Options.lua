@@ -473,9 +473,10 @@ end
 ---------------------------------------------------------------------------
 local SIZE_RANGE = {
     buffs = { 14, 40 }, tiles = { 20, 56 }, combo = { 6, 24 }, energy = { 8, 32 }, swing = { 3, 14 },
-    main = { 20, 56 }, util = { 16, 48 }, items = { 16, 48 }, castbar = { 8, 24 },
+    main = { 20, 56 }, util = { 16, 48 }, items = { 16, 48 }, castbar = { 8, 24 }, poisons = { 16, 40 },
 }
 local MAX_PER_LINE = 20
+local WEAPON_REMINDERS = { "poison", "stone" }
 
 -- Switches of each part: { title key, { text key, table, setting [, spells
 -- it is about] }, ... }
@@ -545,21 +546,69 @@ local function buildPart(parent, key)
 
     if key == "poisons" then
         column:Add(heading(frame, "STONES"), 16)
-        column:Add(C.Segments(page, frame, SIDE, { { "always", "STONES_always" }, { "instance", "STONES_instance" }, { "never", "STONES_never" } },
-            getter(db, "stones"), setter(db, "stones")), 8)
+        local when = { { "always", "WHEN_always" }, { "instance", "WHEN_instance" }, { "never", "WHEN_never" } }
+        column:Add(C.Segments(page, frame, SIDE, when, getter(db, "stones"), setter(db, "stones")), 8)
         local help = note(frame, SIDE, "STONES_HELP")
         column:Add(help, 8, help.Fit)
     end
 
-    if key == "main" or key == "util" or key == "items" then
+    if key == "trinket" then
+        column:Add(heading(frame, "WHEN"), 16)
+        column:Add(C.Segments(page, frame, SIDE, { { "always", "WHEN_always" }, { "instance", "WHEN_instance" } },
+            getter(db, "trinkets"), setter(db, "trinkets")), 8)
+        column:Add(C.Button(frame, 260, 28, "TRINKETS_FORGET", "plain", function()
+            ns.trinkets.ForgetSkipped()
+            apply()
+        end), 10, nil, ns.trinkets.AnySkipped)
+        column:Add(heading(frame, "TRINKET_PLACE"), 18)
+        column:Add(C.Segments(page, frame, SIDE, { { "first", "TRINKET_first" }, { "last", "TRINKET_last" }, { "free", "TRINKET_free" } },
+            function()
+                if ns.ReminderPlace("trinket") then return "free" end
+                return ns.ReminderOrder()[1] == "trinket" and "first" or "last"
+            end,
+            function(where)
+                if where == "free" then
+                    ns.TakeReminderOut("trinket")
+                else
+                    local order = ns.ReminderOrder()
+                    local front = order[1] == "trinket" and order[2] or order[1]
+                    ns.PutReminder("trinket", where == "first" and front or nil)
+                end
+                apply()
+            end), 8)
+        local help = note(frame, SIDE, "TRINKET_MOVE")
+        column:Add(help, 8, help.Fit)
+        column:Add(C.Slider(page, frame, SIDE, 96, "SIZE", 16, 56, 1,
+            function()
+                local place = ns.ReminderPlace("trinket")
+                return place and place.size or ns.db.sizes.poisons
+            end,
+            function(v)
+                local place = ns.ReminderPlace("trinket")
+                if place then place.size = v apply() end
+            end, "%d"), 14, nil, function() return ns.ReminderPlace("trinket") ~= nil end)
+    end
+
+    if key == "main" or key == "util" or key == "items" or key == "poisons" then
         column:Add(placeBlock(page, frame, key), 16)
-        local help = note(frame, SIDE, "PLACE_HELP")
-        column:Add(help, 8, help.Fit, function() return ns.RowLayout(key).mode ~= "stack" end)
+        local help = note(frame, SIDE, key == "poisons" and "REMINDERS_MOVE" or "PLACE_HELP")
+        column:Add(help, 8, help.Fit, function() return key == "poisons" or ns.RowLayout(key).mode ~= "stack" end)
         column:Add(C.Stepper(page, frame, SIDE,
             function() return ns.RowLayout(key).mode == "column" and L.PER_COLUMN or L.PER_LINE end,
             function() return tonumber(ns.RowLayout(key).perLine) or 0 end,
             function(v) ns.RowLayout(key).perLine = v apply() end, 0, MAX_PER_LINE,
-            function(v) return v > 0 and tostring(v) or L.AUTO end), 10)
+            function(v) return v > 0 and tostring(v) or L.AUTO end), 10, nil,
+            function() return key ~= "poisons" or ns.RowLayout(key).mode ~= "stack" end)
+    end
+
+    if key == "poisons" then
+        column:Add(C.Button(frame, 260, 28, "REMINDERS_GATHER", "plain", function()
+            for _, kind in ipairs(WEAPON_REMINDERS) do ns.SetPlace("reminder:" .. kind, nil) end
+            apply()
+        end), 10, nil, function()
+            for _, kind in ipairs(WEAPON_REMINDERS) do if ns.ReminderPlace(kind) then return true end end
+            return false
+        end)
     end
 
     if ICON_PARTS[key] then column:Add(iconBlock(page, frame, key), 16) end
@@ -850,9 +899,10 @@ end
 ---------------------------------------------------------------------------
 local MODELS = {
     { key = "essential", on = { tiles = true, combo = true, energy = true } },
-    { key = "balanced", on = { tiles = true, combo = true, energy = true, main = true, castbar = true, poisons = true } },
+    { key = "balanced", on = { tiles = true, combo = true, energy = true, main = true, castbar = true, poisons = true,
+        trinket = true } },
     { key = "full", on = { buffs = true, tiles = true, combo = true, energy = true, swing = true, main = true, util = true,
-        items = true, castbar = true, poisons = true } },
+        items = true, castbar = true, poisons = true, trinket = true } },
 }
 
 local function currentModel()

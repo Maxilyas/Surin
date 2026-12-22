@@ -190,6 +190,7 @@ local function itemSpell(itemID)
     local _, spellID = Call(getSpell, itemID)
     return Num(spellID)
 end
+ns.ItemSpell = itemSpell
 
 -- An item whose data is not loaded yet is read again once it arrives.
 local function waitFor(itemID)
@@ -315,15 +316,25 @@ end
 -- Where the player put an item (edit mode). itemID: a spell key, "opener:"
 -- .. key for the copies shown with the openers, "custom" .. id, or "tile:"
 -- .. aura key. A place is { row, order, x, y, size }; nil = automatic.
+-- "reminder:" .. kind for a reminder: the same place for every build.
+local function placesOf(itemID)
+    local kind = itemID:match("^reminder:(%a+)$")
+    if not kind then return ns.BuildDB().place, itemID end
+    if type(ns.db.reminderPlaces) ~= "table" then ns.db.reminderPlaces = {} end
+    return ns.db.reminderPlaces, kind
+end
 function ns.GetPlace(itemID)
-    return ns.BuildDB().place[itemID]
+    local places, key = placesOf(itemID)
+    return places[key]
 end
 function ns.SetPlace(itemID, place)
-    ns.BuildDB().place[itemID] = place
+    local places, key = placesOf(itemID)
+    places[key] = place
 end
 function ns.ResetPlaces()
     local b = ns.BuildDB()
     b.place = {}
+    ns.db.reminderPlaces = {}
 end
 
 function ns.FinisherAt()

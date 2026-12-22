@@ -22,7 +22,7 @@ M.fire("PLAYER_LOGIN")
 M.advance(1)
 
 -- What the settings are, as one comparable line
-local MEMORY = { previous = true, language = true, trinketsMoved = true, welcomed = true, locked = true }
+local MEMORY = { previous = true, language = true, trinketsMoved = true, trinketMemory = true, welcomed = true, locked = true }
 local function flat(t, path, out)
     out = out or {}
     for k, v in pairs(t) do
@@ -54,7 +54,7 @@ local function change(t, defaults, path)
 end
 change(db, ns.defaults)
 db.x, db.y, db.scale, db.width, db.alphaCombat, db.alphaIdle = -12.5, 203.25, 1.35, 300, 0.8, 0.15
-db.stones = "instance"
+db.stones, db.trinkets = "never", "instance"
 db.visibility, db.theme, db.auraMode, db.glowColor, db.glowSize, db.finisherAt = "target", "blood", "model", "cyan", 1.7, 4
 db.capThreshold = 0.8
 db.modules.util = true

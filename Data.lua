@@ -166,18 +166,28 @@ ns.CONSUMABLES = {
 -- the same weapon (Blizzard's Rogue deep dive); in Classic one replaced the
 -- other. Ids collected by other Forever addons (OmnyForever, 1.60.1).
 ---------------------------------------------------------------------------
--- Enchantment id on the weapon -> what it is.
-ns.COATINGS = {}
-for kind, ids in pairs({
-    poison = { 323, 324, 325, 623, 624, 625,          -- Instant
-        7, 8, 626, 627, 2630,                         -- Deadly
-        22, 603, 35, 23, 643, 703, 704, 705, 706,     -- Crippling, Mind-numbing, Wound
-        7254, 7255, 7256, 7542, 7651 },               -- Sebacious, Numbing, Atrophic, Occult
-    stone = { 40, 13, 14, 483, 1643, 2506, 2684, 7098,                  -- sharpening stones
-        19, 20, 21, 484, 1703,                                          -- weightstones
-        25, 26, 2623, 2624, 2625, 2626, 2627, 2628, 2629, 2685 },       -- oils: same place as a stone
-}) do
-    for _, id in ipairs(ids) do ns.COATINGS[id] = kind end
+-- Poisons, best rank first. The first kind carried is offered until the
+-- player has put another one on that weapon.
+ns.POISONS = {
+    { key = "instant", items = { 8928, 8927, 8926, 6950, 6949, 6947 }, enchants = { 323, 324, 325, 623, 624, 625 } },
+    { key = "deadly", items = { 20844, 8985, 8984, 2893, 2892 }, enchants = { 7, 8, 626, 627, 2630 } },
+    { key = "wound", items = { 10922, 10921, 10920, 10918 }, enchants = { 703, 704, 705, 706 } },
+    { key = "crippling", items = { 3776, 3775 }, enchants = { 22, 603 } },
+    { key = "mindNumbing", items = { 9186, 6951, 5237 }, enchants = { 35, 23, 643 } },
+    { key = "sebacious", items = { 217345 }, enchants = { 7254 } },
+    { key = "numbing", items = { 217346 }, enchants = { 7255 } },
+    { key = "atrophic", items = { 217347 }, enchants = { 7256 } },
+    { key = "occult", items = { 234444, 226374 }, enchants = { 7542, 7651 } },
+}
+-- Enchantment id on the weapon -> what it is, and which poison.
+ns.COATINGS, ns.POISON_OF = {}, {}
+for _, poison in ipairs(ns.POISONS) do
+    for _, id in ipairs(poison.enchants) do ns.COATINGS[id], ns.POISON_OF[id] = "poison", poison.key end
+end
+for _, id in ipairs({ 40, 13, 14, 483, 1643, 2506, 2684, 7098,            -- sharpening stones
+    19, 20, 21, 484, 1703,                                                -- weightstones
+    25, 26, 2623, 2624, 2625, 2626, 2627, 2628, 2629, 2685 }) do          -- oils: same place as a stone
+    ns.COATINGS[id] = "stone"
 end
 
 -- Weapon types (item subclass) a stone goes on.
@@ -188,16 +198,15 @@ for _, types in ipairs({ EDGED, BLUNT }) do for id in pairs(types) do MELEE[id] 
 -- Best first: the first one carried that fits is the one shown. Consecrated
 -- Sharpening Stone is left out: it only helps against the undead.
 ns.STONES = {
-    { item = 18262, fits = MELEE }, { item = 287980, fits = MELEE },          -- Elemental
-    { item = 211845, fits = MELEE },                                          -- Blackfathom
-    { item = 12404, fits = EDGED }, { item = 7964, fits = EDGED }, { item = 2871, fits = EDGED },     -- Dense, Solid, Heavy
-    { item = 2863, fits = EDGED }, { item = 2862, fits = EDGED }, { item = 287978, fits = EDGED },    -- Coarse, Rough
-    { item = 12643, fits = BLUNT }, { item = 7965, fits = BLUNT }, { item = 3241, fits = BLUNT },     -- the same weightstones
-    { item = 3240, fits = BLUNT }, { item = 3239, fits = BLUNT },
+    { item = 18262, enchant = 2506, fits = MELEE }, { item = 287980, enchant = 2506, fits = MELEE },     -- Elemental
+    { item = 211845, enchant = 7098, fits = MELEE },                                                     -- Blackfathom
+    { item = 12404, enchant = 1643, fits = EDGED }, { item = 7964, enchant = 483, fits = EDGED },        -- Dense, Solid
+    { item = 2871, enchant = 14, fits = EDGED }, { item = 2863, enchant = 13, fits = EDGED },            -- Heavy, Coarse
+    { item = 2862, enchant = 40, fits = EDGED }, { item = 287978, enchant = 40, fits = EDGED },          -- Rough
+    { item = 12643, enchant = 1703, fits = BLUNT }, { item = 7965, enchant = 484, fits = BLUNT },        -- the same weightstones
+    { item = 3241, enchant = 21, fits = BLUNT }, { item = 3240, enchant = 20, fits = BLUNT },
+    { item = 3239, enchant = 19, fits = BLUNT },
 }
--- Poisons, for the picture of the reminder: the first one carried.
-ns.POISON_ITEMS = { 8928, 8927, 8926, 6950, 6949, 6947, 20844, 8985, 8984, 2893, 2892, 10922, 10921, 10920, 10918,
-    3776, 3775, 9186, 6951, 5237 }
 
 -- Reverse map: any rank id -> spell key.
 ns.SPELL_BY_ID = {}

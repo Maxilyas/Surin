@@ -29,7 +29,7 @@ local function icons(frame, only)            -- drawn in a card; only: "sample"
     local n = 0
     for _, f in ipairs(M.frames) do
         local item = f.__kind == "Button" and rawget(f, "item")
-        if item and item.itemID ~= "poisons" and (not only or item.itemID:match("^" .. only)) and inside(f, frame) and visible(f) then n = n + 1 end
+        if item and not item.itemID:match("^reminder:") and (not only or item.itemID:match("^" .. only)) and inside(f, frame) and visible(f) then n = n + 1 end
     end
     return n
 end

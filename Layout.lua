@@ -91,6 +91,7 @@ local function computeAlpha()
     if engaged or state.stealth then return db.alphaCombat end
     return db.alphaIdle
 end
+ns.HudAlpha = computeAlpha
 
 local function refreshVisibility()
     targetAlpha = computeAlpha()
@@ -230,7 +231,7 @@ ns.Listen("DIAG", function()
     end
     ns.Print("Weapons: dagger=" .. tostring(ns.daggers and true or false) .. "  poison leaves a debuff=" .. tostring(ns.poisonLasts))
     ns.Print("Rows: main=" .. placeText("main") .. perLine("main") .. "  util=" .. placeText("util") .. perLine("util")
-        .. "  items=" .. placeText("items") .. perLine("items"))
+        .. "  items=" .. placeText("items") .. perLine("items") .. "  reminders=" .. placeText("poisons") .. perLine("poisons"))
 end)
 
 ---------------------------------------------------------------------------

@@ -41,11 +41,13 @@ local CHOICES = {
     visibility = set({ "always", "target", "combat" }),
     auraMode = set({ "auto", "native", "model" }),
     stones = set({ "always", "instance", "never" }),
+    trinkets = set({ "always", "instance" }),
     theme = set(ns.THEME_ORDER),
     glowColor = set(UI.HIGHLIGHT_ORDER),
 }
 CHOICES.theme.auto = true
 local MODES = set({ "stack", "row", "column" })
+local REMINDERS = set({ "poison", "stone", "trinket" })
 local BUILDS = {}
 for _, build in ipairs(ns.BUILDS) do BUILDS[build.key] = true end
 
@@ -97,6 +99,13 @@ local function collect(db)
                 if type(layout[field]) == "number" and not (field == "perLine" and layout[field] == 0) then
                     put("rowLayout/" .. row .. "/" .. field, layout[field])
                 end
+            end
+        end
+    end
+    for kind, place in pairs(type(db.reminderPlaces) == "table" and db.reminderPlaces or {}) do
+        if REMINDERS[kind] and type(place) == "table" then
+            for _, field in ipairs(place.row == "free" and { "order", "x", "y", "size" } or { "order" }) do
+                if type(place[field]) == "number" then put("reminderPlaces/" .. kind .. "/" .. field, place[field]) end
             end
         end
     end
@@ -231,6 +240,13 @@ local function applyValue(db, path, value)
     elseif group == "builds" then
         local name, more = rest:match("^(%w+)/(.+)$")
         if name then applyBuild(db, name, more, value) end
+    elseif group == "reminderPlaces" then
+        local kind, field = rest:match("^(%a+)/(%a+)$")
+        if kind and REMINDERS[kind] and PLACE[field] then
+            local place = db.reminderPlaces[kind] or {}
+            place[field] = number(value, PLACE[field])
+            db.reminderPlaces[kind] = place
+        end
     elseif group == "rowLayout" then
         local row, field = rest:match("^(%a+)/(%a+)$")
         local layout = row and ns.defaults.rowLayout[row] and db.rowLayout[row]
@@ -259,6 +275,9 @@ local function tidy(db)
             if place.row == "free" and not (place.x and place.y) then build.place[item] = nil end
         end
     end
+    for _, place in pairs(db.reminderPlaces) do
+        if place.x and place.y then place.row = "free" else place.x, place.y, place.size = nil, nil, nil end
+    end
     for _, layout in pairs(db.rowLayout) do
         if not (layout.x and layout.y) then layout.x, layout.y = nil, nil end
     end
@@ -286,9 +305,11 @@ function ns.ImportSettings(text)
     tidy(fresh)
 
     local db = ns.db
-    local previous, language, moved = ns.ExportSettings(), db.language, db.trinketsMoved
+    local previous, language, moved, memory = ns.ExportSettings(), db.language, db.trinketsMoved, db.trinketMemory
+    local coatings = db.coatingMemory
     for key in pairs(db) do db[key] = nil end
     for key, value in pairs(fresh) do db[key] = value end
     db.language, db.trinketsMoved, db.welcomed, db.previous = language, moved, true, previous
+    db.trinketMemory, db.coatingMemory = memory, coatings
     return true
 end

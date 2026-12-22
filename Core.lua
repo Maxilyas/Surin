@@ -233,17 +233,23 @@ ns.defaults = {
         util = true,            -- utility icons
         items = true,           -- trinkets, potions, bandages, healthstones
         castbar = true,         -- target cast + interrupt alert
-        poisons = true,         -- missing poison / stone reminder
+        poisons = true,         -- reminders between fights: poison and stone
+        trinket = true,         -- the same: trinket to change
     },
-    stones = "always",          -- stones in that reminder: "always" | "instance" | "never"
+    stones = "always",          -- stones in those reminders: "always" | "instance" | "never"
+    trinkets = "always",        -- trinket to change: "always" | "instance"
+    -- Where the player put each reminder ("poison", "stone", "trinket"),
+    -- whatever the build: { order = rank in their block } or, on its own,
+    -- { row = "free", x, y, size } (as for the spells).
+    reminderPlaces = {},
     sizes = {
-        buffs = 22, tiles = 34, combo = 11, energy = 17, swing = 5, main = 34, util = 25, items = 25, castbar = 12,
+        buffs = 22, tiles = 34, combo = 11, energy = 17, swing = 5, main = 34, util = 25, items = 25, castbar = 12, poisons = 20,
     },
     -- Where the icon rows go: "stack" (inside the HUD, the default), or
     -- detached as a "row" or a "column" whose top-left corner sits at x, y
     -- from the HUD's top centre (nil until first moved: beside the HUD).
     -- perLine: icons per line, or per column (0 = automatic).
-    rowLayout = { main = { mode = "stack" }, util = { mode = "stack" }, items = { mode = "stack" } },
+    rowLayout = { main = { mode = "stack" }, util = { mode = "stack" }, items = { mode = "stack" }, poisons = { mode = "stack" } },
     energyText = true,
     energyTicks = true,
     energyCapGlow = true,
@@ -342,11 +348,13 @@ function ns.Restriction()
     return nil
 end
 
-function ns.CanLayout()
+-- frame: the one to ask about, instead of the HUD.
+function ns.CanLayout(frame)
     if ns.InCombat() then return false end
     local RA = C_RestrictedActions
-    if RA and RA.CheckAllowProtectedFunctions and ns.root then
-        local allowed = ns.Call(RA.CheckAllowProtectedFunctions, ns.root, true)
+    frame = frame or ns.root
+    if RA and RA.CheckAllowProtectedFunctions and frame then
+        local allowed = ns.Call(RA.CheckAllowProtectedFunctions, frame, true)
         if not ns.IsSecret(allowed) and allowed == false then return false end
     end
     return true
