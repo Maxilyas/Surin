@@ -385,6 +385,8 @@ function M.secureClick(button, which)
     if (which or "LeftButton") == "LeftButton" and a.type1 == "item" and M.onUse then
         M.onUse(tonumber(a.item:match("^item:(%d+)$")), a["target-slot"])
     end
+    local script = button.__scripts.OnClick              -- registered for both: runs twice
+    if script then script(button, which or "LeftButton", true) script(button, which or "LeftButton", false) end
     return true
 end
 

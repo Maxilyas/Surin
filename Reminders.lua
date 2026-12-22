@@ -84,7 +84,7 @@ end
 
 ---------------------------------------------------------------------------
 -- What could go on it. ns.db.coatingMemory[hand] = { poison = kind, stone =
--- enchantment }: what the player last had there, offered again.
+-- enchantment }: what the player last put there or chose, offered again.
 ---------------------------------------------------------------------------
 local function memoryOf(hand)
     local all = ns.db.coatingMemory
@@ -92,12 +92,25 @@ local function memoryOf(hand)
     if type(all[hand]) ~= "table" then all[hand] = {} end
     return all[hand]
 end
+-- Only what has just been put on is learned: the player may have chosen
+-- another one (right click) while the old one is still there.
+local seen = { [16] = {}, [17] = {} }           -- [hand][kind] = enchantment; false: none; nil: not looked at yet
 local function learn(hand, list)
-    local memory = memoryOf(hand)
+    local memory, there = memoryOf(hand), {}
     for _, entry in ipairs(list) do
-        if entry.id and entry.kind == "poison" and ns.POISON_OF[entry.id] then memory.poison = ns.POISON_OF[entry.id] end
-        if entry.id and entry.kind == "stone" then memory.stone = entry.id end
+        if entry.kind then there[entry.kind] = true end
+        local kind = entry.id and (entry.kind == "poison" or entry.kind == "stone") and entry.kind
+        if kind and seen[hand][kind] ~= entry.id then
+            local first = seen[hand][kind] == nil
+            seen[hand][kind] = entry.id
+            local value = entry.id
+            if kind == "poison" then value = ns.POISON_OF[entry.id] end
+            if value and not (first and memory[kind]) then memory[kind] = value end
+        end
     end
+    -- Worn off: the same one put on again counts as a choice.
+    if not there.poison then seen[hand].poison = false end
+    if not there.stone then seen[hand].stone = false end
 end
 
 local function weaponType(slot)
@@ -118,31 +131,37 @@ local function levelOK(itemID)
     return (Num(minLevel) or 0) <= (Num(Call(UnitLevel, "player")) or 0)
 end
 
-local function poisonFor(hand)
-    local usual, first = memoryOf(hand).poison, nil
-    for _, poison in ipairs(ns.POISONS) do
-        if poison.key == usual or not first then
+-- Everything carried that could go there: { value (as remembered), item },
+-- the best rank of each poison, and each stone that fits the weapon.
+local function choices(kind, subclass)
+    local list, had = {}, {}
+    if kind == "poison" then
+        for _, poison in ipairs(ns.POISONS) do
             for _, itemID in ipairs(poison.items) do
                 if carried(itemID) and levelOK(itemID) then
-                    if poison.key == usual then return itemID end
-                    first = itemID
+                    list[#list + 1] = { value = poison.key, item = itemID }
                     break
                 end
             end
         end
-    end
-    return first
-end
-
-local function stoneFor(subclass, hand)
-    local usual, first = memoryOf(hand).stone, nil
-    for _, stone in ipairs(ns.STONES) do
-        if stone.fits[subclass] and (stone.enchant == usual or not first) and carried(stone.item) then
-            if stone.enchant == usual then return stone.item end
-            first = stone.item
+    else
+        for _, stone in ipairs(ns.STONES) do
+            if stone.fits[subclass] and not had[stone.enchant] and carried(stone.item) then
+                had[stone.enchant] = true
+                list[#list + 1] = { value = stone.enchant, item = stone.item }
+            end
         end
     end
-    return first
+    return list
+end
+
+-- The one to offer on that hand: the usual one, else the first carried. Then
+-- the next one, when there is a choice.
+local function pick(kind, hand, subclass)
+    local list, usual = choices(kind, subclass), memoryOf(hand)[kind]
+    local at = 1
+    for i, choice in ipairs(list) do if choice.value == usual then at = i end end
+    return list[at] and list[at].item, #list > 1 and list[at % #list + 1] or nil
 end
 
 -- when: "always" | "instance" (dungeon and raid) | "never"
@@ -161,12 +180,12 @@ local function itemPicture(itemID)
 end
 -- Pictures, also for the drawing in the options window.
 function ns.PoisonPicture(hand)
-    return itemPicture(poisonFor(hand or 16))
+    return itemPicture((pick("poison", hand or 16)))
         or C_Spell and C_Spell.GetSpellTexture and ns.Plain(Call(C_Spell.GetSpellTexture, POISON_PICTURE)) or nil
 end
 function ns.StonePicture()
     local subclass = weaponType(16)
-    return itemPicture((subclass and stoneFor(subclass, 16)) or 12404)
+    return itemPicture((subclass and pick("stone", 16, subclass)) or 12404)
 end
 ns.TRINKET_ICON = "Interface\\Icons\\INV_Jewelry_Talisman_07"      -- when there is none to show
 function ns.TrinketPicture()
@@ -195,7 +214,7 @@ local function paint(mark, want)
     if not (want.picture and pcall(mark.icon.SetTexture, mark.icon, want.picture)) then
         mark.icon:SetTexture(mark.kind == "trinket" and ns.TRINKET_ICON or "Interface\\Icons\\INV_Misc_QuestionMark")
     end
-    mark.item, mark.offer, mark.low = want.item, want.offer, want.low
+    mark.item, mark.offer, mark.low, mark.next = want.item, want.offer, want.low, want.next
     if mark.kind == "trinket" then
         mark.label:SetText(L.TRINKET_MARK)
         mark.icon:SetVertexColor(1, 1, 1)
@@ -349,6 +368,9 @@ local function tooltip(owner, mark)
         GameTooltip:AddLine(L.TRINKET_TIP_SKIP, 0.7, 0.7, 0.7, true)
     else
         GameTooltip:AddLine(mark.slot == 16 and L.COATING_TIP_MH or L.COATING_TIP_OH, 0.6, 1, 0.75, true)
+        if mark.next then
+            GameTooltip:AddLine(string.format(L.COATING_TIP_NEXT, ns.trinkets.Name(mark.next.item)), 0.7, 0.7, 0.7, true)
+        end
     end
     GameTooltip:Show()
 end
@@ -419,6 +441,13 @@ local function buttonFor(mark)
     button:SetAttribute("target-slot", mark.slot)
     button:SetFrameLevel((Num(ns.Method(mark, "GetFrameLevel")) or 1) + 20)
     hover(button, mark)
+    -- Right click: another poison, or another stone, from now on.
+    button:HookScript("OnClick", function(_, which, down)
+        if which ~= "RightButton" or down or not mark.next or not mayTouch() then return end
+        memoryOf(mark.slot)[mark.kind] = mark.next.value
+        update()
+        if mark.over then tooltip(button, mark) end
+    end)
     buttons[mark.slot][mark.kind] = button
     if not reminders.driven and RegisterStateDriver then
         reminders.driven = pcall(RegisterStateDriver, holder, "visibility", "[combat] hide; show")
@@ -480,11 +509,12 @@ local function missing()
             learn(hand, list)
             local poison, stone = timeLeft(list, "poison"), timeLeft(list, "stone")
             if level >= MIN_LEVEL and (not poison or (poison ~= true and poison < LOW_MS)) then
-                wanted.poison[hand] = { picture = ns.PoisonPicture(hand), item = poisonFor(hand), low = poison ~= nil }
+                local item, following = pick("poison", hand)
+                wanted.poison[hand] = { picture = ns.PoisonPicture(hand), item = item, next = following, low = poison ~= nil }
             end
             if stones and (not stone or (stone ~= true and stone < LOW_MS)) then
-                local item = stoneFor(subclass, hand)
-                if item then wanted.stone[hand] = { picture = itemPicture(item), item = item, low = stone ~= nil } end
+                local item, following = pick("stone", hand, subclass)
+                if item then wanted.stone[hand] = { picture = itemPicture(item), item = item, next = following, low = stone ~= nil } end
             end
         end
     end
@@ -522,7 +552,7 @@ function update()
                 shown[#shown + 1] = mark
             else
                 mark:Hide()
-                mark.item, mark.offer, mark.over = nil, nil, nil
+                mark.item, mark.offer, mark.next, mark.over = nil, nil, nil, nil
             end
         end
     end

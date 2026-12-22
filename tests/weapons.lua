@@ -141,7 +141,24 @@ local function over(b, m)
 end
 check("a button over each marker", over(button(16, "poison"), marks[16].poison) and over(button(17, "poison"), marks[17].poison)
     and over(button(16, "stone"), marks[16].stone) and over(button(17, "stone"), marks[17].stone))
-check("a right click does nothing", put(16, "poison", "RightButton") == nil)
+check("a right click uses nothing", put(16, "poison", "RightButton") == nil)
+check("it chooses the next poison, for that hand only", marks[16].poison.item == 20844 and marks[17].poison.item == 8928)
+check("the picture and the button follow", marks[16].poison.icon.__texture == C_Item.GetItemIconByID(20844)
+    and button(16, "poison").__attributes.item == "item:20844")
+put(16, "poison", "RightButton")
+check("and round again", marks[16].poison.item == 8928)
+put(17, "stone", "RightButton")
+check("the same for a stone", marks[17].stone.item == 12404 and marks[16].stone.item == 18262)
+put(17, "stone", "RightButton")
+M.player.coatings = { [0] = { { IMBUE, INSTANT6, 2 * MIN }, { TEMPORARY, DENSE, 25 * MIN } }, [1] = { { IMBUE, INSTANT6, 25 * MIN }, { TEMPORARY, DENSE, 25 * MIN } } }
+expect("about to run out", "poison:main!")
+put(16, "poison", "RightButton")
+missing()
+check("another one chosen while the old one is still there: kept", marks[16].poison.item == 20844, marks[16].poison.item)
+check("and put on", put(16, "poison") == "20844 on 16", USED)
+ns.db.coatingMemory = nil
+M.player.coatings = {}
+missing()
 check("the first poison carried, on the main hand", put(16, "poison") == "8928 on 16", USED)
 expect("then it is no longer missing", "poison:off stone:main stone:off")
 check("a stone on the off hand", put(17, "stone") == "18262 on 17", USED)
@@ -163,6 +180,20 @@ check("none left of the usual one: another", put(17, "poison") == "8928 on 17", 
 M.items[8928] = { name = "Instant VI", minLevel = 60 }
 M.player.level, M.bags[8927], M.player.coatings = 58, 2, {}
 missing()
+M.player.level, M.bags[20844], M.player.coatings = 60, 1, { [0] = { { IMBUE, INSTANT6, 25 * MIN } } }
+missing()
+M.player.coatings = {}
+missing()
+put(16, "poison", "RightButton")
+check("another one chosen", marks[16].poison.item == 20844)
+M.player.coatings = { [0] = { { IMBUE, INSTANT6, 25 * MIN } } }
+missing()
+M.player.coatings = {}
+missing()
+check("then the old one put on by hand: that one again", marks[16].poison.item == 8928, marks[16].poison.item)
+M.player.level, M.bags[20844] = 58, nil
+missing()
+check("only one poison: nothing to choose", marks[16].poison.next == nil and put(16, "poison", "RightButton") == nil and marks[16].poison.item == 8927)
 check("the best rank for the level", put(16, "poison") == "8927 on 16", USED)
 M.player.level, M.player.coatings = 60, {}
 
