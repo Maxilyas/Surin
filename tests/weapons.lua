@@ -54,7 +54,12 @@ expect("a permanent enchantment counts for nothing", "poison:main poison:off sto
 M.player.coatings = { [0] = { { TEMPORARY, DENSE, 25 * MIN }, { IMBUE, 99999, 20 * MIN } }, [1] = { { TEMPORARY, DENSE, 2 * MIN }, { IMBUE, 625, 3 * MIN } } }
 expect("a poison never seen before is one; the rest is about to run out", "poison:off! stone:off!")
 M.player.coatings = { [0] = { { TEMPORARY, 88888, 20 * MIN } }, [1] = { { TEMPORARY, 88888, 20 * MIN } } }
-expect("something unknown: no false alarm", "")
+expect("nor a stone never seen before: it is no poison", "poison:main poison:off")
+M.player.coatings = { [0] = { { 9, 88888, 20 * MIN } }, [1] = { { 9, 88888, 20 * MIN } } }
+expect("a kind that nobody knows: no false alarm", "")
+-- What the game answered on the author's rogue
+M.player.coatings = { [0] = { { 2, 1643, 29 * MIN, 0 }, { 3, 625, 29 * MIN, 250 } }, [1] = { { 2, 1643, 29 * MIN, 0 } } }
+expect("as seen in game: only the poison of the off hand is missing", "poison:off")
 
 -- The stone has to fit the weapon
 M.player.coatings = {}

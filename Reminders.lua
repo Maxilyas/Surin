@@ -23,14 +23,17 @@ local POISON_PICTURE = 25349                    -- Deadly Poison, when no poison
 local SLOTS = (Enum and Enum.WeaponSlot) or {}
 local WEAPON_SLOT = { [16] = SLOTS.MainHand or 0, [17] = SLOTS.OffHand or 1 }
 local TYPES = (Enum and Enum.ItemEnchantType) or {}
-local PERMANENT, IMBUE = TYPES.Permanent or 1, TYPES.Imbue or 3
+local PERMANENT, TEMPORARY, IMBUE = TYPES.Permanent or 1, TYPES.Temporary or 2, TYPES.Imbue or 3
 
+-- Seen in game (1.60.1): a stone is a temporary enchantment, a poison is an
+-- imbue. The type is enough for the ones that ns.COATINGS does not know.
 -- "poison", "stone", "both" when it cannot be told apart (then nothing is
 -- claimed to be missing), or nil for what is not a coating.
 local function kindOf(enchantID, enchantType)
     if enchantID and ns.COATINGS[enchantID] then return ns.COATINGS[enchantID] end
     if enchantType == PERMANENT then return nil end
     if enchantType == IMBUE then return "poison" end
+    if enchantType == TEMPORARY then return "stone" end
     return "both"
 end
 
