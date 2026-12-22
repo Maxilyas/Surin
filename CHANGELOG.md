@@ -3,6 +3,7 @@
 ## 1.7.0
 
 - New options window. Your HUD is drawn in it: click a part (energy, rotation, target's cast...) and everything about it opens beside it: shown or not, size, place, icons, alerts. The drawing can be shown at rest, in combat with its highlights, or stealthed. No setting was removed and yours are kept.
+- The drawing keeps the HUD in the middle and your separate rows on their real side. The mouse wheel zooms where the cursor is. "Move with the mouse" leaves room for the HUD, and the window comes back when you click Done.
 - Icons are picked by clicking their picture: in colour, shown; in grey, hidden. "Sort" moves them in two clicks, in the list or in the drawing.
 - Two more pages: Appearance (size, colours, opacity) and Advanced (extra spells and items, language, resets). Resets now ask for a second click, and the language changes at once.
 - First time on a character: a welcome page with three ready-made models, Essential, Balanced and Complete. Also in Advanced.
