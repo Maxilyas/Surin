@@ -54,9 +54,11 @@ M.player.equipped = { [13] = 19024, [14] = false }
 M.items = { [19024] = { name = "Bijou", spell = 9001 }, [13446] = { name = "Potion", spell = 9002 },
     [14530] = { name = "Bandage", spell = 9003 } }
 M.bags = { [13446] = 5, [14530] = 12 }
+M.items[18820] = { name = "Talisman", spell = 9004, trinket = true }
+M.carried = { 18820 }
 if scene == "welcome-new" then               -- a rogue who starts out
     M.player.known, M.player.talents, M.noTraits, M.player.level = {}, {}, true, 1
-    M.bags, M.player.equipped = {}, { [13] = false, [14] = false }
+    M.bags, M.carried, M.player.equipped = {}, {}, { [13] = false, [14] = false }
     know({ 1752, 2098, 1784 })
 end
 local NAMES = { [6774] = "Débiter", [1329328] = "Venin", [11275] = "Rupture", [11290] = "Garrot", [1769] = "Coup de pied",
@@ -106,7 +108,7 @@ else
         clickPart("main") clickValue(true) clickIcon("coldBlood")
     elseif scene == "items" then clickPart("items")
     elseif scene == "tiles" then clickPart("tiles")
-    elseif scene == "weapons" then clickPart("poisons") clickValue("rest")
+    elseif scene == "weapons" then ns.trinkets.Skip(18820) clickPart("poisons") clickValue("rest")
     elseif scene == "combo" then clickPart("combo")
     elseif scene == "energy" then clickPart("energy") clickValue("rest")
     elseif scene == "stealth" then clickPart("util") clickValue("stealth")

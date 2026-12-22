@@ -545,10 +545,18 @@ local function buildPart(parent, key)
 
     if key == "poisons" then
         column:Add(heading(frame, "STONES"), 16)
-        column:Add(C.Segments(page, frame, SIDE, { { "always", "STONES_always" }, { "instance", "STONES_instance" }, { "never", "STONES_never" } },
-            getter(db, "stones"), setter(db, "stones")), 8)
+        local when = { { "always", "WHEN_always" }, { "instance", "WHEN_instance" }, { "never", "WHEN_never" } }
+        column:Add(C.Segments(page, frame, SIDE, when, getter(db, "stones"), setter(db, "stones")), 8)
         local help = note(frame, SIDE, "STONES_HELP")
         column:Add(help, 8, help.Fit)
+        column:Add(heading(frame, "TRINKETS"), 18)
+        column:Add(C.Segments(page, frame, SIDE, when, getter(db, "trinkets"), setter(db, "trinkets")), 8)
+        local how = note(frame, SIDE, "TRINKETS_HELP")
+        column:Add(how, 8, how.Fit)
+        column:Add(C.Button(frame, 260, 28, "TRINKETS_FORGET", "plain", function()
+            ns.trinkets.ForgetSkipped()
+            apply()
+        end), 10, nil, ns.trinkets.AnySkipped)
     end
 
     if key == "main" or key == "util" or key == "items" then

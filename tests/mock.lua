@@ -393,7 +393,7 @@ function UnitClass() return "Rogue", M.player.class, 4 end
 function UnitLevel() return M.player.level end
 function UnitExists(unit) return unit == "player" or (unit == "target" and M.target ~= nil) end
 function UnitCanAttack(_, unit) return unit == "target" and M.target ~= nil and M.target.hostile or false end
-function UnitIsDeadOrGhost() return false end
+function UnitIsDeadOrGhost() return M.player.dead or false end
 function UnitGUID(unit)
     if unit == "target" and M.target then
         if M.instance then return M.secret(M.target.guid) end
@@ -477,6 +477,7 @@ end
 function IsShiftKeyDown() return M.shift or false end
 C_Item = {
     GetItemInfoInstant = function(id)
+        if M.items[id] and M.items[id].trinket then return id, "Armor", "Miscellaneous", "INVTYPE_TRINKET", 1, 4, 0 end
         local class, subclass = 2, M.player.mainHandDagger and 15 or 7
         if M.weaponTypes and M.weaponTypes[id] ~= nil then
             subclass = M.weaponTypes[id]
@@ -493,6 +494,21 @@ C_Item = {
             out[#out + 1] = { hasEnchant = S(true), enchantType = S(c[1]), enchantID = S(c[2]), timeLeft = S(c[3]), charges = S(c[4] or 0), enchantIconID = S(1) }
         end
         return out
+    end,
+    -- name, link, quality, level, minimum level... binding (1 pickup, 2 equip)
+    GetItemInfo = function(id)
+        local item = M.items[id]
+        if not item or item.loading then return nil end
+        return item.name, "link", 3, item.level or 60, item.minLevel or 0, "Armor", "Misc", 1, "INVTYPE_TRINKET", 1, 1, 4, 0, item.bind or 1
+    end,
+    RequestLoadItemDataByID = function(id) M.requested = id end,
+    -- As the game does: the two change places, and the one put on is locked
+    -- for 30 seconds. M.equipFails: nothing happens; "forbidden": refused to addons.
+    EquipItemByName = function(id, slot)
+        M.equipCalls = (M.equipCalls or 0) + 1
+        if M.equipFails == "forbidden" then M.fire("ADDON_ACTION_FORBIDDEN", "Surin", "UNKNOWN()") return end
+        if M.combat or M.equipFails then return end
+        M.wear(id, slot)
     end,
     GetItemSpell = function(id)
         local item = M.items[id]
@@ -515,6 +531,32 @@ C_Item = {
     GetItemNameByID = function(id) local item = M.items[id] return item and item.name or nil end,
     IsItemDataCachedByID = function() return true end,
 }
+-- What the bags hold, one item per place: M.carried = { itemID, ... }.
+M.carried = {}
+C_Container = {
+    GetContainerNumSlots = function(bag) return bag == 0 and 16 or 0 end,
+    GetContainerItemID = function(bag, slot) return bag == 0 and M.carried[slot] or nil end,
+    GetContainerItemInfo = function(bag, slot)
+        local id = bag == 0 and M.carried[slot]
+        if not id then return nil end
+        return { itemID = id, isBound = not (M.items[id] and M.items[id].unbound), isLocked = false }
+    end,
+}
+function M.wear(id, slot)
+    local old
+    for i, carried in ipairs(M.carried) do
+        if carried == id then
+            old = M.player.equipped[slot]
+            if old then M.carried[i] = old else table.remove(M.carried, i) end
+            break
+        end
+    end
+    M.player.equipped[slot] = id
+    local cd = M.itemCooldowns[id]
+    if M.items[id].spell and not (cd and cd[1] + cd[2] > M.time + 30) then M.itemCooldowns[id] = { M.time, 30 } end
+    M.fire("PLAYER_EQUIPMENT_CHANGED", slot, false)
+    M.fire("BAG_UPDATE_DELAYED")
+end
 C_SpellBook = { IsSpellKnown = function(id) return M.player.known[id] or false end }
 C_ClassTalents = { GetActiveConfigID = function() if M.noTraits then return nil end return 268209 end }
 C_Traits = {

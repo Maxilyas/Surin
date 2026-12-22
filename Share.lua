@@ -41,6 +41,7 @@ local CHOICES = {
     visibility = set({ "always", "target", "combat" }),
     auraMode = set({ "auto", "native", "model" }),
     stones = set({ "always", "instance", "never" }),
+    trinkets = set({ "always", "instance", "never" }),
     theme = set(ns.THEME_ORDER),
     glowColor = set(UI.HIGHLIGHT_ORDER),
 }
@@ -286,9 +287,10 @@ function ns.ImportSettings(text)
     tidy(fresh)
 
     local db = ns.db
-    local previous, language, moved = ns.ExportSettings(), db.language, db.trinketsMoved
+    local previous, language, moved, memory = ns.ExportSettings(), db.language, db.trinketsMoved, db.trinketMemory
     for key in pairs(db) do db[key] = nil end
     for key, value in pairs(fresh) do db[key] = value end
     db.language, db.trinketsMoved, db.welcomed, db.previous = language, moved, true, previous
+    db.trinketMemory = memory
     return true
 end

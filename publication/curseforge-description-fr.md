@@ -12,6 +12,7 @@ Installez, connectez-vous, jouez. Il lit vos talents et se règle tout seul. Rie
 - 🔴 **L'énergie** s'entoure de rouge quand elle va être perdue.
 - 🟡 **Les points de combo** s'illuminent quand vous en avez assez pour le coup de grâce.
 - 🔴 **Une arme sans poison ou sans pierre ?** Vous le voyez avant d'engager.
+- 🔁 **Un bijou a servi ?** Entre deux combats, un clic en équipe un autre, puis remet le premier quand il est prêt.
 
 Le reste du temps, il se fait discret.
 

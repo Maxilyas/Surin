@@ -91,6 +91,7 @@ local function computeAlpha()
     if engaged or state.stealth then return db.alphaCombat end
     return db.alphaIdle
 end
+ns.HudAlpha = computeAlpha
 
 local function refreshVisibility()
     targetAlpha = computeAlpha()

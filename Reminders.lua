@@ -1,6 +1,7 @@
--- Surin: what is missing on the weapons, out of combat only (where it can be
--- read): a poison, and a stone when the player carries one that fits. One
--- small marker each, left of the energy bar.
+-- Surin: the reminders between fights (where everything can be read), left of
+-- the energy bar, one small marker each: a weapon without poison, without a
+-- stone when the player carries one that fits, and a trinket to change (chosen
+-- in Trinkets.lua), which a click puts on.
 local _, ns = ...
 
 local UI = ns.UI
@@ -14,7 +15,8 @@ local MIN_LEVEL = 20
 local LOW_MS = 5 * 60 * 1000
 local SIZE, LABEL = 20, 12
 local HANDS = { 16, 17 }
-local KINDS = { "poison", "stone" }
+local KINDS = { "poison", "stone", "trinket" }
+local SLOTS_OF = { poison = HANDS, stone = HANDS, trinket = { 13, 14 } }
 local POISON_PICTURE = 25349                    -- Deadly Poison, when no poison is carried
 
 ---------------------------------------------------------------------------
@@ -104,8 +106,8 @@ local function stoneFor(subclass)
     return nil
 end
 
-local function stonesWanted()
-    local when = ns.db.stones
+-- when: "always" | "instance" | "never"
+local function wantedHere(when)
     if when == "never" then return false end
     if when == "instance" then
         local _, kind = Call(IsInInstance)
@@ -129,23 +131,35 @@ function ns.StonePicture()
     local subclass = weaponType(16)
     return itemPicture((subclass and stoneFor(subclass)) or 12404)
 end
+function ns.TrinketPicture()
+    local item = ns.trinkets.Sample()
+    return item and itemPicture(item)
+end
 
 ---------------------------------------------------------------------------
 -- Markers
 ---------------------------------------------------------------------------
-local marks = { [16] = {}, [17] = {} }          -- [hand][kind]
+local marks = { [13] = {}, [14] = {}, [16] = {}, [17] = {} }          -- [slot][kind]
 
-local function showMark(mark, picture, hand, low, x, y)
+local function showMark(mark, kind, slot, want, x, y)
+    local picture, low = want[1], want[2]
     if not (picture and pcall(mark.icon.SetTexture, mark.icon, picture)) then
         mark.icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
     end
-    mark.label:SetText(hand == 16 and L.MH or L.OH)
-    if low then
-        mark:SetBorderColor(1, 0.75, 0.2, 1)
-        mark.icon:SetVertexColor(1, 0.9, 0.6)
+    mark.offer = want.offer
+    if kind == "trinket" then
+        mark.label:SetText(ns.trinkets.forbidden and "" or L.TRINKET_CLICK)
+        mark:SetBorderColor(UI.ThemeAccent())
+        mark.icon:SetVertexColor(1, 1, 1)
     else
-        mark:SetBorderColor(1, 0.2, 0.18, 1)
-        mark.icon:SetVertexColor(1, 0.72, 0.70)
+        mark.label:SetText(slot == 16 and L.MH or L.OH)
+        if low then
+            mark:SetBorderColor(1, 0.75, 0.2, 1)
+            mark.icon:SetVertexColor(1, 0.9, 0.6)
+        else
+            mark:SetBorderColor(1, 0.2, 0.18, 1)
+            mark.icon:SetVertexColor(1, 0.72, 0.70)
+        end
     end
     mark:ClearAllPoints()
     mark:SetPoint("RIGHT", reminders.frame, "RIGHT", x, y)
@@ -154,10 +168,11 @@ end
 
 local function update()
     if not reminders.frame then return end
-    local wanted = { poison = {}, stone = {} }           -- [kind][hand] = { picture, low }
+    -- [kind][slot] = { picture, about to run out, offer = (trinkets) }
+    local wanted = { poison = {}, stone = {}, trinket = {} }
     if reminders.enabled and not ns.state.combat then
         local level = Num(Call(UnitLevel, "player")) or 0
-        local stones = stonesWanted()
+        local stones = wantedHere(ns.db.stones)
         for _, hand in ipairs(HANDS) do
             local subclass = weaponType(hand)
             local list = subclass and coatings(hand)
@@ -172,15 +187,21 @@ local function update()
                 end
             end
         end
+        -- Never where the HUD cannot be seen: this one takes the mouse.
+        if wantedHere(ns.db.trinkets) and ns.HudAlpha() > 0 then
+            for slot, offer in pairs(ns.trinkets.Wanted()) do
+                wanted.trinket[slot] = { itemPicture(offer.item), false, offer = offer }
+            end
+        end
     end
-    -- One line per kind, the main hand next to the bar.
+    -- One line per kind, the first slot next to the bar.
     local line = 0
     for _, kind in ipairs(KINDS) do
         local column = 0
-        for _, hand in ipairs(HANDS) do
-            local mark, want = marks[hand][kind], wanted[kind][hand]
+        for _, slot in ipairs(SLOTS_OF[kind]) do
+            local mark, want = marks[slot][kind], wanted[kind][slot]
             if want then
-                showMark(mark, want[1], hand, want[2], -column * (SIZE + 4), -line * (SIZE + LABEL))
+                showMark(mark, kind, slot, want, -column * (SIZE + 4), -line * (SIZE + LABEL))
                 column = column + 1
             else
                 mark:Hide()
@@ -190,26 +211,65 @@ local function update()
     end
     reminders.wanted = wanted
 end
+reminders.Update = update
+
+-- A trinket: left click puts it on, right click never offers it again.
+local function onClick(mark, button)
+    local offer = mark.offer
+    if not offer or not ns.db.locked or ns.InCombat() then return end
+    if button == "RightButton" then
+        ns.trinkets.Skip(offer.item)
+        if GameTooltip then GameTooltip:Hide() end
+        update()
+        ns.Fire("OPTIONS_REFRESH")
+    elseif button == "LeftButton" then
+        ns.trinkets.Equip(mark.slot, offer.item)
+    end
+end
+local function onEnter(mark)
+    local offer = mark.offer
+    if not (offer and GameTooltip) then return end
+    GameTooltip:SetOwner(mark, "ANCHOR_TOP")
+    if not pcall(GameTooltip.SetItemByID, GameTooltip, offer.item) then GameTooltip:SetText(ns.trinkets.Name(offer.item)) end
+    if not ns.trinkets.forbidden then
+        GameTooltip:AddLine(offer.out and string.format(L.TRINKET_TIP, ns.trinkets.Name(offer.out)) or L.TRINKET_TIP_EMPTY, 0.6, 1, 0.75, true)
+    end
+    GameTooltip:AddLine(L.TRINKET_TIP_SKIP, 0.7, 0.7, 0.7, true)
+    GameTooltip:Show()
+end
+local function onLeave()
+    if GameTooltip then GameTooltip:Hide() end
+end
 
 ns.Listen("INIT", function()
     local f = CreateFrame("Frame", nil, ns.root)
     reminders.frame = f
     f:SetSize(1, 1)
-    for _, hand in ipairs(HANDS) do
-        for _, kind in ipairs(KINDS) do
+    for _, kind in ipairs(KINDS) do
+        for _, slot in ipairs(SLOTS_OF[kind]) do
             local mark = UI.Icon(f, SIZE)
             ns.Method(mark.cd, "Hide")
             mark.label:ClearAllPoints()
             mark.label:SetPoint("TOP", mark, "BOTTOM", 0, -1)
             mark:Hide()
-            marks[hand][kind] = mark
+            mark.slot = slot
+            marks[slot][kind] = mark
+            if kind == "trinket" then
+                mark:EnableMouse(true)
+                ns.Method(mark, "SetHitRectInsets", -2, -2, -2, -LABEL)      -- the word under it too
+                mark:SetScript("OnMouseUp", onClick)
+                mark:SetScript("OnEnter", onEnter)
+                mark:SetScript("OnLeave", onLeave)
+            end
         end
     end
     reminders.marks = marks
     ns.OnUnit("UNIT_INVENTORY_CHANGED", "player", update)
     ns.On("WEAPON_ENCHANT_CHANGED", update)
     ns.On("BAG_UPDATE_DELAYED", update)
+    ns.On("PLAYER_EQUIPMENT_CHANGED", update)
     ns.Listen("COMBAT", update)
+    ns.Listen("VISIBILITY", update)
     ns.Every(2, "poisons", update)
 end)
 
@@ -219,8 +279,8 @@ function reminders:Place(_, anchor)
     local f = self.frame
     f:ClearAllPoints()
     f:SetPoint("RIGHT", anchor or ns.root, "LEFT", -8, 0)
-    for _, hand in ipairs(HANDS) do
-        for _, kind in ipairs(KINDS) do marks[hand][kind]:SetIconSize(SIZE) end
+    for _, kinds in pairs(marks) do
+        for _, mark in pairs(kinds) do mark:SetIconSize(SIZE) end
     end
     update()
     return 0

@@ -14,6 +14,7 @@ Install it, log in, play. It reads your talents and sets itself up. Nothing to i
 - 🔴 **Energy** glows red when it is about to go to waste.
 - 🟡 **Combo points** light up when you have enough to finish.
 - 🔴 **No poison or stone on a weapon?** You see it before the pull.
+- 🔁 **Trinket used?** Between two fights, one click puts another one on, then the first one back when it is ready.
 
 The rest of the time, it stays quiet.
 

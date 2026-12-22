@@ -753,16 +753,18 @@ function PreviewMixin:Draw(view)
         end
     end
 
-    -- Left of the energy bar: a weapon without poison, or without a stone.
+    -- Left of the energy bar: the reminders between fights.
     if wanted("poisons") then
         local part, size = self:Part("poisons"), 20
         local resting = view.state ~= "combat" or view.calm
         local pictures = { ns.PoisonPicture() or QUESTION }
         if ns.db.stones ~= "never" then pictures[2] = ns.StonePicture() or QUESTION end
+        local trinket = ns.db.trinkets ~= "never" and ns.TrinketPicture()
+        if trinket then pictures[#pictures + 1] = trinket end
         for i, texture in ipairs(pictures) do
             local b = nextIcon(self, part)
             paintIcon(b, { itemID = "poisons", texture = texture }, size,
-                { gray = not resting, dim = resting and 1 or 0.45, edge = resting and RED or nil })
+                { gray = not resting, dim = resting and 1 or 0.45, edge = resting and (texture == trinket and { UI.ThemeAccent() } or RED) or nil })
             b:ClearAllPoints()
             b:SetPoint("TOPLEFT", part, "TOPLEFT", 0, -(i - 1) * (size + 4))
             b:EnableMouse(false)

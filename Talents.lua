@@ -190,6 +190,7 @@ local function itemSpell(itemID)
     local _, spellID = Call(getSpell, itemID)
     return Num(spellID)
 end
+ns.ItemSpell = itemSpell
 
 -- An item whose data is not loaded yet is read again once it arrives.
 local function waitFor(itemID)
