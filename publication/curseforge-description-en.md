@@ -41,6 +41,7 @@ Type `/surin`. Your HUD is drawn in the window: click a part of it, and its size
 - **One click** on an icon shows it or hides it, two clicks move it
 - **Any row, anywhere**: in the HUD, or on its own as a row or a column
 - **Your look**: size, width, opacity, colours, highlights
+- **Your settings in one text**: copy them to another rogue, or share them in the comments
 - In English and in French
 
 ## 🗡️ It knows your build

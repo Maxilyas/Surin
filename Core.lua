@@ -252,6 +252,7 @@ ns.defaults = {
     showKeybinds = true,
     glow = {
         finisher = true, shank = true, missing = true, expiring = true, interrupt = true, riposte = true, garroteWindow = true,
+        forgotten = false,      -- big cooldowns left unused in a fight
     },
     glowColor = "gold",         -- highlight colour: see Widgets.HIGHLIGHTS, or "theme"
     glowSize = 1.0,             -- halo size multiplier
@@ -274,6 +275,8 @@ local function mergeDefaults(dst, src)
         end
     end
 end
+
+ns.MergeDefaults = mergeDefaults
 
 function ns.LoadSettings()
     -- A character that never ran Surin sees the welcome page once.
@@ -460,6 +463,8 @@ SlashCmdList["SURIN"] = function(msg)
         ns.Fire("OPTIONS")
     elseif cmd == "layout" or cmd == "ordre" or cmd == "order" then
         ns.Fire("OPTIONS", "layout")
+    elseif cmd == "share" or cmd == "copy" or cmd == "partage" then
+        ns.Fire("OPTIONS", "share")
     elseif cmd == "lock" then
         ns.db.locked = true
         ns.Fire("LOCK", true)
@@ -484,6 +489,6 @@ SlashCmdList["SURIN"] = function(msg)
     elseif cmd == "diag" then
         diag()
     else
-        ns.Print("/surin  |  layout  |  lock  |  unlock  |  test  |  scale <0.5-2.5>  |  auras auto/native/model  |  keys  |  reset  |  diag")
+        ns.Print("/surin  |  layout  |  share  |  lock  |  unlock  |  test  |  scale <0.5-2.5>  |  auras auto/native/model  |  keys  |  reset  |  diag")
     end
 end

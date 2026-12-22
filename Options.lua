@@ -4,6 +4,7 @@
 --                size, place, icons and their order, alerts
 --   Appearance   size, opacity and colours of the whole HUD
 --   Advanced     what few players need: ids to track, tools, resets
+--   Share        all the settings as a text to copy, or to paste
 --   Welcome      three ready-made models; opens by itself once, the first
 --                time a character runs Surin
 -- Controls come from Controls.lua. Changes show in the HUD at once, or at
@@ -29,7 +30,7 @@ local preview, stage
 
 -- What the window is showing. Not saved.
 local shown = {
-    page = "hud",                       -- "hud" | "look" | "more" | "welcome"
+    page = "hud",                       -- "hud" | "look" | "more" | "share" | "welcome"
     part = "main",                      -- part of the HUD whose settings are open
     state = "combat",                   -- state drawn in the preview
     order = false,                      -- sorting icons instead of choosing them
@@ -476,7 +477,8 @@ local SIZE_RANGE = {
 }
 local MAX_PER_LINE = 20
 
--- Switches of each part: { title key, { text key, table, setting }, ... }
+-- Switches of each part: { title key, { text key, table, setting [, spells
+-- it is about] }, ... }
 local PART_SWITCHES = {
     castbar = { { "ALERTS", { "GLOW_interrupt", glow, "interrupt" }, { "SOUND_interrupt", sound, "interrupt" } } },
     tiles = { { "ALERTS", { "GLOW_expiring", glow, "expiring" }, { "GLOW_missing", glow, "missing" } } },
@@ -486,9 +488,19 @@ local PART_SWITCHES = {
         { "DETAILS", { "ENERGY_TEXT", db, "energyText" }, { "ENERGY_TICKS", db, "energyTicks" } },
     },
     swing = { { "DETAILS", { "SWING_OH", db, "swingOffhand" } } },
-    main = { { "ALERTS", { "GLOW_shank", glow, "shank" }, { "GLOW_riposte", glow, "riposte" } } },
-    util = { { "ALERTS", { "GLOW_interrupt", glow, "interrupt" }, { "GLOW_garroteWindow", glow, "garroteWindow" } } },
+    main = { { "ALERTS", { "GLOW_shank", glow, "shank", { "shank" } }, { "GLOW_riposte", glow, "riposte", { "riposte" } },
+        { "GLOW_forgotten", glow, "forgotten", { "bladeFlurry", "adrenalineRush", "coldBlood" } } } },
+    util = { { "ALERTS", { "GLOW_interrupt", glow, "interrupt", { "kick" } },
+        { "GLOW_garroteWindow", glow, "garroteWindow", { "ghostlyStrike" } } } },
 }
+-- An alert about spells is only offered to who knows one of them.
+local function offered(entry)
+    if not entry[4] then return true end
+    for _, key in ipairs(entry[4]) do
+        if ns.KnownSpell(key) then return true end
+    end
+    return false
+end
 
 local function buildPart(parent, key)
     local page = C.NewPage()
@@ -553,11 +565,14 @@ local function buildPart(parent, key)
     end
 
     for _, group in ipairs(PART_SWITCHES[key] or {}) do
-        column:Add(heading(frame, group[1]), 16)
+        column:Add(heading(frame, group[1]), 16, nil, function()
+            for i = 2, #group do if offered(group[i]) then return true end end
+            return false
+        end)
         for i = 2, #group do
             local entry = group[i]
             column:Add(C.SwitchLine(page, frame, SIDE, entry[1], getter(entry[2], entry[3]), setter(entry[2], entry[3])),
-                i == 2 and 8 or 5)
+                i == 2 and 8 or 5, nil, function() return offered(entry) end)
         end
     end
     return { frame = frame, page = page, column = column }
@@ -672,6 +687,10 @@ local function openWelcome()
     shown.page = "welcome"
     touch()
 end
+local function openShare()
+    shown.page = "share"
+    touch()
+end
 
 local function buildMore(frame)
     local page = C.NewPage()
@@ -709,6 +728,7 @@ local function buildMore(frame)
         end), 8)
     b:Add(heading(right, "TOOLS"), 24)
     b:Add(C.Button(right, RIGHT, 30, "MODELS_OPEN", "plain", openWelcome), 8)
+    b:Add(C.Button(right, RIGHT, 30, "SHARE_OPEN", "plain", openShare), 6)
     b:Add(C.Button(right, RIGHT, 30, "TEST", "plain", function() ns.Fire("TEST_TOGGLE") end), 6)
     b:Add(C.Button(right, RIGHT, 30, "REPORT", "plain", function() SlashCmdList["SURIN"]("diag") end), 6)
     b:Add(C.ConfirmButton(right, RIGHT, 30, "RESET_POS", "plain", function()
@@ -721,12 +741,96 @@ local function buildMore(frame)
         apply()
     end), 6)
     b:Add(C.ConfirmButton(right, RIGHT, 30, "RESET", "danger", function()
+        local before = ns.ExportSettings()
         ns.ResetSettings()
+        ns.db.previous = before
         ns.ApplyLanguage()
         C.Retext()
         apply()
     end), 6)
     page:Add(function()
+        a:Layout()
+        b:Layout()
+    end)
+    return page
+end
+
+---------------------------------------------------------------------------
+-- Page "Share": the settings as a text (Share.lua)
+---------------------------------------------------------------------------
+local function buildShare(frame)
+    local page = C.NewPage()
+    local HALF = (WIDTH - 56 - 32) / 2
+    local message, bad = nil, false
+    -- Everything follows new settings: texts, drawing, HUD.
+    local function took()
+        ns.ApplyLanguage()
+        C.Retext()
+        setOrder(false)
+        apply()
+    end
+    local title = C.Label(frame, 18, COLORS.text, "SHARE_TITLE")
+    title:SetPoint("TOPLEFT", frame, "TOPLEFT", 28, -20)
+    local about = note(frame, WIDTH - 56, "SHARE_ABOUT")
+    about:SetPoint("TOPLEFT", frame, "TOPLEFT", 28, -48)
+
+    local give = CreateFrame("Frame", nil, frame)
+    give:SetSize(HALF, 360)
+    give:SetPoint("TOPLEFT", frame, "TOPLEFT", 28, -100)
+    local a = C.NewColumn(give, 0)
+    a:Add(heading(give, "SHARE_GIVE"), 0)
+    -- Same height for both explanations: the two boxes stay side by side.
+    local giveHelp, takeHelp
+    local function helpHeight() return math.max(giveHelp.Fit(), takeHelp.Fit()) end
+    giveHelp = note(give, HALF, "SHARE_GIVE_HELP")
+    a:Add(giveHelp, 6, helpHeight)
+    local mine = C.TextBox(page, give, HALF, 200, ns.ExportSettings)
+    a:Add(mine, 10)
+    local pickAll = C.Button(give, 200, 30, "SHARE_SELECT", "main", function() mine.Select() end)
+    a:Add(pickAll, 10)
+    page:Add(pickAll.Refresh)
+
+    local take = CreateFrame("Frame", nil, frame)
+    take:SetSize(HALF, 360)
+    take:SetPoint("TOPLEFT", frame, "TOPLEFT", 28 + HALF + 32, -100)
+    local b = C.NewColumn(take, 0)
+    b:Add(heading(take, "SHARE_TAKE"), 0)
+    takeHelp = note(take, HALF, "SHARE_TAKE_HELP")
+    b:Add(takeHelp, 6, helpHeight)
+    local theirs = C.TextBox(page, take, HALF, 200)
+    b:Add(theirs, 10)
+    local use = C.ConfirmButton(take, 200, 30, "SHARE_USE", "main", function()
+        local ok, why = ns.ImportSettings(theirs:GetText())
+        message, bad = ok and "SHARE_DONE" or why, not ok
+        if ok then
+            theirs:SetText("")
+            took()
+        end
+        touch()
+    end)
+    b:Add(use, 10)
+    page:Add(use.Refresh)
+    local status = note(take, HALF)
+    b:Add(status, 12, status.Fit, function() return message ~= nil end)
+    b:Add(C.Button(take, 260, 30, "SHARE_UNDO", "plain", function()
+        local ok, why = ns.ImportSettings(ns.db.previous)
+        message, bad = ok and "SHARE_BACK" or why, not ok
+        if ok then took() end
+        touch()
+    end), 12, nil, function() return type(ns.db.previous) == "string" end)
+
+    local back = C.Button(frame, 160, 34, "SHARE_CLOSE", "plain", function()
+        shown.page = "more"
+        message = nil
+        touch()
+    end)
+    back:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 28, 24)
+    page:Add(function()
+        if message then
+            local color = bad and COLORS.warn or COLORS.text
+            status.text:SetText(L[message])
+            status.text:SetTextColor(color[1], color[2], color[3])
+        end
         a:Layout()
         b:Layout()
     end)
@@ -960,7 +1064,7 @@ end
 ---------------------------------------------------------------------------
 -- Window
 ---------------------------------------------------------------------------
-local BUILDERS = { hud = buildHud, look = buildLook, more = buildMore, welcome = buildWelcome }
+local BUILDERS = { hud = buildHud, look = buildLook, more = buildMore, share = buildShare, welcome = buildWelcome }
 
 local function openPage(name)
     local entry = pages[name]
@@ -1024,7 +1128,7 @@ local function createWindow()
     title:SetPoint("LEFT", head, "LEFT", 18, 0)
     title:SetText("Surin")
     local tabs = C.Segments(page, head, 330, { { "hud", "TAB_HUD" }, { "look", "TAB_LOOK" }, { "more", "TAB_MORE" } },
-        function() return shown.page end, function(name)
+        function() return shown.page == "share" and "more" or shown.page end, function(name)
             shown.page = name
             if name ~= "hud" then setOrder(false) end
             touch()
@@ -1058,15 +1162,15 @@ local function createWindow()
     window:Hide()
 end
 
--- what: nil = open or close, "layout" = sort the icons, "welcome".
+-- what: nil = open or close, "layout" = sort the icons, "welcome", "share".
 local function open(what)
     if not window then createWindow() end
     shown.moving = false
     if what == "layout" then
         shown.page, shown.order, shown.picked = "hud", true, nil
         if not ICON_PARTS[shown.part] or shown.part == "free" then shown.part = "main" end
-    elseif what == "welcome" then
-        shown.page = "welcome"
+    elseif what == "welcome" or what == "share" then
+        shown.page = what
     elseif window:IsShown() then
         -- /surin while the welcome page is up: on to the settings.
         if shown.page ~= "welcome" then

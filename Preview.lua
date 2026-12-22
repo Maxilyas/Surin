@@ -179,7 +179,8 @@ local function setHalo(b, size, r, g, bl)
     b.haloFrame:Show()
 end
 
--- look: { dim = shade 0-1, gray, text, halo = { r, g, b }, edge = { r, g, b } }
+-- look: { dim = shade 0-1, gray, text, halo = { r, g, b }, soft = quiet halo,
+-- edge = { r, g, b } }
 local function paintIcon(b, item, size, look)
     b.item = item
     b:SetSize(size, size)
@@ -194,6 +195,7 @@ local function paintIcon(b, item, size, look)
     b.border:SetColor(edge and edge[1] or 0, edge and edge[2] or 0, edge and edge[3] or 0, 1)
     local halo = look.halo
     setHalo(b, size, halo and halo[1], halo and halo[2], halo and halo[3])
+    if b.haloFrame then b.haloFrame:SetAlpha(look.soft and 0.6 or 1) end
     b:Show()
 end
 
@@ -347,6 +349,8 @@ function PreviewMixin:Look(partKey, item, index, count)
             look.halo = { UI.HighlightColor() }
         elseif key == "kick" and glow.interrupt then
             look.halo = RED
+        elseif ns.BIG_COOLDOWNS[key] and glow.forgotten and self:Lit(partKey) then
+            look.halo, look.soft = { UI.ThemeAccent() }, true
         elseif index % 3 == 2 and self:Lit(partKey) then
             look.dim, look.text = 0.35, tostring(SAMPLE_TIMES[index] or 9)
         end

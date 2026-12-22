@@ -33,6 +33,7 @@ Tapez `/surin`. Votre HUD est dessiné dans la fenêtre : cliquez sur une partie
 - **Un clic** sur une icône l'affiche ou la masque, deux clics la déplacent
 - **Chaque rangée où vous voulez** : dans le HUD, ou à part, en ligne ou en colonne
 - **À votre goût** : taille, largeur, opacité, couleurs, surbrillances
+- **Vos réglages dans un texte** : à copier sur un autre voleur, ou à partager en commentaire
 - En français et en anglais
 
 ## 🗡️ Il connaît votre build

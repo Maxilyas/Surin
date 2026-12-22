@@ -16,6 +16,7 @@ Client visé : WoW Forever 1.60.x (interface 16001).
 |---|---|
 | `/surin` | Ouvre ou ferme les options |
 | `/surin layout` | Ouvre les options sur le rangement des icônes, en deux clics |
+| `/surin share` | Copier ses réglages, ou utiliser ceux de quelqu'un |
 | `/surin unlock` / `lock` | Mode édition à la souris : déplacer le HUD et chaque icône (voir plus bas) |
 | `/surin test` | Aperçu de 20 s avec de faux timers |
 | `/surin scale 1.2` | Échelle (0.5 à 2.5) |
@@ -34,7 +35,7 @@ De haut en bas :
 4. **Points de combo** : s'embrasent au seuil du coup de grâce.
 5. **Énergie** : valeur, repère blanc au coût du builder, repère doré au coût du finisher (coût réel en combat, talents compris, sans la réduction passagère de Poised), lueur rouge avant de plafonner (en combat uniquement, et pas sur une monture).
 6. **Swing** main droite et main gauche.
-7. **Rotation et burst** : Shank, Ghostly Strike, Death Mark, Riposte, Cold Blood, Blade Flurry, Adrenaline Rush, Premeditation, Preparation, Vanish — uniquement ceux que vous connaissez.
+7. **Rotation et burst** : Shank, Ghostly Strike, Death Mark, Riposte, Cold Blood, Blade Flurry, Adrenaline Rush, Premeditation, Preparation, Vanish — uniquement ceux que vous connaissez. En leveling, tant que vous n'avez ni Shank, ni Ghostly Strike, ni Death Mark, ni Riposte, la rangée montre Sinister Strike (ou votre builder) et Eviscerate. En option (désactivé par défaut), Blade Flurry, Adrenaline Rush et Cold Blood s'entourent d'une lueur discrète s'ils restent prêts 8 secondes en combat.
 8. **Utilitaires** : Kick, Gouge, Kidney Shot, Blind, Evasion, Sprint, Feint, Redirect. En camouflage, ou pendant la fenêtre de Ghostly Strike, la ligne passe aux ouvertures : Premeditation, Garrote, Ambush (avec une dague en main droite), Cheap Shot, Sap, Distract.
 9. **Bijoux et consommables** : vos bijoux utilisables (n'importe quel bijou avec un effet « Utiliser : » ; les bijoux passifs sont ignorés), puis ce que vous avez dans les sacs, avec le nombre restant : la meilleure potion de soins, la pierre de soins, le meilleur bandage, Thé de chardon, potions de libre action, d'invulnérabilité limitée, de rapidité et de restauration.
 10. **Rappel de poison** (à gauche de la barre d'énergie, hors combat) : arme sans poison, ou poison à moins de 5 minutes.
@@ -52,6 +53,10 @@ Bijoux et consommables : l'icône est celle de l'objet, avec sa recharge. Si le 
 - **Avancé** : suivre d'autres sorts, buffs ou objets par leur numéro, source des timers, langue, outils et réinitialisations.
 
 Au premier lancement sur un personnage, une page d'accueil propose trois modèles : **Essentiel** (énergie, points de combo, effets à maintenir), **Équilibré** (plus la rotation, l'incantation de la cible et le rappel de poison) et **Complet** (tout). Un modèle choisit seulement les parties affichées. Pour y revenir : Avancé, « Choisir un modèle ».
+
+### Copier ou partager ses réglages
+
+Avancé, « Copier ou partager mes réglages » (ou `/surin share`). Tous vos réglages tiennent dans un texte : « Sélectionner le texte », puis Ctrl + C. Sur un autre de vos voleurs, ou chez un ami, collez-le dans la case de droite et cliquez deux fois sur « Utiliser ces réglages ». « Revenir à mes réglages d'avant » annule. La langue n'est pas copiée. Un texte abîmé ou inconnu est refusé sans rien changer.
 
 ### Choisir les icônes d'une rangée
 

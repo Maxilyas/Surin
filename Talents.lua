@@ -383,6 +383,7 @@ local function signature()
     for key in pairs(ns.TALENTS) do parts[#parts + 1] = key .. ":" .. tostring(ns.talents[key] or 0) end
     table.sort(parts)
     parts[#parts + 1] = ns.daggers and "D" or "d"
+    parts[#parts + 1] = ns.StartingOut() and "S" or "s"
     parts[#parts + 1] = ns.poisonLasts and "P" or "p"
     local items = {}
     for key, item in pairs(ns.items) do items[#items + 1] = key .. "=" .. item.itemID .. ":" .. item.spellID end

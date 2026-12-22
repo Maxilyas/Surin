@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.8.0
+
+- Copy your settings: in Advanced, "Copy or share my settings" (or `/surin share`) gives them all as one text, for another of your rogues or for a friend. Pasting a text replaces your settings, after a second click, and one button brings the old ones back. "Reset everything" can be undone the same way.
+- While levelling, the rotation row is no longer empty: it shows your builder and Eviscerate until you learn Shank, Ghostly Strike, Death Mark or Riposte. Hide them with a click like any icon.
+- New alert, off by default: a quiet glow on Blade Flurry, Adrenaline Rush or Cold Blood when it stays ready for 8 seconds in a fight. Click the rotation row in `/surin` to turn it on.
+- Alerts about a spell are only offered to those who know it.
+- A new file is included: restart the game after updating, `/reload` is not enough.
+
 ## 1.7.1
 
 - Welcome page: a new rogue, who knows almost no spell, now sees what each model gives, with example icons. The three used to look nearly the same, with an empty box. It also waits for the end of the opening cinematic.
