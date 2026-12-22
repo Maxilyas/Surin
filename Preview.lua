@@ -69,7 +69,41 @@ local function flowItems(flow, count)
     table.sort(keys)
     local list = {}
     for i = 1, math.min(count, #keys) do
-        list[i] = { itemID = "sample:" .. keys[i], key = keys[i], spellID = ns.KnownSpell(ns.AURAS[keys[i]].cast) }
+        list[i] = { itemID = "active:" .. keys[i], key = keys[i], spellID = ns.KnownSpell(ns.AURAS[keys[i]].cast) }
+    end
+    return list
+end
+
+-- Spells drawn in the models of the welcome page for a row that the player
+-- cannot fill yet: a rogue who starts out knows almost none.
+local SAMPLE_SPELLS = {
+    main = { "ghostlyStrike", "coldBlood", "bladeFlurry", "adrenalineRush", "vanish" },
+    util = { "kick", "gouge", "kidneyShot", "blind", "evasion", "sprint" },
+    buffs = { "bladeFlurry", "evasion", "sprint" },
+    cc = { "cheapShot", "kidneyShot" },
+}
+local SAMPLE_TILES = { "snd", "rupture", "garrote" }
+local SAMPLE_ITEMS = { "healingPotion", "healthstone", "bandage" }
+local function samples(key)
+    local list = {}
+    if key == "tiles" then
+        for i, tile in ipairs(SAMPLE_TILES) do
+            list[i] = { itemID = "sample:" .. tile, key = tile, spellID = Preview.TileSpell(tile) }
+        end
+    elseif key == "items" then
+        for _, def in ipairs(ns.CONSUMABLES) do
+            for _, wanted in ipairs(SAMPLE_ITEMS) do
+                if def.key == wanted then
+                    local icon = C_Item and C_Item.GetItemIconByID
+                    list[#list + 1] = { itemID = "sample:" .. wanted, key = wanted, texture = icon and ns.Plain(ns.Call(icon, def.ids[1])) }
+                end
+            end
+        end
+    else
+        for i, spell in ipairs(SAMPLE_SPELLS[key]) do
+            local ids = ns.SPELLS[spell].ids
+            list[i] = { itemID = "sample:" .. spell, key = spell, spellID = ids[#ids] }
+        end
     end
     return list
 end
@@ -618,6 +652,7 @@ end
 function PreviewMixin:Draw(view)
     self.view = view
     if view.arrange then view.calm = true end
+    self.sampled = false            -- true when a model shows spells not learnt yet
     local db = ns.db
     local modules = view.modules or db.modules
     local sizes, width = db.sizes, db.width
@@ -662,6 +697,10 @@ function PreviewMixin:Draw(view)
                 local half = width / 2
                 local each = math.max(1, math.min(3, math.floor((half - 6) / (size + GAP_ICON))))
                 local left, right = flowItems("buffs", each), flowItems("cc", each)
+                if view.modules and #left + #right == 0 then
+                    left, right = samples("buffs"), samples("cc")
+                    self.sampled = true
+                end
                 local both = {}
                 for _, item in ipairs(left) do both[#both + 1] = item end
                 for _, item in ipairs(right) do both[#both + 1] = item end
@@ -678,6 +717,10 @@ function PreviewMixin:Draw(view)
                 self:Put(part, -width / 2, -y, width, height)
             else
                 local items = rowItems(key, view.state)
+                if view.modules and #items == 0 then
+                    items = samples(key)
+                    self.sampled = true
+                end
                 local layout = key ~= "tiles" and ns.RowLayout(key) or {}
                 local gap = key == "tiles" and GAP_TILE or GAP_ICON
                 local count = #items

@@ -2,7 +2,7 @@
 """Draws scenes of the options window as images, without the game.
 
 Usage: python3 tests/tools/render_options.py OUT_DIR [scene ...]
-       (scenes: welcome welcome-combat off far hud util order items tiles combo energy stealth look more)
+       (scenes: welcome welcome-new welcome-combat off far hud util order items tiles combo energy stealth look more)
 
 Needs Pillow and lua5.1. It is a check of the layout (places, overlaps, texts
 too long), close to the game but not the game: the font is only similar.
@@ -142,6 +142,6 @@ def draw(scene, target):
 if __name__ == "__main__":
     folder = sys.argv[1]
     os.makedirs(folder, exist_ok=True)
-    for name in sys.argv[2:] or "welcome welcome-combat off far hud util order items tiles combo energy stealth look more".split():
+    for name in sys.argv[2:] or "welcome welcome-new welcome-combat off far hud util order items tiles combo energy stealth look more".split():
         draw(name, os.path.join(folder, name + ".png"))
         print(name)
