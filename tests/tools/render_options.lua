@@ -111,6 +111,13 @@ else
     elseif scene == "reminders-apart" then
         ns.db.reminderPlaces.trinket = { row = "free", x = 150, y = -150, size = 30 }
         ns.RequestRebuild() clickPart("trinket") clickValue("rest")
+    elseif scene == "list" then
+        SurinOptions:Hide()
+        M.player.coatings, M.player.level = {}, 60
+        M.bags[8928], M.bags[20844], M.bags[3776], M.bags[10922], M.bags[12404], M.bags[18262] = 12, 8, 3, 5, 6, 2
+        M.fire("BAG_UPDATE_DELAYED") M.advance(2.5)
+        M.point(ns.modules.poisons.buttons[16][os.getenv("SURIN_KIND") or "poison"])
+        M.advance(0.1)
     elseif scene == "trinket-first" then
         ns.PutReminder("trinket", "poison")
         ns.RequestRebuild() clickPart("trinket") clickValue("rest")
@@ -261,7 +268,15 @@ local function visit(f, level, alpha, clip)
         visit(child, region and own or (child.__levelSet and child.__level or own + 1), alpha, clip)
     end
 end
-visit(SurinOptions, 1, 1, nil)
+if scene == "list" then                      -- the HUD itself, the mouse over a reminder
+    -- Placed by screen coordinates on the mock's screen, narrower than this one.
+    local point = ns.modules.poisons.list.__points[1]
+    point[4] = point[4] + (UIParent.__w - 1024) / 2
+    visit(ns.root, 1, 1, nil)
+    visit(ns.modules.poisons.holder, 60, 1, nil)
+else
+    visit(SurinOptions, 1, 1, nil)
+end
 table.sort(pieces, function(a, b)
     if a.level ~= b.level then return a.level < b.level end
     if a.layer ~= b.layer then return a.layer < b.layer end
@@ -269,6 +284,7 @@ table.sort(pieces, function(a, b)
     return a.index < b.index
 end)
 local l, b, w, h = M.rect(SurinOptions)
+if scene == "list" then l, b, w, h = M.rect(ns.root) l, b, w, h = l - 140, b - 40, w + 180, h + 160 end
 io.write(string.format('{"window":[%.2f,%.2f,%.2f,%.2f],"pieces":[\n', l, b, w, h))
 for i, p in ipairs(pieces) do io.write(p.out, i < #pieces and ",\n" or "\n") end
 io.write("]}\n")

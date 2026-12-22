@@ -156,12 +156,12 @@ local function choices(kind, subclass)
 end
 
 -- The one to offer on that hand: the usual one, else the first carried. Then
--- the next one, when there is a choice.
+-- the next one, when there is a choice, and everything there is.
 local function pick(kind, hand, subclass)
     local list, usual = choices(kind, subclass), memoryOf(hand)[kind]
     local at = 1
     for i, choice in ipairs(list) do if choice.value == usual then at = i end end
-    return list[at] and list[at].item, #list > 1 and list[at % #list + 1] or nil
+    return list[at] and list[at].item, #list > 1 and list[at % #list + 1] or nil, list
 end
 
 -- when: "always" | "instance" (dungeon and raid) | "never"
@@ -199,7 +199,7 @@ local marks = { [13] = {}, [14] = {}, [16] = {}, [17] = {} }          -- [slot][
 local update
 
 local function paintEdge(mark)
-    if mark.over then
+    if mark.hovered then
         mark:SetBorderColor(1, 1, 1, 1)
     elseif mark.kind == "trinket" then
         mark:SetBorderColor(UI.ThemeAccent())
@@ -214,7 +214,7 @@ local function paint(mark, want)
     if not (want.picture and pcall(mark.icon.SetTexture, mark.icon, want.picture)) then
         mark.icon:SetTexture(mark.kind == "trinket" and ns.TRINKET_ICON or "Interface\\Icons\\INV_Misc_QuestionMark")
     end
-    mark.item, mark.offer, mark.low, mark.next = want.item, want.offer, want.low, want.next
+    mark.item, mark.offer, mark.low, mark.next, mark.choices = want.item, want.offer, want.low, want.next, want.choices
     if mark.kind == "trinket" then
         mark.label:SetText(L.TRINKET_MARK)
         mark.icon:SetVertexColor(1, 1, 1)
@@ -358,7 +358,7 @@ end
 
 local function tooltip(owner, mark)
     if not (GameTooltip and mark.item) then return end
-    GameTooltip:SetOwner(owner, "ANCHOR_TOP")
+    GameTooltip:SetOwner(owner, mark.tipAnchor or "ANCHOR_TOP")
     if not pcall(GameTooltip.SetItemByID, GameTooltip, mark.item) then GameTooltip:SetText(ns.trinkets.Name(mark.item)) end
     if mark.kind == "trinket" then
         local out = mark.offer and mark.offer.out
@@ -374,15 +374,17 @@ local function tooltip(owner, mark)
     end
     GameTooltip:Show()
 end
-local function hover(owner, mark)
+-- open: what else to do first (the list of poisons or stones).
+local function hover(owner, mark, open)
     owner:HookScript("OnEnter", function()
         if not ns.db.locked then return end             -- being moved: Edit.lua
-        mark.over = true
+        mark.hovered = true
         paintEdge(mark)
+        if open then open(mark) end
         tooltip(owner, mark)
     end)
     owner:HookScript("OnLeave", function()
-        mark.over = nil
+        mark.hovered = nil
         paintEdge(mark)
         if GameTooltip then GameTooltip:Hide() end
     end)
@@ -417,6 +419,188 @@ local function mayTouch()
     return ns.CanLayout(holder)
 end
 
+local function secureButton(parent)
+    local ok, button = pcall(CreateFrame, "Button", nil, parent, "SecureActionButtonTemplate")
+    if not ok or not button then return nil end
+    button:Hide()
+    -- Both: which one counts is the game's own setting, unless told here.
+    button:RegisterForClicks("AnyUp", "AnyDown")
+    button:SetAttribute("useOnKeyDown", false)
+    button:SetAttribute("type1", "item")
+    return button
+end
+local function setItem(button, itemID, slot)
+    if button.item ~= itemID then
+        button.item = itemID
+        button:SetAttribute("item", "item:" .. itemID)
+    end
+    if button.slot ~= slot then
+        button.slot = slot
+        button:SetAttribute("target-slot", slot)
+    end
+end
+
+---------------------------------------------------------------------------
+-- The list under the mouse: every poison, or every stone, that could go on
+-- that weapon. It opens on the side where it hides the least, and closes a
+-- moment after the mouse has left both the marker and the list.
+---------------------------------------------------------------------------
+local LINGER = 0.3
+local list                                              -- the frame; list.mark: the marker it belongs to
+local function mouseOn(frame)
+    return frame and Bool(Call(frame.IsMouseOver, frame)) or false
+end
+
+local function closeList()
+    if not list or not list.mark or not mayTouch() then return end
+    list.mark.tipAnchor = nil
+    list.mark = nil
+    list:Hide()
+end
+
+-- left, bottom, right, top of a frame in the holder's units.
+local function boxOf(frame)
+    local scale, own = Num(Call(frame.GetEffectiveScale, frame)), Num(Call(holder.GetEffectiveScale, holder))
+    local left, bottom = Num(Call(frame.GetLeft, frame)), Num(Call(frame.GetBottom, frame))
+    local right, top = Num(Call(frame.GetRight, frame)), Num(Call(frame.GetTop, frame))
+    if not (scale and own and own > 0 and left and bottom and right and top) then return nil end
+    local k = scale / own
+    return { left * k, bottom * k, right * k, top * k }, k
+end
+local function overlap(a, b)
+    return a[1] < b[3] and b[1] < a[3] and a[2] < b[4] and b[2] < a[4]
+end
+
+local SIDES = { "up", "down", "left", "right" }
+local TIP_OF = { up = "ANCHOR_BOTTOM", down = "ANCHOR_TOP", left = "ANCHOR_RIGHT", right = "ANCHOR_LEFT" }
+local function sideFor(mark, count)
+    local at, k = boxOf(mark)
+    if not at then return nil end
+    local size, gap = mark.size * k, GAP * k
+    local length, x, y = count * size + (count - 1) * gap, (at[1] + at[3]) / 2, (at[2] + at[4]) / 2
+    local boxes = {
+        up = { x - size / 2, at[4] + gap, x + size / 2, at[4] + gap + length },
+        down = { x - size / 2, at[2] - LABEL * k - gap - length, x + size / 2, at[2] - LABEL * k - gap },
+        left = { at[1] - gap - length, y - size / 2, at[1] - gap, y + size / 2 },
+        right = { at[3] + gap, y - size / 2, at[3] + gap + length, y + size / 2 },
+    }
+    local width, height = Num(Call(UIParent.GetWidth, UIParent)) or 0, Num(Call(UIParent.GetHeight, UIParent)) or 0
+    local hud = boxOf(ns.root)
+    local best, bestCost
+    for _, side in ipairs(SIDES) do
+        local box, cost = boxes[side], 0
+        if box[1] < 0 or box[2] < 0 or box[3] > width or box[4] > height then cost = 10 end
+        if hud and overlap(box, hud) then cost = cost + 4 end
+        for _, kinds in pairs(marks) do
+            for _, other in pairs(kinds) do
+                local there = other ~= mark and other:IsShown() and boxOf(other)
+                if there and overlap(box, there) then cost = cost + 1 end
+            end
+        end
+        if not best or cost < bestCost then best, bestCost = side, cost end
+    end
+    return best, boxes[best], size, gap
+end
+
+local function choiceButton(i)
+    local button = list.buttons[i]
+    if button ~= nil then return button end
+    button = secureButton(list)
+    if not button then return nil end
+    button:SetFrameLevel(list:GetFrameLevel() + 2)
+    button.art = UI.Icon(button, 20)
+    button.art:SetPoint("CENTER", button, "CENTER", 0, 0)
+    ns.Method(button.art.cd, "Hide")
+    button:HookScript("OnEnter", function(self)
+        self.art:SetBorderColor(1, 1, 1, 1)
+        local mark = list.mark
+        if not (mark and GameTooltip) then return end
+        GameTooltip:SetOwner(self, (list.side == "up" or list.side == "down") and "ANCHOR_RIGHT" or "ANCHOR_TOP")
+        if not pcall(GameTooltip.SetItemByID, GameTooltip, self.item) then GameTooltip:SetText(ns.trinkets.Name(self.item)) end
+        GameTooltip:AddLine(mark.slot == 16 and L.COATING_TIP_MH or L.COATING_TIP_OH, 0.6, 1, 0.75, true)
+        GameTooltip:AddLine(L.COATING_TIP_KEEP, 0.7, 0.7, 0.7, true)
+        GameTooltip:Show()
+    end)
+    button:HookScript("OnLeave", function(self)
+        self.paint()
+        if GameTooltip then GameTooltip:Hide() end
+    end)
+    -- Either click makes it the usual one; the left one has also put it on.
+    button:HookScript("OnClick", function(self, which, down)
+        local mark = list.mark
+        if down or not mark or not mayTouch() then return end
+        memoryOf(mark.slot)[mark.kind] = self.value
+        if which == "LeftButton" then
+            if GameTooltip then GameTooltip:Hide() end
+            closeList()
+        end
+        update()
+    end)
+    list.buttons[i] = button
+    return button
+end
+
+local function openList(mark)
+    if not mayTouch() then return end
+    if not mark.choices or #mark.choices < 2 or not mark:IsShown() then return closeList() end      -- no choice to make
+    if not list then
+        list = CreateFrame("Frame", nil, holder)
+        list:Hide()
+        list:SetFrameLevel(holder:GetFrameLevel() + 40)
+        list.buttons = {}
+        local back = list:CreateTexture(nil, "BACKGROUND")
+        back:SetAllPoints()
+        back:SetColorTexture(0.05, 0.06, 0.08, 0.92)
+        UI.Border(list, 0, 0, 0, 1)
+        list:EnableMouse(true)
+        list:SetScript("OnUpdate", function(self, elapsed)
+            if not self.mark then return end
+            if mouseOn(self) or mouseOn(buttons[self.mark.slot][self.mark.kind]) then self.away = 0 return end
+            self.away = self.away + elapsed
+            if self.away >= LINGER then closeList() end
+        end)
+        reminders.list = list
+    end
+    local side, box, size, gap = sideFor(mark, #mark.choices)
+    if not side then return end
+    if list.mark and list.mark ~= mark then list.mark.tipAnchor = nil end
+    list.mark, list.side, list.away = mark, side, 0
+    mark.tipAnchor = TIP_OF[side]
+    local pad = gap / 2
+    list:ClearAllPoints()
+    list:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", box[1] - pad, box[2] - pad)
+    list:SetSize(box[3] - box[1] + 2 * pad, box[4] - box[2] + 2 * pad)
+    for i, choice in ipairs(mark.choices) do
+        local button = choiceButton(i)
+        if not button then break end
+        setItem(button, choice.item, mark.slot)
+        button.value = choice.value
+        -- The first one is the closest to the marker.
+        local along = (i - 0.5) * size + (i - 1) * gap
+        button:SetSize(size, size)
+        button:ClearAllPoints()
+        if side == "up" then button:SetPoint("CENTER", list, "BOTTOM", 0, pad + along)
+        elseif side == "down" then button:SetPoint("CENTER", list, "TOP", 0, -pad - along)
+        elseif side == "left" then button:SetPoint("CENTER", list, "RIGHT", -pad - along, 0)
+        else button:SetPoint("CENTER", list, "LEFT", pad + along, 0) end
+        local art = button.art
+        art:SetIconSize(size)
+        local picture = itemPicture(choice.item)
+        if not (picture and pcall(art.icon.SetTexture, art.icon, picture)) then
+            art.icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
+        end
+        local count = Num(Call((C_Item and C_Item.GetItemCount) or GetItemCount, choice.item))
+        art.label:SetText(count and count > 1 and tostring(count) or "")
+        button.paint = function()
+            if choice.item == mark.item then art:SetBorderColor(UI.ThemeAccent()) else art:SetBorderColor(0, 0, 0, 1) end
+        end
+        if not mouseOn(button) then button.paint() end
+        button:Show()
+    end
+    for i = #mark.choices + 1, #list.buttons do list.buttons[i]:Hide() end
+    list:Show()
+end
+
 local function buttonFor(mark)
     local button = buttons[mark.slot][mark.kind]
     if button ~= nil then return button end
@@ -427,26 +611,19 @@ local function buttonFor(mark)
         ns.Method(holder, "SetFrameStrata", ns.Method(ns.root, "GetFrameStrata"))
         reminders.holder = holder
     end
-    local ok, made = pcall(CreateFrame, "Button", nil, holder, "SecureActionButtonTemplate")
-    if not ok or not made then
+    button = secureButton(holder)
+    if not button then
         buttons[mark.slot][mark.kind] = false           -- a reminder without the click
         return false
     end
-    button = made
-    button:Hide()
-    -- Both: which one counts is the game's own setting, unless told here.
-    button:RegisterForClicks("AnyUp", "AnyDown")
-    button:SetAttribute("useOnKeyDown", false)
-    button:SetAttribute("type1", "item")
-    button:SetAttribute("target-slot", mark.slot)
     button:SetFrameLevel((Num(ns.Method(mark, "GetFrameLevel")) or 1) + 20)
-    hover(button, mark)
+    hover(button, mark, openList)
     -- Right click: another poison, or another stone, from now on.
     button:HookScript("OnClick", function(_, which, down)
         if which ~= "RightButton" or down or not mark.next or not mayTouch() then return end
         memoryOf(mark.slot)[mark.kind] = mark.next.value
         update()
-        if mark.over then tooltip(button, mark) end
+        if mark.hovered then tooltip(button, mark) end
     end)
     buttons[mark.slot][mark.kind] = button
     if not reminders.driven and RegisterStateDriver then
@@ -475,10 +652,7 @@ local function cover(mark, on)
     button:SetSize((size + 2) * k, (size + LABEL) * k)
     button:ClearAllPoints()
     button:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x * k, (y - LABEL / 2) * k)
-    if button.item ~= mark.item then
-        button.item = mark.item
-        button:SetAttribute("item", "item:" .. mark.item)
-    end
+    setItem(button, mark.item, mark.slot)
     button:Show()
 end
 
@@ -490,6 +664,9 @@ local function coverAll()
             local mark = marks[hand][kind]
             cover(mark, open and mark:IsShown() and mark.item ~= nil)
         end
+    end
+    if list and list.mark then
+        if open and list.mark:IsShown() then openList(list.mark) else closeList() end
     end
 end
 
@@ -509,12 +686,15 @@ local function missing()
             learn(hand, list)
             local poison, stone = timeLeft(list, "poison"), timeLeft(list, "stone")
             if level >= MIN_LEVEL and (not poison or (poison ~= true and poison < LOW_MS)) then
-                local item, following = pick("poison", hand)
-                wanted.poison[hand] = { picture = ns.PoisonPicture(hand), item = item, next = following, low = poison ~= nil }
+                local item, following, list = pick("poison", hand)
+                wanted.poison[hand] = { picture = ns.PoisonPicture(hand), item = item, next = following, choices = list,
+                    low = poison ~= nil }
             end
             if stones and (not stone or (stone ~= true and stone < LOW_MS)) then
-                local item, following = pick("stone", hand, subclass)
-                if item then wanted.stone[hand] = { picture = itemPicture(item), item = item, next = following, low = stone ~= nil } end
+                local item, following, all = pick("stone", hand, subclass)
+                if item then
+                    wanted.stone[hand] = { picture = itemPicture(item), item = item, next = following, choices = all, low = stone ~= nil }
+                end
             end
         end
     end
@@ -552,7 +732,7 @@ function update()
                 shown[#shown + 1] = mark
             else
                 mark:Hide()
-                mark.item, mark.offer, mark.next, mark.over = nil, nil, nil, nil
+                mark.item, mark.offer, mark.next, mark.choices, mark.hovered = nil, nil, nil, nil, nil
             end
         end
     end

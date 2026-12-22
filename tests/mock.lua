@@ -155,6 +155,18 @@ function impl:GetCenter() local l, b, w, h = rect(self) return l + w / 2, b + h 
 function impl:GetNumPoints() return #self.__points end
 function impl:EnableMouse(on) self.__mouse = on and true or false end
 function impl:EnableMouseWheel(on) self.__wheel = on and true or false end
+-- M.mouse: the frame under the cursor (and so are the ones it sits in).
+function impl:IsMouseOver()
+    local f = M.mouse
+    while f do if f == self then return true end f = f.__parent end
+    return false
+end
+function M.point(frame)
+    local old = M.mouse
+    if old and old.__scripts.OnLeave then old.__scripts.OnLeave(old) end
+    M.mouse = frame
+    if frame and frame.__scripts.OnEnter then frame.__scripts.OnEnter(frame) end
+end
 function impl:IsMouseEnabled() return self.__mouse or false end
 function impl:GetParent() return self.__parent end
 function impl:GetStatusBarTexture() self.__fill = self.__fill or newWidget("Texture", self) return self.__fill end

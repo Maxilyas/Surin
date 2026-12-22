@@ -6,6 +6,7 @@ dofile(TESTDIR .. "/mock.lua")
 local M = MOCK
 for _, id in ipairs({ 11294, 31016, 6774, 1769 }) do M.player.known[id] = true end
 SurinCharDB = { welcomed = true }
+function M.impl:SetColorTexture(r, g, b) self.__rgb = ("%.2f %.2f %.2f"):format(r, g, b) end
 local ns = {}
 for line in io.lines(ADDONDIR .. "/Surin.toc") do
     line = line:gsub("\r", "")
@@ -40,6 +41,9 @@ local INSTANT6, DEADLY5, DENSE, CRUSADER = 625, 2630, 1643, 1900
 M.weaponTypes = { [12345] = 7, [23456] = 15 }          -- a sword and a dagger
 M.player.coatings = {}
 expect("bare weapons, no stone carried: only the poisons", "poison:main poison:off")
+local RED, WHITE, ORANGE = "1.00 0.20 0.18", "1.00 1.00 1.00", "1.00 0.75 0.20"
+local function edge(mark) return mark.border[1].__rgb end
+check("red edges from the start", edge(marks[16].poison) == RED and edge(marks[17].poison) == RED, edge(marks[17].poison))
 M.bags[12404] = 6
 expect("Dense Sharpening Stones in the bags: the stones too", "poison:main poison:off stone:main stone:off")
 check("with the picture of that stone", marks[16].stone.icon.__texture == C_Item.GetItemIconByID(12404))
@@ -196,6 +200,83 @@ missing()
 check("only one poison: nothing to choose", marks[16].poison.next == nil and put(16, "poison", "RightButton") == nil and marks[16].poison.item == 8927)
 check("the best rank for the level", put(16, "poison") == "8927 on 16", USED)
 M.player.level, M.player.coatings = 60, {}
+
+-- The mouse over a marker: everything carried, to choose from -------------------------------
+M.items[8928] = nil
+M.bags = { [8928] = 3, [8927] = 9, [20844] = 4, [3776] = 1, [12404] = 5, [18262] = 1, [12643] = 4 }
+M.player.level, M.player.coatings, ns.db.coatingMemory = 60, {}, nil
+missing()
+check("nothing until the mouse comes", reminders.list == nil or not reminders.list:IsShown())
+M.point(button(16, "poison"))
+local list = reminders.list
+local function shownChoices()
+    local out = {}
+    for _, b in ipairs(list.buttons) do if b.__shown then out[#out + 1] = b.item end end
+    return table.concat(out, " ")
+end
+check("every poison carried, once each, best rank", list:IsShown() and shownChoices() == "8928 20844 3776", list and shownChoices())
+local function clear(f)          -- hides neither the HUD nor another marker
+    local ax, ay, aw, ah = M.rect(f)
+    local function hit(g) local bx, by, bw, bh = M.rect(g) return ax < bx + bw and bx < ax + aw and ay < by + bh and by < ay + ah end
+    if hit(ns.root) then return false end
+    for _, kinds in pairs(marks) do for _, mark in pairs(kinds) do if mark:IsShown() and hit(mark) then return false end end end
+    return ax >= 0 and ay >= 0
+end
+check("beside everything else", clear(list))
+M.advance(0.5)
+check("stays while the mouse is there", list:IsShown())
+check("white edge under the mouse, and nowhere else", edge(marks[16].poison) == WHITE and edge(marks[17].poison) == RED and edge(marks[16].stone) == RED)
+M.point(list.buttons[2])
+M.advance(0.5)
+check("and while it is on the list", list:IsShown())
+M.point(nil)
+M.advance(0.1)
+check("does not close at once", list:IsShown())
+M.advance(0.4)
+check("closes when the mouse has gone", not list:IsShown())
+M.point(button(17, "poison"))
+M.point(list.buttons[2])
+USED = nil
+M.secureClick(list.buttons[2])
+check("a click puts that one on that weapon", USED == "20844 on 17", USED)
+check("and closes the list", not list:IsShown())
+M.point(nil)
+M.player.coatings = {}
+missing()
+check("it is the usual one of that weapon from now on", marks[17].poison.item == 20844 and marks[16].poison.item == 8928)
+M.point(button(16, "poison"))
+USED = nil
+M.secureClick(list.buttons[3], "RightButton")
+check("right click: chosen without being put on", USED == nil and marks[16].poison.item == 3776 and list:IsShown())
+M.point(button(16, "stone"))
+check("the stones that fit this weapon", list.mark == marks[16].stone and shownChoices() == "18262 12404", shownChoices())
+check("beside the poisons too", clear(list))
+M.setCombat(true) M.advance(1)
+check("gone in a fight", not M.secureClick(list.buttons[1]))
+M.point(nil)
+M.setCombat(false) M.advance(1)
+check("and closed after it", not list:IsShown())
+missing()
+M.point(button(17, "stone"))
+M.bags[18262] = nil
+M.fire("BAG_UPDATE_DELAYED")
+check("one left: nothing to list", not list:IsShown() or shownChoices() == "", shownChoices())
+M.point(nil)
+M.bags[18262] = 1
+missing()
+M.point(button(17, "stone"))
+ns.db.locked = false ns.Fire("LOCK", false) M.advance(0.1)
+check("closed while the HUD is being moved", not list:IsShown())
+ns.db.locked = true ns.Fire("LOCK", true) M.point(nil) M.advance(1)
+ns.db.rowLayout.poisons = { mode = "column", x = -505, y = 300, perLine = 6 } ns.RequestRebuild() M.advance(0.1)
+missing()
+M.point(button(16, "stone"))
+check("a column in the corner of the screen: still beside, still on screen", list:IsShown() and clear(list), list.side)
+M.point(nil) M.advance(1)
+ns.db.rowLayout.poisons = { mode = "stack" } ns.RequestRebuild() M.advance(0.1)
+ns.db.coatingMemory = nil
+M.bags = { [12404] = 5, [18262] = 1, [8928] = 3 }
+missing()
 
 -- In a fight the game locks these buttons: they are never touched, nor clickable.
 missing()
