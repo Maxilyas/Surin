@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.1
+
+- Welcome page: a new rogue, who knows almost no spell, now sees what each model gives, with example icons. The three used to look nearly the same, with an empty box. It also waits for the end of the opening cinematic.
+- Kick and the target's cast bar follow a cast that becomes impossible to interrupt, or possible again, before it ends.
+- `/surin diag` tells how the last cast of the target was sorted.
+
 ## 1.7.0
 
 - New options window. Your HUD is drawn in it: click a part (energy, rotation, target's cast...) and everything about it opens beside it: shown or not, size, place, icons, alerts. The drawing can be shown at rest, in combat with its highlights, or stealthed. No setting was removed and yours are kept.

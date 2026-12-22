@@ -131,6 +131,14 @@ M.target.cast = true
 M.fire("UNIT_SPELLCAST_START", "target")
 M.advance(0.3)
 check("next cast can be interrupted: lit again", lit(kick.interruptHalo.halo.parts) == 12 and M.visibleAlpha(bar.dull) == 0)
+M.target.cast = "protected"
+M.fire("UNIT_SPELLCAST_NOT_INTERRUPTIBLE", "target")
+M.advance(0.2)
+check("protected in the middle of the cast: Kick goes out", lit(kick.interruptHalo.halo.parts) == 0 and M.visibleAlpha(bar.dull) > 0.9)
+M.target.cast = true
+M.fire("UNIT_SPELLCAST_INTERRUPTIBLE", "target")
+M.advance(0.2)
+check("open again: Kick lights up again", lit(kick.interruptHalo.halo.parts) == 12 and M.visibleAlpha(bar.dull) == 0)
 ns.db.glow.interrupt = false
 M.advance(0.2)
 check("the alert can be switched off", lit(kick.interruptHalo.halo.parts) == 0)

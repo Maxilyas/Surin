@@ -221,6 +221,13 @@ ns.Listen("DIAG", function()
         return n > 0 and (" (" .. n .. " per line)") or ""
     end
     ns.Print("Opacity scale for hidden yes/no: " .. tostring(UI.opaqueAlpha or "not used yet"))
+    local cast = ns.modules.castbar and ns.modules.castbar.last
+    if cast then
+        ns.Print("Last target cast: cannot be interrupted=" .. (cast.hidden and "hidden" or tostring(cast.value))
+            .. "  sorted by the game=" .. tostring(cast.decided and true or false))
+    else
+        ns.Print("Last target cast: none yet")
+    end
     ns.Print("Weapons: dagger=" .. tostring(ns.daggers and true or false) .. "  poison leaves a debuff=" .. tostring(ns.poisonLasts))
     ns.Print("Rows: main=" .. placeText("main") .. perLine("main") .. "  util=" .. placeText("util") .. perLine("util")
         .. "  items=" .. placeText("items") .. perLine("items"))

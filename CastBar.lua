@@ -88,7 +88,10 @@ local function refresh()
             f:SetBarColor(DULL[1], DULL[2], DULL[3])
         end
         -- Grey bar over the red one for a cast that cannot be interrupted.
-        if not UI.ShowFromBoolean(f.dull, protected, true, false) then f.dull:SetAlpha(0) end
+        local decided = UI.ShowFromBoolean(f.dull, protected, true, false)
+        if not decided then f.dull:SetAlpha(0) end
+        -- For /surin diag: how the last cast was sorted.
+        castbar.last = { hidden = ns.IsSecret(protected), value = ns.Bool(protected), decided = decided }
         if not f.shownNow then
             f.shownNow = true
             f:SetAlpha(1)
@@ -134,6 +137,7 @@ ns.Listen("INIT", function()
         "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED",
         "UNIT_SPELLCAST_DELAYED", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP",
         "UNIT_SPELLCAST_CHANNEL_UPDATE", "UNIT_SPELLCAST_SUCCEEDED",
+        "UNIT_SPELLCAST_INTERRUPTIBLE", "UNIT_SPELLCAST_NOT_INTERRUPTIBLE",      -- it can change during the cast
     }) do
         ns.OnUnit(event, "target", refresh)
     end

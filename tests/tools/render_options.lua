@@ -54,6 +54,11 @@ M.player.equipped = { [13] = 19024, [14] = false }
 M.items = { [19024] = { name = "Bijou", spell = 9001 }, [13446] = { name = "Potion", spell = 9002 },
     [14530] = { name = "Bandage", spell = 9003 } }
 M.bags = { [13446] = 5, [14530] = 12 }
+if scene == "welcome-new" then               -- a rogue who starts out
+    M.player.known, M.player.talents, M.noTraits, M.player.level = {}, {}, true, 1
+    M.bags, M.player.equipped = {}, { [13] = false, [14] = false }
+    know({ 1752, 2098, 1784 })
+end
 local NAMES = { [6774] = "Débiter", [1329328] = "Venin", [11275] = "Rupture", [11290] = "Garrot", [1769] = "Coup de pied",
     [11286] = "Suriner", [8643] = "Aiguillon perfide", [2094] = "Cécité", [5277] = "Évasion", [11305] = "Sprint", [25302] = "Feinte",
     [438040] = "Rediriger", [1725] = "Distraction", [1787] = "Camouflage", [1329549] = "Shank", [14251] = "Riposte",
@@ -84,7 +89,7 @@ local function clickValue(value) M.click(find(function(f) return rawget(f, "valu
 local function clickIcon(id)
     M.click(find(function(f) return rawget(f, "entry") and rawget(f, "entry").itemID == id end)) M.advance(0.1)
 end
-if scene == "welcome" or scene == "welcome-combat" then
+if scene:find("welcome") then
     M.advance(6)
     if scene == "welcome-combat" then
         M.click(find(function(f) return rawget(f, "text") and f.text.__text == ns.L.WELCOME_COMBAT end))

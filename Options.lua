@@ -758,13 +758,14 @@ local function buildWelcome(frame)
     local page = C.NewPage()
     local title = C.Label(frame, 24, COLORS.text, "WELCOME_TITLE")
     title:SetPoint("TOPLEFT", frame, "TOPLEFT", 30, -24)
-    local intro = C.Label(frame, 13, COLORS.soft, "WELCOME_TEXT")
+    local intro = C.Label(frame, 13, COLORS.soft)
     intro:SetPoint("TOPLEFT", frame, "TOPLEFT", 30, -56)
 
     local gap = 16
     local cardWidth = (WIDTH - 60 - 2 * gap) / 3
     local stageHeight = 240
     local combat = false
+    local drawings = {}
     for i, model in ipairs(MODELS) do
         local b = CreateFrame("Button", nil, frame)
         b:SetSize(cardWidth, stageHeight + 84)
@@ -782,6 +783,7 @@ local function buildWelcome(frame)
         flat:SetPoint("BOTTOMRIGHT", ground, "BOTTOMRIGHT", 0, 0)
         local drawing = Preview.New(ground, cardWidth - 8, stageHeight - 8, { zoom = 1 })
         drawing.frame:SetPoint("CENTER", ground, "CENTER", 0, 0)
+        drawings[i] = drawing
         local name = C.Label(b, 16, COLORS.text, "MODEL_" .. model.key)
         name:SetPoint("TOPLEFT", ground, "BOTTOMLEFT", 16, -12)
         local text = C.Label(b, 12, COLORS.soft, "MODELTEXT_" .. model.key)
@@ -806,6 +808,12 @@ local function buildWelcome(frame)
             drawing:Draw({ modules = model.on, state = combat and "combat" or "rest", calm = not combat })
         end)
     end
+
+    page:Add(function()
+        local sampled = false
+        for _, drawing in ipairs(drawings) do sampled = sampled or drawing.sampled end
+        intro:SetText(sampled and L.WELCOME_SAMPLES or L.WELCOME_TEXT)
+    end)
 
     -- The few settings worth choosing at once
     local quick = CreateFrame("Frame", nil, frame)
@@ -1095,6 +1103,11 @@ end)
 local waited = 0
 ns.Every(1, "welcome", function()
     if ns.db.welcomed then return end
+    -- A new character starts with a cinematic: the game hides its interface.
+    if ns.Bool(ns.Call(UIParent.IsVisible, UIParent)) == false then
+        waited = 0
+        return
+    end
     waited = waited + 1
     if waited < 4 or not ns.CanLayout() or ns.state.combat then return end
     ns.db.welcomed = true

@@ -87,6 +87,10 @@ local function onHud(rowName, key) return (" " .. keys(rowName) .. " "):find(" "
 M.fire("PLAYER_LOGIN")
 M.advance(1)
 check("nothing opens right at login", SurinOptions == nil)
+UIParent:Hide()                              -- the cinematic of a new character
+M.advance(20)
+check("nothing opens during the cinematic", SurinOptions == nil)
+UIParent:Show()
 M.advance(5)
 check("welcome page opens by itself for a new character", SurinOptions ~= nil and SurinOptions:IsShown()
     and byText(ns.L.MODEL_essential) ~= nil)
