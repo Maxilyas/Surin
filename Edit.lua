@@ -252,8 +252,8 @@ end
 -- Handles of the detached icon rows: drag = move the row, right-click =
 -- row / column, wheel = icon size, shift + wheel = icons per line.
 ---------------------------------------------------------------------------
-local ROW_KEYS = { "main", "util", "items" }
-local ROW_SIZES = { main = { 20, 56 }, util = { 16, 48 }, items = { 16, 48 } }
+local ROW_KEYS = { "main", "util", "items", "poisons" }
+local ROW_SIZES = { main = { 20, 56 }, util = { 16, 48 }, items = { 16, 48 }, poisons = { 16, 40 } }
 local rowHandles = {}
 
 -- Saves where a dragged row was dropped: its top-left corner, from the
@@ -264,6 +264,7 @@ local function saveRowPlace(row)
     local rtop = root:GetTop()
     if not (left and top and rx and rtop) then return end
     local layout = ns.RowLayout(row.key)
+    if layout.mode ~= "row" then layout.mode = "column" end        -- dragged out of the HUD
     layout.x = math.floor(left - rx + 0.5)
     layout.y = math.floor(top - rtop + 0.5)
 end
@@ -336,10 +337,11 @@ local function rowHandle(row)
     return h
 end
 
+-- The reminders stand beside the HUD: their handle is always there.
 local function showRowHandles(want)
     for _, key in ipairs(ROW_KEYS) do
         local row = ns.modules[key]
-        local show = want and row and row.enabled and row.detached and row.frame and row.frame:IsShown()
+        local show = want and row and row.enabled and (row.detached or key == "poisons") and row.frame and row.frame:IsShown()
         if show then
             local h = rowHandle(row)
             h:ClearAllPoints()

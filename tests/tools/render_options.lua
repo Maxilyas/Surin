@@ -108,6 +108,10 @@ else
         clickPart("main") clickValue(true) clickIcon("coldBlood")
     elseif scene == "items" then clickPart("items")
     elseif scene == "tiles" then clickPart("tiles")
+    elseif scene == "reminders-row" then
+        ns.db.rowLayout.poisons = { mode = "row", x = -210, y = 90 }
+        ns.db.sizes.poisons = 28
+        ns.RequestRebuild() clickPart("poisons") clickValue("rest")
     elseif scene == "weapons" then ns.trinkets.Skip(18820) clickPart("poisons") clickValue("rest")
     elseif scene == "combo" then clickPart("combo")
     elseif scene == "energy" then clickPart("energy") clickValue("rest")

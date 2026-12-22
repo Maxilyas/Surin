@@ -326,7 +326,66 @@ local function newAuraContainer(parent)
     return box
 end
 
-local TEMPLATES = { CooldownFrameTemplate = true, CustomAuraContainerTemplate = true, DisableUntrustedLayoutScriptsTemplate = true }
+---------------------------------------------------------------------------
+-- Secure buttons. In a fight (or when the test says so) the game refuses to
+-- show, hide, move, size or set up such a button, the frames it sits in and
+-- the ones it is anchored to: refusals are listed in M.blocked.
+---------------------------------------------------------------------------
+M.blocked, M.secure, M.drivers = {}, {}, {}
+local function within(frame, top)
+    while frame do
+        if frame == top then return true end
+        frame = frame.__parent
+    end
+    return false
+end
+local function isProtected(frame)
+    if frame == UIParent then return false end
+    for _, button in ipairs(M.secure) do
+        if within(button, frame) then return true end
+        local up = button
+        while up and up ~= UIParent do
+            for _, p in ipairs(up.__points) do
+                if type(p[2]) == "table" and p[2] ~= UIParent and within(p[2], frame) then return true end
+            end
+            up = up.__parent
+        end
+    end
+    return false
+end
+for _, name in ipairs({ "Show", "Hide", "SetShown", "SetPoint", "ClearAllPoints", "SetAllPoints", "SetSize", "SetWidth", "SetHeight",
+    "SetScale", "SetAttribute", "SetFrameLevel", "SetFrameStrata", "EnableMouse", "SetParent", "RegisterForClicks" }) do
+    local plain = impl[name] or function() end
+    impl[name] = function(self, ...)
+        if #M.secure > 0 and (M.combat or M.protectedBlocked) and isProtected(self) then
+            M.blocked[#M.blocked + 1] = name
+            return
+        end
+        return plain(self, ...)
+    end
+end
+local plainAttribute = impl.SetAttribute
+function impl:SetAttribute(name, value)
+    local before = #M.blocked
+    plainAttribute(self, name, value)
+    if #M.blocked == before then self.__attributes = self.__attributes or {} self.__attributes[name] = value end
+end
+function RegisterStateDriver(frame, state, rule)
+    assert(state == "visibility" and rule == "[combat] hide; show")
+    M.drivers[#M.drivers + 1] = frame
+end
+-- A real click on one: the item is used, then the weapon is chosen.
+function M.secureClick(button, which)
+    local up = button
+    while up do if not up.__shown then return false end up = up.__parent end
+    local a = button.__attributes or {}
+    if (which or "LeftButton") == "LeftButton" and a.type1 == "item" and M.onUse then
+        M.onUse(tonumber(a.item:match("^item:(%d+)$")), a["target-slot"])
+    end
+    return true
+end
+
+local TEMPLATES = { SecureActionButtonTemplate = true, CooldownFrameTemplate = true, CustomAuraContainerTemplate = true, DisableUntrustedLayoutScriptsTemplate = true }
 function CreateFrame(kind, name, parent, template)
     assert(type(kind) == "string", "CreateFrame: kind")
     if template then
@@ -338,7 +397,12 @@ function CreateFrame(kind, name, parent, template)
         if M.noAuraContainer then error("Unknown frame type: AuraContainer", 2) end
         return newAuraContainer(parent)
     end
-    return newWidget(kind, parent, name)
+    local made = newWidget(kind, parent, name)
+    if template == "SecureActionButtonTemplate" then
+        if M.noSecure then error("CreateFrame: refused", 2) end
+        M.secure[#M.secure + 1] = made
+    end
+    return made
 end
 function CreateFont(name) local f = newWidget("Font", nil, name) return f end
 function CreateColor(r, g, b, a) return { r = r, g = g, b = b, a = a } end
@@ -665,6 +729,7 @@ function M.advance(seconds, step)
 end
 function M.setCombat(on)
     M.combat = on
+    for _, frame in ipairs(M.drivers) do frame.__shown = not on end
     M.fire(on and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
 end
 function M.cast(id, cooldown)

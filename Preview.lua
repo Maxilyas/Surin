@@ -753,29 +753,40 @@ function PreviewMixin:Draw(view)
         end
     end
 
-    -- Left of the energy bar: the reminders between fights.
+    -- Left of the energy bar, or where they were moved: the reminders
+    -- between fights.
+    local aside
     if wanted("poisons") then
-        local part, size = self:Part("poisons"), 20
+        local part, size, layout = self:Part("poisons"), sizes.poisons, ns.RowLayout("poisons")
         local resting = view.state ~= "combat" or view.calm
         local pictures = { ns.PoisonPicture() or QUESTION }
         if ns.db.stones ~= "never" then pictures[2] = ns.StonePicture() or QUESTION end
         local trinket = ns.db.trinkets ~= "never" and ns.TrinketPicture()
         if trinket then pictures[#pictures + 1] = trinket end
+        local icons = {}
         for i, texture in ipairs(pictures) do
             local b = nextIcon(self, part)
+            icons[i] = b
             paintIcon(b, { itemID = "poisons", texture = texture }, size,
                 { gray = not resting, dim = resting and 1 or 0.45, edge = resting and (texture == trinket and { UI.ThemeAccent() } or RED) or nil })
-            b:ClearAllPoints()
-            b:SetPoint("TOPLEFT", part, "TOPLEFT", 0, -(i - 1) * (size + 4))
             b:EnableMouse(false)
         end
-        self:Put(part, -width / 2 - 8 - size, -(energyY or 0) - sizes.energy / 2 + size / 2, size, #pictures * (size + 4) - 4)
-        finish(part)
+        local perLine, row = layout.mode ~= "stack" and perLineOf(layout) or 0, layout.mode == "row"
+        local w, h = UI.Grid(part, icons, size, 4, perLine > 0 and perLine or #icons, not row)
+        if layout.mode ~= "stack" and type(layout.x) == "number" and type(layout.y) == "number" then
+            aside = { x = layout.x, y = layout.y, w = w, h = h, place = function(px, py)
+                self:Put(part, px, py, w, h)
+                finish(part)
+            end }
+        else
+            self:Put(part, -width / 2 - 8 - w, -(energyY or 0) - sizes.energy / 2 + size / 2, w, h)
+            finish(part)
+        end
     end
 
     -- What stands on its own: detached rows, and icons dropped anywhere.
     -- entry: x, y (top-left corner from the HUD's top centre), w, h, place.
-    local apart = {}
+    local apart = { aside }
     for _, d in ipairs(detached) do
         local size, part = d.size, d.part
         local w, h = size, size

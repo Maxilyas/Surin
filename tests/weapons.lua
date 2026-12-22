@@ -28,7 +28,7 @@ local function missing()
         for _, hand in ipairs({ 16, 17 }) do
             local want = ns.modules.poisons.wanted[kind][hand]
             assert((want ~= nil) == marks[hand][kind]:IsShown())
-            if want then out[#out + 1] = kind .. ":" .. (hand == 16 and "main" or "off") .. (want[2] and "!" or "") end
+            if want then out[#out + 1] = kind .. ":" .. (hand == 16 and "main" or "off") .. (want.low and "!" or "") end
         end
     end
     return table.concat(out, " ")
@@ -109,6 +109,121 @@ M.restricted = true
 expect("hidden for a whole match: no guess", "")
 M.restricted = false
 
+-- A click puts it on: the game's own buttons, over the markers ------------------------
+local reminders = ns.modules.poisons
+local function button(hand, kind) return reminders.buttons[hand][kind] end
+local USED
+M.onUse = function(item, slot)
+    USED = item .. " on " .. slot
+    local hand, enchant, kind = slot - 16, nil, TEMPORARY
+    for _, stone in ipairs(ns.STONES) do if stone.item == item then enchant = stone.enchant end end
+    for _, poison in ipairs(ns.POISONS) do
+        for _, id in ipairs(poison.items) do if id == item then enchant, kind = poison.enchants[#poison.enchants], IMBUE end end
+    end
+    local list = M.player.coatings[hand] or {}
+    for i = #list, 1, -1 do if list[i][1] == kind then table.remove(list, i) end end
+    list[#list + 1] = { kind, enchant, 30 * MIN, 100 }
+    M.player.coatings[hand] = list
+end
+local function put(hand, kind, which) USED = nil return M.secureClick(button(hand, kind), which) and USED end
+M.weaponTypes = { [12345] = 7, [23456] = 15 }
+M.player.coatings = {}
+ns.db.coatingMemory = nil
+M.bags = { [12404] = 5 }
+missing()
+check("no poison carried: the reminder without a button", marks[16].poison:IsShown() and not (button(16, "poison") and button(16, "poison"):IsShown()))
+M.bags = { [12404] = 5, [18262] = 1, [8928] = 3, [20844] = 4 }
+missing()
+local function over(b, m)
+    local bx, by, bw, bh = M.rect(b)
+    local mx, my, mw, mh = M.rect(m)
+    return bx <= mx and by <= my and bx + bw >= mx + mw and by + bh >= my + mh and bw < mw + 6
+end
+check("a button over each marker", over(button(16, "poison"), marks[16].poison) and over(button(17, "poison"), marks[17].poison)
+    and over(button(16, "stone"), marks[16].stone) and over(button(17, "stone"), marks[17].stone))
+check("a right click does nothing", put(16, "poison", "RightButton") == nil)
+check("the first poison carried, on the main hand", put(16, "poison") == "8928 on 16", USED)
+expect("then it is no longer missing", "poison:off stone:main stone:off")
+check("a stone on the off hand", put(17, "stone") == "18262 on 17", USED)
+M.player.coatings = { [0] = { { IMBUE, DEADLY5, 25 * MIN }, { TEMPORARY, DENSE, 25 * MIN } }, [1] = { { IMBUE, 627, 25 * MIN }, { TEMPORARY, DENSE, 25 * MIN } } }
+expect("the player puts others on", "")
+M.player.coatings = {}
+missing()
+check("the usual ones are offered again, best rank carried", put(16, "poison") == "20844 on 16" and put(17, "poison") == "20844 on 17"
+    and put(16, "stone") == "12404 on 16", USED)
+M.player.coatings = { [0] = { { IMBUE, INSTANT6, 25 * MIN } }, [1] = { { IMBUE, DEADLY5, 25 * MIN } } }
+missing()
+M.player.coatings = {}
+missing()
+check("each hand its own", put(16, "poison") == "8928 on 16" and put(17, "poison") == "20844 on 17", USED)
+M.bags[20844] = nil
+M.player.coatings = {}
+missing()
+check("none left of the usual one: another", put(17, "poison") == "8928 on 17", USED)
+M.items[8928] = { name = "Instant VI", minLevel = 60 }
+M.player.level, M.bags[8927], M.player.coatings = 58, 2, {}
+missing()
+check("the best rank for the level", put(16, "poison") == "8927 on 16", USED)
+M.player.level, M.player.coatings = 60, {}
+
+-- In a fight the game locks these buttons: they are never touched, nor clickable.
+missing()
+local places = #M.blocked
+M.setCombat(true) M.advance(3)
+check("gone in a fight", not put(16, "poison") and USED == nil)
+ns.RequestRebuild() M.advance(1)
+M.setCombat(false)
+check("nothing was tried that the game refuses", #M.blocked == places and places == 0, table.concat(M.blocked, " "))
+missing()
+check("back after it", put(16, "poison") == "8928 on 16")
+M.player.coatings = {}
+missing()
+M.protectedBlocked = true
+M.player.coatings = { [0] = { { IMBUE, INSTANT6, 25 * MIN } } }
+missing()
+check("nor in a match where the game says no", #M.blocked == 0, table.concat(M.blocked, " "))
+M.protectedBlocked = false
+missing()
+check("done as soon as it is allowed", not button(16, "poison"):IsShown() and button(17, "poison"):IsShown())
+ns.db.alphaIdle = 0 ns.Fire("VISIBILITY")
+check("no invisible button under a hidden HUD", not button(17, "poison"):IsShown())
+ns.db.alphaIdle = 0.45 ns.Fire("VISIBILITY")
+
+-- Moved with the mouse ---------------------------------------------------------------------
+M.player.coatings = {}
+ns.db.locked = false ns.Fire("LOCK", false) M.advance(0.1)
+local handle = ns.Edit.RowHandles.poisons
+local count = 0
+for _, kinds in pairs(marks) do for _, mark in pairs(kinds) do if mark:IsShown() then count = count + 1 end end end
+check("moving the HUD: a handle, and everything that could be there", handle and handle:IsShown() and count == 5, count)
+check("no click meanwhile", not button(16, "poison"):IsShown())
+local function left(f) return (M.rect(f)) end
+local before = { M.rect(reminders.frame) }
+M.click(handle, "OnDragStart")
+M.cursor.x, M.cursor.y = 100 + before[3] / 2, 568 - before[4] / 2          -- its middle: top-left corner at 100, 568
+M.click(handle, "OnDragStop")
+M.advance(0.2)
+local x, y, w, h = M.rect(reminders.frame)
+check("dropped there, same shape", x == 100 and y + h == 568 and w == before[3] and h == before[4], table.concat({ x, y + h, w, h }, " "))
+check("main hand on the left", left(marks[16].poison) < left(marks[17].poison))
+ns.db.locked = true ns.Fire("LOCK", true) ns.RequestRebuild() M.advance(0.1)
+missing()
+check("the buttons follow", over(button(16, "poison"), marks[16].poison) and left(marks[16].poison) == 100)
+ns.db.rowLayout.poisons.mode = "row" ns.RequestRebuild() M.advance(0.1)
+local _, rowY = M.rect(marks[16].poison)
+local _, rowY2 = M.rect(marks[17].stone)
+check("as a line", rowY == rowY2 and left(marks[17].stone) > left(marks[16].stone))
+ns.db.rowLayout.poisons.mode, ns.db.rowLayout.poisons.perLine = "column", 4 ns.RequestRebuild() M.advance(0.1)
+check("one above the other", left(marks[17].stone) == left(marks[16].poison))
+ns.db.sizes.poisons = 30 ns.RequestRebuild() M.advance(0.1)
+check("larger", marks[16].poison:GetWidth() == 30 and over(button(17, "stone"), marks[17].stone))
+local text = ns.ExportSettings()
+ns.ImportSettings(text)
+check("place and size are in the text to share", ns.db.rowLayout.poisons.mode == "column" and ns.db.rowLayout.poisons.perLine == 4 and ns.db.sizes.poisons == 30)
+check("not what the player puts on the weapons", type(ns.db.coatingMemory) == "table" and not text:find("coating"))
+ns.db.rowLayout.poisons, ns.db.sizes.poisons = { mode = "stack" }, 20 ns.RequestRebuild() M.advance(0.1)
+check("back in the HUD: main hand next to the bar", left(marks[16].poison) > left(marks[17].poison))
+
 -- An older function that only sees one of them
 M.player.coatings = nil
 M.player.poisons = { true, false }
@@ -125,6 +240,10 @@ SlashCmdList["SURIN"]("diag")
 local lines = table.concat(M.log, "\n")
 check("diag: what the game says of each weapon", lines:find("stone(type 2, id 1643, 25 min, 0 charges) + poison(type 3, id 625, 20 min, 115 charges)", 1, true) ~= nil
     and lines:find("Off hand: weapon type 15, nothing on it", 1, true) ~= nil, lines)
+
+check("diag: the buttons", lines:find("Reminders: stack  click: poison ", 1, true) ~= nil and lines:find("in combat=true", 1, true) ~= nil, lines)
+SurinCharDB.coatingMemory = "x"
+expect("a damaged memory does no harm", missing())
 
 local n = 0
 for tag, err in pairs(ns.errors) do n = n + 1 print("  ERROR " .. tag .. ": " .. err) end

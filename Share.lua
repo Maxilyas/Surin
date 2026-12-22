@@ -288,9 +288,10 @@ function ns.ImportSettings(text)
 
     local db = ns.db
     local previous, language, moved, memory = ns.ExportSettings(), db.language, db.trinketsMoved, db.trinketMemory
+    local coatings = db.coatingMemory
     for key in pairs(db) do db[key] = nil end
     for key, value in pairs(fresh) do db[key] = value end
     db.language, db.trinketsMoved, db.welcomed, db.previous = language, moved, true, previous
-    db.trinketMemory = memory
+    db.trinketMemory, db.coatingMemory = memory, coatings
     return true
 end

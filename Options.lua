@@ -473,7 +473,7 @@ end
 ---------------------------------------------------------------------------
 local SIZE_RANGE = {
     buffs = { 14, 40 }, tiles = { 20, 56 }, combo = { 6, 24 }, energy = { 8, 32 }, swing = { 3, 14 },
-    main = { 20, 56 }, util = { 16, 48 }, items = { 16, 48 }, castbar = { 8, 24 },
+    main = { 20, 56 }, util = { 16, 48 }, items = { 16, 48 }, castbar = { 8, 24 }, poisons = { 16, 40 },
 }
 local MAX_PER_LINE = 20
 
@@ -559,15 +559,16 @@ local function buildPart(parent, key)
         end), 10, nil, ns.trinkets.AnySkipped)
     end
 
-    if key == "main" or key == "util" or key == "items" then
+    if key == "main" or key == "util" or key == "items" or key == "poisons" then
         column:Add(placeBlock(page, frame, key), 16)
         local help = note(frame, SIDE, "PLACE_HELP")
-        column:Add(help, 8, help.Fit, function() return ns.RowLayout(key).mode ~= "stack" end)
+        column:Add(help, 8, help.Fit, function() return key == "poisons" or ns.RowLayout(key).mode ~= "stack" end)
         column:Add(C.Stepper(page, frame, SIDE,
             function() return ns.RowLayout(key).mode == "column" and L.PER_COLUMN or L.PER_LINE end,
             function() return tonumber(ns.RowLayout(key).perLine) or 0 end,
             function(v) ns.RowLayout(key).perLine = v apply() end, 0, MAX_PER_LINE,
-            function(v) return v > 0 and tostring(v) or L.AUTO end), 10)
+            function(v) return v > 0 and tostring(v) or L.AUTO end), 10, nil,
+            function() return key ~= "poisons" or ns.RowLayout(key).mode ~= "stack" end)
     end
 
     if ICON_PARTS[key] then column:Add(iconBlock(page, frame, key), 16) end

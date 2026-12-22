@@ -4,7 +4,9 @@
 
 - Trinket to change, with the reminders between fights: once a trinket is used and has more than a minute to wait, Surin offers another one that is ready in your bags; click it to put it on. As soon as the first one is ready again, it is offered back.
 - No list to fill in: if you put another trinket on yourself, even a passive one, Surin remembers it and offers it the next time. Right click a trinket to never see it offered again.
-- Click the reminders in `/surin` to limit this to dungeons and raids, or to switch it off. `/surin diag` lists your trinkets.
+- The poison and stone reminders can be clicked too: the click puts it on that weapon. Surin remembers which poison and which stone you use on each hand, and offers the same ones.
+- The reminders can be moved: "Move with the mouse" shows a handle on them. Click them in `/surin` for their size, a row or a column, and to limit the trinket to dungeons and raids or switch it off.
+- `/surin diag` lists your trinkets, and what a click on each reminder would use.
 
 ## 1.9.0
 
