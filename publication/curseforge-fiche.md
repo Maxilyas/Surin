@@ -3,7 +3,7 @@
 | Champ | Valeur proposée |
 |---|---|
 | Nom | Surin (si le nom est pris : Surin HUD) |
-| Résumé (anglais) | A ready-made Rogue HUD for WoW Forever: energy, combo points, swing timers, upkeep timers, cooldowns, key bindings and alerts, built from your talents. |
+| Résumé (anglais) | Keep your eyes on the fight: energy, combo points, timers, cooldowns and alerts, right under your character. Sets itself up from your talents, then click your HUD to make it yours. |
 | Jeu / type | World of Warcraft → Addons |
 | Catégories | Class (Rogue), Combat, Buffs & Debuffs |
 | Licence | MIT License |
@@ -15,6 +15,8 @@
 | Type de fichier | Beta pour le premier envoi, Release une fois validé en combat et en donjon |
 | Notes de version | la section la plus récente de `CHANGELOG.md` |
 
-## Captures d'écran
+## Images
 
-Dans `screenshots/` : le HUD (`hud-combat.png`) et les options (`options-*.png`), pris en version 1.3.2-beta1. Les captures des options sont à refaire : la fenêtre a changé en 1.7.0. Le mode édition reste à prendre.
+Galerie (onglet Images), dans l'ordre : le HUD en combat, les alertes, les trois modèles, cliquer sur son HUD, choisir ses icônes, placer ses rangées, taille et couleurs. Carrousel activé en haut de la page. Le GIF de combat se place dans la description, juste après le premier paragraphe. Les autres images de la description sont dans `images/` (840 px de large : l'éditeur refuse à partir de 850), à insérer là où le texte anglais les appelle (l'éditeur de CurseForge ne peut pas les prendre dans ce dépôt, qui est privé).
+
+Le dossier `screenshots/` garde les captures de la version 1.3.2-beta1 : celles des options (`options-*.png`) montrent l'ancienne fenêtre, à ne plus utiliser.
