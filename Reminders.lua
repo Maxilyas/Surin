@@ -205,9 +205,18 @@ local function paint(mark, want)
     paintEdge(mark)
 end
 
--- Places the markers shown, and gives the frame the size of the whole. In
+-- Where the player put this kind on its own (edit mode), or nil.
+local function ownPlace(kind)
+    local place = ns.GetPlace("reminder:" .. kind)
+    if type(place) == "table" and place.row == "free" and type(place.x) == "number" and type(place.y) == "number" then return place end
+    return nil
+end
+function ns.ReminderPlace(kind) return ownPlace(kind) end
+
+-- Places the markers shown, and gives the frame the size of the block. In
 -- the HUD: a line per kind, from the bar outwards. On its own: the same block
 -- (column), all in a line (row), or as many per line as the player wants.
+-- A kind taken out of the block stands where it was dropped.
 local function arrange(shown)
     local size, layout = ns.db.sizes.poisons, ns.RowLayout("poisons")
     local stepX, stepY = size + GAP, size + LABEL
@@ -215,20 +224,33 @@ local function arrange(shown)
     local corner = reminders.detached and "TOPLEFT" or "TOPRIGHT"
     local side = reminders.detached and 1 or -1
     local columns, lines, kind, line, column = 0, 0, nil, -1, 0
-    for i, mark in ipairs(shown) do
-        if perLine > 0 then
-            local along, across = (i - 1) % perLine, math.floor((i - 1) / perLine)
-            if layout.mode == "column" then line, column = along, across else line, column = across, along end
-        elseif reminders.detached and layout.mode == "row" then
-            line, column = 0, i - 1
-        elseif mark.kind ~= kind then
-            kind, line, column = mark.kind, line + 1, 0
-        else
-            column = column + 1
-        end
-        columns, lines = math.max(columns, column + 1), math.max(lines, line + 1)
+    local rank, seen = 0, {}
+    for _, mark in ipairs(shown) do
+        local place = ownPlace(mark.kind)
+        local nth = seen[mark.kind] or 0                 -- 0 for the first of its kind, 1 for the second
+        seen[mark.kind] = nth + 1
+        mark.place = place
+        mark.size = place and tonumber(place.size) or size
+        mark.placeShift = nth * (mark.size + GAP)
+        mark:SetIconSize(mark.size)
         mark:ClearAllPoints()
-        mark:SetPoint(corner, reminders.frame, corner, side * column * stepX, -line * stepY)
+        if place then
+            mark:SetPoint("CENTER", ns.root, "TOP", place.x + mark.placeShift, place.y)
+        else
+            if perLine > 0 then
+                local along, across = rank % perLine, math.floor(rank / perLine)
+                if layout.mode == "column" then line, column = along, across else line, column = across, along end
+            elseif reminders.detached and layout.mode == "row" then
+                line, column = 0, rank
+            elseif mark.kind ~= kind then
+                kind, line, column = mark.kind, line + 1, 0
+            else
+                column = column + 1
+            end
+            rank = rank + 1
+            columns, lines = math.max(columns, column + 1), math.max(lines, line + 1)
+            mark:SetPoint(corner, reminders.frame, corner, side * column * stepX, -line * stepY)
+        end
         mark:Show()
     end
     columns, lines = math.max(1, columns), math.max(1, lines)
@@ -251,13 +273,14 @@ local function tooltip(owner, mark)
     GameTooltip:Show()
 end
 local function hover(owner, mark)
-    owner:SetScript("OnEnter", function()
+    owner:HookScript("OnEnter", function()
+        if not ns.db.locked then return end             -- being moved: Edit.lua
         mark.over = true
         paintEdge(mark)
         tooltip(owner, mark)
     end)
-    owner:SetScript("OnLeave", function()
-        mark.over = false
+    owner:HookScript("OnLeave", function()
+        mark.over = nil
         paintEdge(mark)
         if GameTooltip then GameTooltip:Hide() end
     end)
@@ -339,7 +362,7 @@ local function cover(mark, on)
         button:Hide()
         return
     end
-    local k, size = scale / own, ns.db.sizes.poisons
+    local k, size = scale / own, mark.size
     button:SetSize((size + 2) * k, (size + LABEL) * k)
     button:ClearAllPoints()
     button:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x * k, (y - LABEL / 2) * k)
@@ -409,6 +432,7 @@ end
 function update()
     if not reminders.frame then return end
     local moving = not ns.db.locked and not ns.InCombat() and not ns.state.combat
+    if moving and ns.Edit.IsDragging() then return end
     local wanted = moving and examples() or missing()
     local shown = {}
     for _, kind in ipairs(KINDS) do
@@ -440,12 +464,15 @@ ns.Listen("INIT", function()
             mark.label:ClearAllPoints()
             mark.label:SetPoint("TOP", mark, "BOTTOM", 0, -1)
             mark:Hide()
-            mark.slot, mark.kind = slot, kind
+            mark.slot, mark.kind, mark.itemID = slot, kind, "reminder:" .. kind
+            mark.editTitle = "REMINDER_" .. kind
             marks[slot][kind] = mark
+            ns.Edit.Register(mark, "reminder")
             if kind == "trinket" then
+                mark.clickable = true                   -- outside the edit mode too
                 mark:EnableMouse(true)
                 ns.Method(mark, "SetHitRectInsets", -2, -2, -2, -LABEL)      -- the word under it too
-                mark:SetScript("OnMouseUp", onTrinket)
+                mark:HookScript("OnMouseUp", onTrinket)
                 hover(mark, mark)
             end
         end
@@ -467,9 +494,6 @@ function reminders:Place(_, anchor)
     self.enabled = ns.db.modules.poisons
     local layout, size = ns.RowLayout("poisons"), ns.db.sizes.poisons
     self.detached = layout.mode == "row" or layout.mode == "column"
-    for _, kinds in pairs(marks) do
-        for _, mark in pairs(kinds) do mark:SetIconSize(size) end
-    end
     local f = self.frame
     f:ClearAllPoints()
     if self.detached and type(layout.x) == "number" and type(layout.y) == "number" then

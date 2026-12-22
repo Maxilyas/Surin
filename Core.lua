@@ -237,6 +237,9 @@ ns.defaults = {
     },
     stones = "always",          -- stones in those reminders: "always" | "instance" | "never"
     trinkets = "always",        -- trinket to change in those reminders: same values
+    -- Reminders taken out of their block, whatever the build:
+    -- reminderPlaces[kind] = { row = "free", x, y, size } (as for the spells)
+    reminderPlaces = {},
     sizes = {
         buffs = 22, tiles = 34, combo = 11, energy = 17, swing = 5, main = 34, util = 25, items = 25, castbar = 12, poisons = 20,
     },

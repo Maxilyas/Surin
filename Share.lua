@@ -47,6 +47,7 @@ local CHOICES = {
 }
 CHOICES.theme.auto = true
 local MODES = set({ "stack", "row", "column" })
+local REMINDERS = set({ "poison", "stone", "trinket" })
 local BUILDS = {}
 for _, build in ipairs(ns.BUILDS) do BUILDS[build.key] = true end
 
@@ -98,6 +99,13 @@ local function collect(db)
                 if type(layout[field]) == "number" and not (field == "perLine" and layout[field] == 0) then
                     put("rowLayout/" .. row .. "/" .. field, layout[field])
                 end
+            end
+        end
+    end
+    for kind, place in pairs(type(db.reminderPlaces) == "table" and db.reminderPlaces or {}) do
+        if REMINDERS[kind] and type(place) == "table" then
+            for _, field in ipairs({ "x", "y", "size" }) do
+                if type(place[field]) == "number" then put("reminderPlaces/" .. kind .. "/" .. field, place[field]) end
             end
         end
     end
@@ -232,6 +240,13 @@ local function applyValue(db, path, value)
     elseif group == "builds" then
         local name, more = rest:match("^(%w+)/(.+)$")
         if name then applyBuild(db, name, more, value) end
+    elseif group == "reminderPlaces" then
+        local kind, field = rest:match("^(%a+)/(%a+)$")
+        if kind and REMINDERS[kind] and field ~= "order" and PLACE[field] then
+            local place = db.reminderPlaces[kind] or { row = "free" }
+            place[field] = number(value, PLACE[field])
+            db.reminderPlaces[kind] = place
+        end
     elseif group == "rowLayout" then
         local row, field = rest:match("^(%a+)/(%a+)$")
         local layout = row and ns.defaults.rowLayout[row] and db.rowLayout[row]
@@ -259,6 +274,9 @@ local function tidy(db)
         for item, place in pairs(build.place) do
             if place.row == "free" and not (place.x and place.y) then build.place[item] = nil end
         end
+    end
+    for kind, place in pairs(db.reminderPlaces) do
+        if not (place.x and place.y) then db.reminderPlaces[kind] = nil end
     end
     for _, layout in pairs(db.rowLayout) do
         if not (layout.x and layout.y) then layout.x, layout.y = nil, nil end

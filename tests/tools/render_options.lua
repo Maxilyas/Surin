@@ -108,6 +108,9 @@ else
         clickPart("main") clickValue(true) clickIcon("coldBlood")
     elseif scene == "items" then clickPart("items")
     elseif scene == "tiles" then clickPart("tiles")
+    elseif scene == "reminders-apart" then
+        ns.db.reminderPlaces.trinket = { row = "free", x = 150, y = -150, size = 30 }
+        ns.RequestRebuild() clickPart("poisons") clickValue("rest")
     elseif scene == "reminders-row" then
         ns.db.rowLayout.poisons = { mode = "row", x = -210, y = 90 }
         ns.db.sizes.poisons = 28

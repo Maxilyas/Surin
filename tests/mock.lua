@@ -63,7 +63,10 @@ end
 function impl:CreateAnimation(kind) return newWidget(kind or "Animation", self) end
 function impl:SetScript(name, fn) self.__scripts[name] = fn end
 function impl:GetScript(name) return self.__scripts[name] end
-function impl:HookScript(name, fn) self.__scripts[name] = fn end
+function impl:HookScript(name, fn)
+    local before = self.__scripts[name]
+    self.__scripts[name] = before and function(...) before(...) fn(...) end or fn
+end
 function impl:RegisterEvent(event)
     if not API_EVENTS[event] then error("Attempt to register unknown event \"" .. tostring(event) .. "\"", 2) end
     self.__events = self.__events or {}

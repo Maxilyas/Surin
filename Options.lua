@@ -476,6 +476,7 @@ local SIZE_RANGE = {
     main = { 20, 56 }, util = { 16, 48 }, items = { 16, 48 }, castbar = { 8, 24 }, poisons = { 16, 40 },
 }
 local MAX_PER_LINE = 20
+local REMINDER_KINDS = { "poison", "stone", "trinket" }
 
 -- Switches of each part: { title key, { text key, table, setting [, spells
 -- it is about] }, ... }
@@ -561,7 +562,7 @@ local function buildPart(parent, key)
 
     if key == "main" or key == "util" or key == "items" or key == "poisons" then
         column:Add(placeBlock(page, frame, key), 16)
-        local help = note(frame, SIDE, "PLACE_HELP")
+        local help = note(frame, SIDE, key == "poisons" and "REMINDERS_MOVE" or "PLACE_HELP")
         column:Add(help, 8, help.Fit, function() return key == "poisons" or ns.RowLayout(key).mode ~= "stack" end)
         column:Add(C.Stepper(page, frame, SIDE,
             function() return ns.RowLayout(key).mode == "column" and L.PER_COLUMN or L.PER_LINE end,
@@ -569,6 +570,16 @@ local function buildPart(parent, key)
             function(v) ns.RowLayout(key).perLine = v apply() end, 0, MAX_PER_LINE,
             function(v) return v > 0 and tostring(v) or L.AUTO end), 10, nil,
             function() return key ~= "poisons" or ns.RowLayout(key).mode ~= "stack" end)
+    end
+
+    if key == "poisons" then
+        column:Add(C.Button(frame, 260, 28, "REMINDERS_GATHER", "plain", function()
+            for _, kind in ipairs(REMINDER_KINDS) do ns.SetPlace("reminder:" .. kind, nil) end
+            apply()
+        end), 10, nil, function()
+            for _, kind in ipairs(REMINDER_KINDS) do if ns.ReminderPlace(kind) then return true end end
+            return false
+        end)
     end
 
     if ICON_PARTS[key] then column:Add(iconBlock(page, frame, key), 16) end

@@ -135,7 +135,11 @@ local function newIcon(owner, part)
     b.time:SetPoint("CENTER", b, "CENTER", 0, 0)
     b:EnableMouse(false)
     b:SetScript("OnClick", function(self)
-        if owner.onIcon and self.item then owner.onIcon(part.key, self.item) end
+        if part.key == "poisons" then
+            if owner.onPart then owner.onPart(part.key) end
+        elseif owner.onIcon and self.item then
+            owner.onIcon(part.key, self.item)
+        end
     end)
     b:SetScript("OnEnter", function(self) Preview.ItemTip(self, self.item, L.TIP_ORDER) end)
     b:SetScript("OnLeave", C.HideTip)
@@ -755,26 +759,42 @@ function PreviewMixin:Draw(view)
 
     -- Left of the energy bar, or where they were moved: the reminders
     -- between fights.
-    local aside
+    local apart = {}
     if wanted("poisons") then
         local part, size, layout = self:Part("poisons"), sizes.poisons, ns.RowLayout("poisons")
         local resting = view.state ~= "combat" or view.calm
-        local pictures = { ns.PoisonPicture() or QUESTION }
-        if ns.db.stones ~= "never" then pictures[2] = ns.StonePicture() or QUESTION end
-        local trinket = ns.db.trinkets ~= "never" and ns.TrinketPicture()
-        if trinket then pictures[#pictures + 1] = trinket end
         local icons = {}
-        for i, texture in ipairs(pictures) do
+        local function draw(kind, texture)
+            local place = not view.modules and ns.ReminderPlace(kind) or nil
+            local own = place and place.size or size
             local b = nextIcon(self, part)
-            icons[i] = b
-            paintIcon(b, { itemID = "poisons", texture = texture }, size,
-                { gray = not resting, dim = resting and 1 or 0.45, edge = resting and (texture == trinket and { UI.ThemeAccent() } or RED) or nil })
-            b:EnableMouse(false)
+            paintIcon(b, { itemID = "poisons", texture = texture }, own, { gray = not resting, dim = resting and 1 or 0.45,
+                edge = resting and (kind == "trinket" and { UI.ThemeAccent() } or RED) or nil })
+            b:EnableMouse(place ~= nil and self.onPart ~= nil)
+            if not place then icons[#icons + 1] = b return end
+            -- Taken out of the block: where it was dropped.
+            apart[#apart + 1] = { x = place.x - own / 2, y = place.y + own / 2, w = own, h = own, place = function(px, py)
+                b:ClearAllPoints()
+                b:SetPoint("TOPLEFT", self.hud, "TOP", px, py)
+                self:Grow(px, py, own, own, "poisons")
+            end }
         end
+        draw("poison", ns.PoisonPicture() or QUESTION)
+        if ns.db.stones ~= "never" then draw("stone", ns.StonePicture() or QUESTION) end
+        local trinket = ns.db.trinkets ~= "never" and ns.TrinketPicture()
+        if trinket then draw("trinket", trinket) end
         local perLine, row = layout.mode ~= "stack" and perLineOf(layout) or 0, layout.mode == "row"
         local w, h = UI.Grid(part, icons, size, 4, perLine > 0 and perLine or #icons, not row)
-        if layout.mode ~= "stack" and type(layout.x) == "number" and type(layout.y) == "number" then
-            aside = { x = layout.x, y = layout.y, w = w, h = h, place = function(px, py)
+        if #icons == 0 then
+            -- All of them on their own: nothing left of the block.
+            part:SetSize(1, 1)
+            part:ClearAllPoints()
+            part:SetPoint("TOPLEFT", self.hud, "TOP", 0, 0)
+            part:Show()
+            finish(part)
+            part.mark:Hide()
+        elseif layout.mode ~= "stack" and type(layout.x) == "number" and type(layout.y) == "number" then
+            apart[#apart + 1] = { x = layout.x, y = layout.y, w = w, h = h, place = function(px, py)
                 self:Put(part, px, py, w, h)
                 finish(part)
             end }
@@ -786,7 +806,6 @@ function PreviewMixin:Draw(view)
 
     -- What stands on its own: detached rows, and icons dropped anywhere.
     -- entry: x, y (top-left corner from the HUD's top centre), w, h, place.
-    local apart = { aside }
     for _, d in ipairs(detached) do
         local size, part = d.size, d.part
         local w, h = size, size

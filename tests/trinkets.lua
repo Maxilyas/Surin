@@ -211,6 +211,63 @@ click(13)
 check("and without trying again", M.equipCalls == calls)
 ns.trinkets.forbidden, M.equipFails = false, nil
 
+-- Taken out of the block, like a spell icon ----------------------------------------------------------------
+start(AOE, OTHER)
+bags(STEROID, BADGE)
+use(AOE, 600) use(OTHER, 300)
+offered()
+local function middle(f) local x, y, w, h = M.rect(f) return x + w / 2, y + h / 2 end
+local function drag(f, x, y)
+    M.cursor.x, M.cursor.y = x, y
+    f.__scripts.OnDragStart(f)
+    M.advance(2.5)                                       -- the regular updates leave it alone meanwhile
+    assert(f.__moving, "let go while being dragged")
+    f.__scripts.OnDragStop(f)
+    M.advance(0.2)
+end
+local function edit(on) ns.db.locked = not on ns.Fire("LOCK", not on) M.advance(0.1) end
+local poison = marks[16].poison
+edit(true)
+check("being moved: the icon can be caught", mark(13):IsShown() and mark(13):IsMouseEnabled() and poison:IsMouseEnabled())
+local px, py = middle(poison)
+drag(mark(13), 700, 300)
+local x, y = middle(mark(13))
+check("stays where it was dropped", math.abs(x - 700) <= 1 and math.abs(y - 300) <= 1, x .. " " .. y)
+local qx, qy = middle(poison)
+check("the others did not move", qx == px and qy == py)
+mark(13).__scripts.OnMouseWheel(mark(13), 1) mark(13).__scripts.OnMouseWheel(mark(13), 1) M.advance(0.1)
+check("wheel: its own size", mark(13):GetWidth() == 24 and poison:GetWidth() == 20, mark(13):GetWidth())
+edit(false)
+expect("outside the edit mode: the same offers", "13:Earthstrike 14:Insignia")
+x, y = middle(mark(13))
+local x2, y2 = middle(mark(14))
+check("at that place, the second one beside it", math.abs(x - 700) <= 1 and math.abs(y - 300) <= 1 and y2 == y and x2 - x == 28, x2 - x)
+check("still clicked, the weapons' markers let the mouse through", mark(13):IsMouseEnabled() and mark(13).__wheel == false and not poison:IsMouseEnabled())
+click(13)
+check("and it still works", M.player.equipped[13] == STEROID)
+ns.build = nil
+check("whatever the build", ns.GetPlace("reminder:trinket") ~= nil and ns.GetPlace("trinket") == nil)
+ns.RequestRebuild() M.advance(0.1)
+local shared = ns.ExportSettings()
+ns.db.reminderPlaces = {}
+check("in the text to share", ns.ImportSettings(shared) == true and ns.ReminderPlace("trinket") and ns.ReminderPlace("trinket").size == 24)
+ns.RequestRebuild() M.advance(0.1)
+edit(true)
+drag(marks[17].poison, 300, 500)
+x, y = middle(marks[17].poison)
+x2 = middle(marks[16].poison)
+check("a pair goes together, the one held under the cursor", math.abs(x - 300) <= 1 and x - x2 == 24, x .. " " .. x2)
+local l, b, w, h = M.rect(ns.modules.poisons.frame)
+drag(marks[17].poison, l + w / 2, b + h / 2)
+check("dropped on the others: back with them", ns.ReminderPlace("poison") == nil)
+M.click(mark(13), "OnMouseUp", "RightButton") M.advance(0.1)
+check("right click: back too, and not a refusal to be offered", ns.ReminderPlace("trinket") == nil and not ns.trinkets.AnySkipped())
+edit(false)
+start(AOE, JUSTICE)
+bags(STEROID, BADGE)
+use(AOE, 600)
+offered()
+
 -- What stays, and /surin diag ----------------------------------------------------------------------------
 click(13) M.advance(2.1)
 local memory = ns.db.trinketMemory

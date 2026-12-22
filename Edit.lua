@@ -1,6 +1,7 @@
 -- Surin: edit mode (/surin unlock, or "Lock the HUD" unticked).
 --   handle above the HUD   drag = move the whole HUD, wheel = scale,
 --                          right-click = lock
+--   a reminder             the same, without the rows (it comes and goes)
 --   any spell icon or tile drag onto a row = put it there, at that rank;
 --                          drop anywhere else = free position;
 --                          right-click = back to its automatic place;
@@ -159,9 +160,22 @@ local function dropFree(frame)
     if not (fx and fy and rx and top) then return end
     local place = ns.GetPlace(frame.itemID) or {}
     place.row = "free"
-    place.x = math.floor(fx - rx + 0.5)
+    -- Two reminders of a kind go together: the place is the first one's.
+    place.x = math.floor(fx - rx - (frame.placeShift or 0) + 0.5)
     place.y = math.floor(fy - top + 0.5)
     ns.SetPlace(frame.itemID, place)
+end
+
+-- A reminder comes and goes: it never joins a row, whose icons would shift
+-- each time. Dropped on its block it goes back in, anywhere else it is free.
+local function dropReminder(frame, cx, cy)
+    local block = ns.modules.poisons.frame
+    local left, right, top, bottom = block:GetLeft(), block:GetRight(), block:GetTop(), block:GetBottom()
+    if left and right and top and bottom and cx >= left and cx <= right and cy >= bottom and cy <= top then
+        ns.SetPlace(frame.itemID, nil)
+    else
+        dropFree(frame)
+    end
 end
 
 local function finishDrag(frame, kind)
@@ -170,6 +184,12 @@ local function finishDrag(frame, kind)
         return
     end
     local cx, cy = cursor()
+    if kind == "reminder" then
+        dropReminder(frame, cx, cy)
+        ns.RequestRebuild()
+        ns.Fire("OPTIONS_REFRESH")
+        return
+    end
     local container = containerAt(kind, cx, cy)
     if frame.extra then
         -- A copy shown with the openers only moves within the openers.
@@ -227,6 +247,12 @@ function Edit.Register(frame, kind)
     frame:SetScript("OnEnter", function(self)
         if not active then return end
         self.editEdge:SetColor(1, 0.85, 0.3, 1)
+        if GameTooltip and self.editTitle then
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(L[self.editTitle])
+            GameTooltip:AddLine(L.EDIT_TIP_REMINDER, 0.6, 1, 0.75, true)
+            GameTooltip:Show()
+        end
         if GameTooltip and self.spellID then
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
             local shown
@@ -458,7 +484,7 @@ function Edit.Sync()
     local want = (not ns.db.locked) and not ns.InCombat() and not ns.state.combat and not ns.testing
     active = want
     for frame in pairs(Edit.items) do
-        frame:EnableMouse(want)
+        frame:EnableMouse(want or frame.clickable or false)
         frame:EnableMouseWheel(want and isFree(frame))
         frame.editEdge:SetShown(want)
     end
@@ -468,6 +494,9 @@ end
 
 function Edit.IsActive()
     return active
+end
+function Edit.IsDragging()
+    return dragging ~= nil
 end
 
 ns.Listen("LOCK", function(locked)
