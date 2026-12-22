@@ -753,18 +753,21 @@ function PreviewMixin:Draw(view)
         end
     end
 
-    -- Left of the energy bar: a weapon without poison.
+    -- Left of the energy bar: a weapon without poison, or without a stone.
     if wanted("poisons") then
         local part, size = self:Part("poisons"), 20
-        local b = nextIcon(self, part)
-        local texture = ns.Plain(ns.Call(GetInventoryItemTexture, "player", 16))
         local resting = view.state ~= "combat" or view.calm
-        paintIcon(b, { itemID = "poisons", texture = texture }, size,
-            { gray = true, dim = resting and 1 or 0.45, edge = resting and RED or nil })
-        b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", part, "TOPLEFT", 0, 0)
-        b:EnableMouse(false)
-        self:Put(part, -width / 2 - 8 - size, -(energyY or 0) - sizes.energy / 2 + size / 2, size, size)
+        local pictures = { ns.PoisonPicture() or QUESTION }
+        if ns.db.stones ~= "never" then pictures[2] = ns.StonePicture() or QUESTION end
+        for i, texture in ipairs(pictures) do
+            local b = nextIcon(self, part)
+            paintIcon(b, { itemID = "poisons", texture = texture }, size,
+                { gray = not resting, dim = resting and 1 or 0.45, edge = resting and RED or nil })
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", part, "TOPLEFT", 0, -(i - 1) * (size + 4))
+            b:EnableMouse(false)
+        end
+        self:Put(part, -width / 2 - 8 - size, -(energyY or 0) - sizes.energy / 2 + size / 2, size, #pictures * (size + 4) - 4)
         finish(part)
     end
 

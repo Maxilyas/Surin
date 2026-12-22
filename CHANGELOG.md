@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.0
+
+- Stone reminder, next to the poison reminder: out of combat, Surin shows which weapon has no sharpening stone or weightstone, if you carry one that fits it. Click the reminder in `/surin` to limit it to dungeons and raids, or to switch it off.
+- A weapon with a stone but no poison no longer passes for a poisoned one: on Forever both hold together on the same weapon, and Surin now tells them apart. The reminder shows the poison or the stone instead of the weapon.
+- `/surin diag` lists what the game sees on each weapon.
+
 ## 1.8.0
 
 - Copy your settings: in Advanced, "Copy or share my settings" (or `/surin share`) gives them all as one text, for another of your rogues or for a friend. Pasting a text replaces your settings, after a second click, and one button brings the old ones back. "Reset everything" can be undone the same way.

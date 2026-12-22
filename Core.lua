@@ -233,8 +233,9 @@ ns.defaults = {
         util = true,            -- utility icons
         items = true,           -- trinkets, potions, bandages, healthstones
         castbar = true,         -- target cast + interrupt alert
-        poisons = true,         -- missing poison reminder
+        poisons = true,         -- missing poison / stone reminder
     },
+    stones = "always",          -- stones in that reminder: "always" | "instance" | "never"
     sizes = {
         buffs = 22, tiles = 34, combo = 11, energy = 17, swing = 5, main = 34, util = 25, items = 25, castbar = 12,
     },

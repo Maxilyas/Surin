@@ -543,6 +543,14 @@ local function buildPart(parent, key)
         column:Add(finish, 14)
     end
 
+    if key == "poisons" then
+        column:Add(heading(frame, "STONES"), 16)
+        column:Add(C.Segments(page, frame, SIDE, { { "always", "STONES_always" }, { "instance", "STONES_instance" }, { "never", "STONES_never" } },
+            getter(db, "stones"), setter(db, "stones")), 8)
+        local help = note(frame, SIDE, "STONES_HELP")
+        column:Add(help, 8, help.Fit)
+    end
+
     if key == "main" or key == "util" or key == "items" then
         column:Add(placeBlock(page, frame, key), 16)
         local help = note(frame, SIDE, "PLACE_HELP")

@@ -43,7 +43,10 @@ local enUS = {
     PART_main = "Rotation", DESC_main = "Your main abilities and your big cooldowns.",
     PART_util = "Utility", DESC_util = "Interrupt, defence and movement. Your openers take their place while stealthed.",
     PART_items = "Trinkets and consumables", DESC_items = "On-use trinkets, potions, bandages, Thistle Tea, with the number left.",
-    PART_poisons = "Poison reminder", DESC_poisons = "Out of combat: a weapon without poison, or about to lose it.",
+    PART_poisons = "Poison and stone reminder", DESC_poisons = "Out of combat: what is missing on your weapons, or about to run out.",
+    STONES = "Sharpening stones and weightstones",
+    STONES_always = "Always", STONES_instance = "Dungeon and raid", STONES_never = "Never",
+    STONES_HELP = "Only if you carry one that fits the weapon. A stone and a poison hold together on the same weapon.",
     PART_free = "Free icons", DESC_free = "The icons you dropped outside the rows with the mouse.",
     SIZE = "Size",
     PLACE = "Where to put it",
@@ -113,7 +116,7 @@ local enUS = {
     WELCOME_GO = "Let's go", WELCOME_DETAIL = "Set up each part in detail",
     WELCOME_COMBAT = "See it in combat", WELCOME_REST = "Back to the simple view",
     MODEL_essential = "Essential", MODELTEXT_essential = "Energy, combo points and effects to keep up. Nothing more.",
-    MODEL_balanced = "Balanced", MODELTEXT_balanced = "Adds your rotation, the target's cast and the poison reminder.",
+    MODEL_balanced = "Balanced", MODELTEXT_balanced = "Adds your rotation, the target's cast and the poison and stone reminder.",
     MODEL_full = "Complete", MODELTEXT_full = "Everything: utility, trinkets, potions, buffs and swing timers.",
 }
 
@@ -158,7 +161,10 @@ local frFR = {
     PART_main = "Rotation", DESC_main = "Vos sorts principaux et vos grosses recharges.",
     PART_util = "Utilitaires", DESC_util = "Interruption, défense et déplacement. Vos ouvertures prennent leur place en camouflage.",
     PART_items = "Bijoux et consommables", DESC_items = "Bijoux utilisables, potions, bandages, Thé de chardon, avec le nombre restant.",
-    PART_poisons = "Rappel de poison", DESC_poisons = "Hors combat : une arme sans poison, ou qui va le perdre.",
+    PART_poisons = "Rappel de poison et de pierre", DESC_poisons = "Hors combat : ce qui manque sur vos armes, ou qui va s'arrêter.",
+    STONES = "Pierres à aiguiser et contrepoids",
+    STONES_always = "Toujours", STONES_instance = "Donjon et raid", STONES_never = "Jamais",
+    STONES_HELP = "Seulement si vous en portez une qui va sur l'arme. Une pierre et un poison tiennent ensemble sur la même arme.",
     PART_free = "Icônes libres", DESC_free = "Les icônes que vous avez posées hors des lignes à la souris.",
     SIZE = "Taille",
     PLACE = "Où la mettre",
@@ -228,7 +234,7 @@ local frFR = {
     WELCOME_GO = "C'est parti", WELCOME_DETAIL = "Régler chaque partie en détail",
     WELCOME_COMBAT = "Voir en combat", WELCOME_REST = "Revenir à la vue simple",
     MODEL_essential = "Essentiel", MODELTEXT_essential = "Énergie, points de combo et effets à maintenir. Rien de plus.",
-    MODEL_balanced = "Équilibré", MODELTEXT_balanced = "Ajoute votre rotation, l'incantation de la cible et le rappel de poison.",
+    MODEL_balanced = "Équilibré", MODELTEXT_balanced = "Ajoute votre rotation, l'incantation de la cible et le rappel de poison et de pierre.",
     MODEL_full = "Complet", MODELTEXT_full = "Tout : utilitaires, bijoux, potions, buffs et timers de swing.",
 }
 
