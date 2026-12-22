@@ -106,6 +106,7 @@ else
         clickPart("main") clickValue(true) clickIcon("coldBlood")
     elseif scene == "items" then clickPart("items")
     elseif scene == "tiles" then clickPart("tiles")
+    elseif scene == "weapons" then clickPart("poisons") clickValue("rest")
     elseif scene == "combo" then clickPart("combo")
     elseif scene == "energy" then clickPart("energy") clickValue("rest")
     elseif scene == "stealth" then clickPart("util") clickValue("stealth")

@@ -359,6 +359,8 @@ Enum = {
     DurationTextBindingProperty = { RemainingDuration = 0 },
     StatusBarTimerDirection = { ElapsedTime = 0, RemainingTime = 1 },
     StatusBarInterpolation = { Immediate = 0 },
+    WeaponSlot = { MainHand = 0, OffHand = 1, Ranged = 2 },
+    ItemEnchantType = { None = 0, Permanent = 1, Temporary = 2, Imbue = 3 },
 }
 AuraContainerSortMethod = { Default = 0, Expiration = 4, ExpirationOnly = 5 }
 
@@ -474,7 +476,24 @@ function GetMacroItem(index)
 end
 function IsShiftKeyDown() return M.shift or false end
 C_Item = {
-    GetItemInfoInstant = function(id) return id, "Weapon", "Dagger", "INVTYPE_WEAPON", 1, 2, M.player.mainHandDagger and 15 or 7 end,
+    GetItemInfoInstant = function(id)
+        local class, subclass = 2, M.player.mainHandDagger and 15 or 7
+        if M.weaponTypes and M.weaponTypes[id] ~= nil then
+            subclass = M.weaponTypes[id]
+            if subclass == false then class, subclass = 4, 0 end       -- not a weapon
+        end
+        return id, "Weapon", "Dagger", "INVTYPE_WEAPON", 1, class, subclass
+    end,
+    -- M.player.coatings[0 main / 1 off hand] = { { type, id, ms left, charges }, ... };
+    -- without it, a client where only the older function answers.
+    GetWeaponEnchantInfo = function(slot)
+        if not M.player.coatings then return nil end
+        local out = { { hasEnchant = S(false), enchantType = 0, timeLeft = 0, charges = 0, enchantID = 0, enchantIconID = 0 } }
+        for _, c in ipairs(M.player.coatings[slot] or {}) do
+            out[#out + 1] = { hasEnchant = S(true), enchantType = S(c[1]), enchantID = S(c[2]), timeLeft = S(c[3]), charges = S(c[4] or 0), enchantIconID = S(1) }
+        end
+        return out
+    end,
     GetItemSpell = function(id)
         local item = M.items[id]
         if item and item.spell then return "Spell" .. item.spell, item.spell end

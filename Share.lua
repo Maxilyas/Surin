@@ -40,6 +40,7 @@ end
 local CHOICES = {
     visibility = set({ "always", "target", "combat" }),
     auraMode = set({ "auto", "native", "model" }),
+    stones = set({ "always", "instance", "never" }),
     theme = set(ns.THEME_ORDER),
     glowColor = set(UI.HIGHLIGHT_ORDER),
 }
