@@ -108,6 +108,27 @@ M.fire("UNIT_POWER_UPDATE", "player", "COMBO_POINTS")
 M.advance(0.1)
 check("five pips, glowing and white-hot at the finisher threshold", pips[5].fill:IsShown() and pips[5].glow:IsShown() and pips[5].hot:IsShown() and pips[5].hotPulse:IsPlaying())
 
+-- Big cooldowns forgotten in a fight (off unless asked for)
+ns.db.glow.forgotten = true
+M.setCombat(false) M.advance(0.2) M.setCombat(true) M.advance(5)
+local flurry = icon("main", "bladeFlurry")
+local function reminded() return flurry.reminder ~= nil and flurry.reminder:IsShown() end
+check("no reminder early in the fight", flurry ~= nil and not reminded())
+M.advance(4)
+check("a cooldown ready for 8 seconds: soft halo", reminded() and M.visibleAlpha(flurry.reminder.halo.parts[1]) < 0.7)
+check("quieter than the other alerts: no pulse", flurry.glowOn ~= true)
+M.cast(13877, 120) M.advance(0.3)
+check("gone once it is used", not reminded())
+M.cooldowns[13877] = nil
+M.fire("SPELL_UPDATE_COOLDOWN") M.advance(3)
+check("ready again: the wait starts over", not reminded())
+ns.ClearTimer("bladeFlurry")
+M.advance(7)
+check("then it comes back", reminded())
+ns.db.glow.forgotten = false
+M.advance(0.3)
+check("and can be switched off", not reminded())
+
 -- Interrupt alert
 local kick = icon("util", "kick")
 M.target.cast = true

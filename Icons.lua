@@ -230,6 +230,39 @@ local function glowFor(key, cdState, usable, look)
     return false
 end
 
+-- A big cooldown that has been ready for a while in this fight: a soft and
+-- steady halo in the theme's colour, quieter than every other alert.
+local FORGOTTEN_AFTER = 8         -- seconds
+local fightStart
+local function updateForgotten(icon, key, cdState)
+    if cdState ~= "ready" then
+        icon.readySince = nil
+    elseif not icon.readySince then
+        icon.readySince = GetTime()
+    end
+    local state = ns.state
+    local on = ns.db.glow.forgotten and icon.readySince and fightStart and state.combat and state.hostile
+        and not state.stealth and ns.TimerLeft(key) <= 0
+        and GetTime() - math.max(icon.readySince, fightStart) >= FORGOTTEN_AFTER
+    local halo = icon.reminder
+    if not on then
+        if halo then halo:Hide() end
+        return
+    end
+    if not halo then
+        halo = CreateFrame("Frame", nil, icon.over)
+        halo:SetAllPoints(icon)
+        halo:SetFrameLevel(icon.over:GetFrameLevel() + 1)
+        halo:SetAlpha(0.6)
+        halo.halo = UI.Halo(halo, icon)
+        icon.reminder = halo
+    end
+    local spread = UI.HaloSize(icon.iconSize or 32)
+    halo.halo:Layout(math.max(3, math.floor(spread * 0.7 + 0.5)), 1)
+    halo.halo:Paint(UI.ThemeAccent())
+    halo:Show()
+end
+
 -- Kick while the target casts: a red halo, always red whatever the highlight
 -- colour. Whether the cast can be interrupted at all is hidden in combat, so
 -- the game decides if the halo shows; that is why it is steady and not the
@@ -299,6 +332,7 @@ local function updateIcon(icon, force)
         local state = ns.state
         updateInterrupt(icon, ns.db.glow.interrupt and cdState == "ready" and state.targetCasting and state.hostile)
     end
+    if ns.BIG_COOLDOWNS[key] then updateForgotten(icon, key, cdState) end
     local on, gr, gg, gb = glowFor(key, cdState, usable, look)
     if on then
         icon:SetGlow(true, gr, gg, gb)
@@ -572,7 +606,10 @@ ns.Listen("INIT", function()
         if key == "ghostly" then rows.util:PickSet() end
     end)
     ns.Listen("TARGET_CAST", function() updateAll(false) end)
-    ns.Listen("COMBAT", function() updateAll(true) end)
+    ns.Listen("COMBAT", function(inCombat)
+        fightStart = inCombat and GetTime() or nil
+        updateAll(true)
+    end)
     ns.Listen("TARGET", function() updateAll(false) end)
 
     local refresh = function() updateAll(true) end

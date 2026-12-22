@@ -79,11 +79,26 @@ spell("vanish", { ids = { 1856, 1857 }, cd = 300, row = "main", order = 10, show
 
 -- Builders and finishers: no cooldown, hidden by default (the energy bar's
 -- cost marks cover them); can be ticked to see their usable / range state.
-spell("sinisterStrike", { ids = { 1752, 1757, 1758, 1759, 1760, 8621, 11293, 11294 }, row = "main", order = 20, show = "off", range = true })
-spell("backstab", { ids = { 53, 2589, 2590, 2591, 8721, 11279, 11280, 11281, 25300 }, row = "main", order = 21, show = "off", range = true })
-spell("hemorrhage", { ids = { 16511 }, row = "main", order = 22, show = "off", range = true })
-spell("mutilate", { ids = { 399956, 1241582, 1241584 }, row = "main", order = 23, show = "off", range = true })
-spell("eviscerate", { ids = { 2098, 6760, 6761, 6762, 8623, 8624, 11299, 11300, 31016 }, row = "main", order = 24, show = "off", range = true })
+-- While levelling the row would stay empty: until the first ability of
+-- ROTATION_CORE is learnt, the builder in use and Eviscerate fill it.
+ns.ROTATION_CORE = { "shank", "ghostlyStrike", "deathMark", "riposte" }
+local MAX_LEVEL = 60
+function ns.StartingOut()
+    local level = ns.Num(ns.Call(UnitLevel, "player"))
+    if not level or level >= MAX_LEVEL then return false end
+    for _, key in ipairs(ns.ROTATION_CORE) do
+        if ns.known[key] then return false end
+    end
+    return true
+end
+local function starterBuilder(key)
+    return function() return ns.builderKey == key and ns.StartingOut() end
+end
+spell("sinisterStrike", { ids = { 1752, 1757, 1758, 1759, 1760, 8621, 11293, 11294 }, row = "main", order = 20, show = starterBuilder("sinisterStrike"), range = true })
+spell("backstab", { ids = { 53, 2589, 2590, 2591, 8721, 11279, 11280, 11281, 25300 }, row = "main", order = 21, show = starterBuilder("backstab"), range = true })
+spell("hemorrhage", { ids = { 16511 }, row = "main", order = 22, show = starterBuilder("hemorrhage"), range = true })
+spell("mutilate", { ids = { 399956, 1241582, 1241584 }, row = "main", order = 23, show = starterBuilder("mutilate"), range = true })
+spell("eviscerate", { ids = { 2098, 6760, 6761, 6762, 8623, 8624, 11299, 11300, 31016 }, row = "main", order = 24, show = ns.StartingOut, range = true })
 spell("sliceAndDice", { ids = { 5171, 6774 }, row = "main", order = 25, show = "off" })
 spell("rupture", { ids = { 1943, 8639, 8640, 11273, 11274, 11275 }, row = "main", order = 26, show = "off", range = true })
 spell("exposeArmor", { ids = { 8647, 8649, 8650, 11197, 11198 }, row = "main", order = 27, show = "off", range = true })
@@ -110,6 +125,9 @@ spell("ambush", { ids = { 8676, 8724, 8725, 11267, 11268, 11269 }, row = "opener
     show = function() return ns.daggers and true or false end })      -- needs a dagger in the main hand
 spell("cheapShot", { ids = { 1833 }, row = "opener", order = 4, show = "known", range = true })
 spell("sap", { ids = { 6770, 2070, 11297 }, row = "opener", order = 5, show = "known", range = true })
+
+-- Big cooldowns worth a reminder when they stay unused in a fight.
+ns.BIG_COOLDOWNS = { bladeFlurry = true, adrenalineRush = true, coldBlood = true }
 
 -- Spells that also appear in the opener set (key -> order there).
 ns.OPENER_EXTRA = { premeditation = 1, distract = 6, sprint = 7 }

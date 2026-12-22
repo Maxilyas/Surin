@@ -111,6 +111,15 @@ else
     elseif scene == "stealth" then clickPart("util") clickValue("stealth")
     elseif scene == "look" then clickValue("look")
     elseif scene == "more" then clickValue("more")
+    elseif scene == "share" then
+        ns.db.scale, ns.db.previous = 1.2, "Surin1"
+        ns.db.rowLayout.util = { mode = "row", perLine = 2, x = -239, y = 331 }
+        ns.db.glow.forgotten = true
+        SlashCmdList["SURIN"]("share")
+        for _, f in ipairs(M.frames) do
+            if f.__kind == "EditBox" and f.__shown and f.__parent.__kind == "ScrollFrame" and f:GetText() == "" then f:SetText("Surin1:0a1b2c:c2NhbGU9bjEuMg") end
+        end
+    elseif scene == "forgotten" then ns.db.glow.forgotten = true clickPart("util") clickPart("main")
     elseif scene == "far" then           -- a player's real screen: utilities up on the left, items over the portrait
         ns.db.rowLayout.util = { mode = "row", perLine = 2, x = -240, y = 350 }
         ns.db.rowLayout.items = { mode = "row", x = -208, y = 50 }
@@ -210,6 +219,16 @@ local function visit(f, level, alpha, clip)
     if not f.__shown then return end
     alpha = (f.__ownAlpha and 1 or alpha) * (type(f.__alpha) == "number" and f.__alpha or 1)
     local isRegion = f.__kind == "Texture" or f.__kind == "FontString"
+    if f.__kind == "EditBox" and (f.__text or "") ~= "" then      -- its text, letter by letter over the width
+        local l, b, w, h = M.rect(f)
+        local perLine = math.max(1, math.floor(w / ((f.__size or 12) * 0.5)))
+        local out = {}
+        for i = 1, #f.__text, perLine do out[#out + 1] = f.__text:sub(i, i + perLine - 1) end
+        local height = #out * (f.__size or 12) * 1.22
+        pieces[#pieces + 1] = { level = level + 1, layer = 4, sub = 0, index = f.__index,
+            out = string.format('{"x":%.2f,"y":%.2f,"w":%.2f,"h":%.2f,"scale":1,"alpha":%.3f,"color":%s,"texture":"","coord":[0,1,0,1],"gray":false,"text":%s,"size":%s,"outline":false,"justify":"LEFT","wrap":true,"clip":%s,"fixed":true}',
+                l, b + h - height, w, height, alpha, json(f.__textColor or { 1, 1, 1, 1 }), json(table.concat(out, " ")), tostring(f.__size or 12), clip and json(clip) or "null") }
+    end
     if isRegion then
         local l, b, w, h = M.rect(f)
         local s = scaleOf(f)

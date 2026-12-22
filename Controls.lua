@@ -566,6 +566,58 @@ function C.Field(page, parent, width, key, get, set)
 end
 
 ---------------------------------------------------------------------------
+-- Box for a long text. give: function returning a text that is only there
+-- to be copied (selected as a whole on a click, never changed); without it,
+-- a box to paste into. box:GetText(), box:SetText(text), box:Select().
+---------------------------------------------------------------------------
+function C.TextBox(page, parent, width, height, give)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(width, height)
+    fill(C.Round(f, 6), COLORS.well)
+    local area = CreateFrame("ScrollFrame", nil, f)
+    area:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -8)
+    area:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -10, 8)
+    local e = CreateFrame("EditBox", nil, area)
+    e:SetMultiLine(true)
+    e:SetAutoFocus(false)
+    e:SetMaxLetters(0)
+    e:SetSize(width - 20, height - 16)
+    UI.SetFont(e, 11, "")
+    e:SetTextColor(COLORS.soft[1], COLORS.soft[2], COLORS.soft[3])
+    area:SetScrollChild(e)
+    local function select()
+        e:SetFocus()
+        e:HighlightText()
+    end
+    -- The text may be shorter than the box: a click anywhere in it counts.
+    f:EnableMouse(true)
+    f:SetScript("OnMouseDown", function() if give then select() else e:SetFocus() end end)
+    e:SetScript("OnEscapePressed", function() e:ClearFocus() end)
+    if give then
+        e:SetScript("OnEditFocusGained", function() e:HighlightText() end)
+        e:SetScript("OnTextChanged", function(_, byPlayer)
+            if byPlayer then
+                e:SetText(give())
+                e:HighlightText()
+            end
+        end)
+        f.Refresh = function() e:SetText(give()) end
+        page:Add(f.Refresh)
+    end
+    -- Long texts: the wheel, line by line.
+    area:EnableMouseWheel(true)
+    area:SetScript("OnMouseWheel", function(_, delta)
+        local range = ns.Num(ns.Method(area, "GetVerticalScrollRange")) or 0
+        local at = ns.Num(ns.Method(area, "GetVerticalScroll")) or 0
+        area:SetVerticalScroll(math.max(0, math.min(range, at - delta * 28)))
+    end)
+    f.edit, f.Select = e, select
+    function f:GetText() return e:GetText() or "" end
+    function f:SetText(text) e:SetText(text) end
+    return f
+end
+
+---------------------------------------------------------------------------
 -- Scrolling area: mouse wheel, and a thin bar when the content is taller.
 -- area.child holds the content; area:SetContentHeight(h) after a layout.
 ---------------------------------------------------------------------------

@@ -400,6 +400,17 @@ check("in combat: noted, not applied", ns.db.modules.swing == false and ns.modul
 M.setCombat(false) M.advance(0.3)
 check("applied after the fight", not ns.modules.swing.frame:IsShown())
 
+-- Alerts are only offered for spells the player has
+pressPart("main")
+local function offers(key)
+    for _, f in ipairs(M.frames) do if f.__kind == "FontString" and f.__text == ns.L[key] and visible(f) then return true end end
+    return false
+end
+check("no Riposte alert without Riposte, nor one for cooldowns never learnt", offers("GLOW_shank") and not offers("GLOW_riposte") and not offers("GLOW_forgotten"))
+M.player.known[14251], M.player.known[13877] = true, true
+M.fire("SPELLS_CHANGED") M.advance(1)
+check("both once the spells are known", offers("GLOW_riposte") and offers("GLOW_forgotten"))
+
 -- No setting lost: press everything, and see which settings can change ---------------------
 local changed = {}
 local function copy(t) local o = {} for k, v in pairs(t) do o[k] = type(v) == "table" and copy(v) or v end return o end
