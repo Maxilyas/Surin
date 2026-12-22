@@ -2,6 +2,10 @@
 
 Une version se publie en **fusionnant une pull request** qui change le fichier `VERSION`. Personne n'a de tag à créer à la main.
 
+## Choisir le numéro
+
+Avancer doucement : après la 1.9.0 viennent 1.9.1, 1.9.2, 1.9.3..., pour les corrections comme pour les nouveautés. On ne passe à 1.10.0 ou 2.0.0 que si l'auteur le demande.
+
 ## Pour chaque version
 
 Dans une pull request :
