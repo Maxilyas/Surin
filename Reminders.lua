@@ -287,8 +287,8 @@ local function arrange(shown)
     local size, layout = ns.db.sizes.poisons, ns.RowLayout("poisons")
     local stepX, stepY = size + GAP, size + LABEL
     local perLine = reminders.detached and tonumber(layout.perLine) or 0
-    local corner = reminders.detached and "TOPLEFT" or "TOPRIGHT"
-    local side = reminders.detached and 1 or -1
+    local toRight = reminders.detached and not ns.GrowsLeft("poisons")
+    local corner, side = toRight and "TOPLEFT" or "TOPRIGHT", toRight and 1 or -1
     local columns, lines, kind, line, column = 0, 0, nil, -1, 0
     local rank, seen = 0, {}
     for _, mark in ipairs(shown) do
@@ -332,7 +332,7 @@ function reminders:Drop(kind, cx, cy)
     if not (left and right and top and bottom) then return false end
     if cx < left - size / 2 or cx > right + size / 2 or cy < bottom - size / 2 or cy > top + size then return false end
     local perLine = self.detached and tonumber(layout.perLine) or 0
-    local inRow = self.detached and layout.mode == "row"
+    local inRow, toLeft = self.detached and layout.mode == "row", self.detached and ns.GrowsLeft("poisons")
     local before
     for _, other in ipairs(ns.ReminderOrder()) do
         if other ~= kind and not ownPlace(other) and not before then
@@ -341,10 +341,11 @@ function reminders:Drop(kind, cx, cy)
                 if mark:IsShown() then
                     local x, y = mark:GetCenter()
                     local half, first = size / 2 + 2, nil
+                    local past = toLeft and x - cx or cx - x            -- how far along the line
                     if inRow then
-                        first = cy > y + size + LABEL or (cy >= y - half and cx < x)
+                        first = cy > y + size + LABEL or (cy >= y - half and past < 0)
                     elseif perLine > 0 then
-                        first = cx < x - half or (cx <= x + half and cy > y)
+                        first = past < -half or (past <= half and cy > y)
                     else
                         first = cy > y
                     end
@@ -788,7 +789,7 @@ function reminders:Place(_, anchor)
     local f = self.frame
     f:ClearAllPoints()
     if self.detached and type(layout.x) == "number" and type(layout.y) == "number" then
-        f:SetPoint("TOPLEFT", ns.root, "TOP", layout.x, layout.y)
+        f:SetPoint(ns.GrowsLeft("poisons") and "TOPRIGHT" or "TOPLEFT", ns.root, "TOP", layout.x, layout.y)
     else
         f:SetPoint("TOPRIGHT", anchor or ns.root, "LEFT", -8, size / 2)
     end

@@ -433,6 +433,68 @@ rebuild()
 check("added by hand before: not twice", icon("util", "custom20572") == nil and icon("main", "bloodFury") ~= nil)
 ns.db.customSpells = ""
 
+-- Which way a row standing on its own goes on. Nothing chosen: exactly as it
+-- has always been, last line centred included.
+do
+    local layout = ns.RowLayout("util")
+    layout.mode, layout.x, layout.y, layout.perLine, layout.grow = "row", 150, -40, 3, nil
+    ns.db.builds = {}
+    rebuild()
+    local row = ns.modules.util
+    local function set() return row.sets.normal end
+    local function edges() local l = row.frame:GetLeft() return l, l + row.frame:GetWidth() end
+    local total, half = #set(), row.size / 2
+    if total % 3 == 0 then layout.perLine = 4 rebuild() end
+    local inLast = total % layout.perLine
+    check("the test has a last line that is not full", inLast ~= 0, total)
+    local function lastLine() return set()[total - inLast + 1]:GetCenter() end
+    local l, r = edges()
+    check("nothing chosen: first icon on the left, last line centred",
+        near(select(1, set()[1]:GetCenter()), l + half) and near((lastLine() + select(1, set()[total]:GetCenter())) / 2, (l + r) / 2))
+    ns.SetGrowth("util", "right") rebuild()
+    check("to the right: the last line starts on the left", near(select(1, edges()), l) and near(lastLine(), l + half))
+    ns.SetGrowth("util", "left") rebuild()
+    local l2, r2 = edges()
+    check("to the left: the row does not move, it starts on the right", near(l2, l) and near(r2, r)
+        and near(select(1, set()[1]:GetCenter()), r - half) and near(lastLine(), r - half) and select(1, set()[2]:GetCenter()) < select(1, set()[1]:GetCenter()))
+    -- One line, then one icon more: the right edge stays
+    layout.perLine = 0
+    ns.db.customSpells = "" rebuild()
+    local _, before = edges()
+    local width = row.frame:GetWidth()
+    ns.db.customSpells = "5019" rebuild()
+    local _, after = edges()
+    check("one icon more: it is added on the left, the rest stays", near(before, after) and row.frame:GetWidth() > width, before .. " " .. after)
+    ns.db.customSpells = "" rebuild()
+    -- The mouse reads the row the same way
+    ns.db.locked = false ns.Fire("LOCK", false) M.advance(0.2)
+    local moved, first = set()[3], set()[1]
+    local x, y = first:GetCenter()
+    M.cursor.x, M.cursor.y = x + half + 4, y
+    moved.__scripts.OnDragStart(moved) M.advance(0.1)
+    local how, mark = ns.Edit.hint.how, ns.Edit.hint.__points[1][3]
+    moved.__scripts.OnDragStop(moved) M.advance(0.2)
+    check("dropped right of the first one: before it", how == "before" and mark == "RIGHT" and set()[1].key == moved.key, how .. " " .. tostring(mark) .. " " .. keys("util"))
+    local handle = ns.Edit.RowHandles.util
+    handle.__scripts.OnDragStart(handle)
+    M.cursor.x, M.cursor.y = 500, 400
+    handle.__scripts.OnDragStop(handle) M.advance(0.2)
+    local _, dropped = edges()
+    check("the whole row dropped elsewhere stays there", near(dropped, 500 + row.frame:GetWidth() / 2), dropped)
+    ns.db.locked = true ns.Fire("LOCK", true)
+    -- Columns
+    layout.mode, layout.perLine = "column", 2 rebuild()
+    check("columns towards the left", select(1, set()[3]:GetCenter()) < select(1, set()[1]:GetCenter()) and near(select(1, set()[2]:GetCenter()), select(1, set()[1]:GetCenter())))
+    local text = ns.ExportSettings()
+    layout.grow = nil
+    ns.ImportSettings(text) rebuild()
+    check("kept in the settings to share", ns.RowLayout("util").grow == "left")
+    ns.SetGrowth("util", nil)
+    ns.ResetPlaces()
+    ns.db.rowLayout.util = { mode = "stack" }
+    rebuild()
+end
+
 local n = 0
 for tag, err in pairs(ns.errors) do n = n + 1 print("  ERROR " .. tag .. ": " .. err) end
 for _, msg in ipairs(M.swallowed) do print("  SWALLOWED " .. msg) n = n + 1 end

@@ -83,6 +83,8 @@ Une rangée à part apparaît d'abord à côté du HUD (utilitaires à droite, r
 
 Les boutons **−** et **+** fixent le nombre d'icônes par ligne, ou par colonne ; le reste passe à la suivante. « Auto » : autant que la largeur du HUD le permet, ou tout sur une ligne (ou colonne) si la rangée est à part.
 
+« Les icônes s'ajoutent » choisit de quel côté une rangée à part continue : vers la droite ou vers la gauche. Le bord de départ ne bouge pas quand une icône s'ajoute. « Auto » garde la disposition de toujours.
+
 ## Déplacer les icônes à la souris (mode édition)
 
 `/surin unlock`, ou « Déplacer à la souris » dans les options. Hors combat uniquement ; le mode se coupe tout seul quand un combat commence. Ouvert depuis les options, il y revient quand vous cliquez « Terminé ».
