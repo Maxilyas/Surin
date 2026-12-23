@@ -208,12 +208,12 @@ check("shown again, it is on the HUD", onHud("items", "thistleTea"), keys("items
 check("with a cooldown of its own", ns.items.thistleTea.group == "thistleTea")
 
 -- An extra spell can be hidden without losing its number
-ns.db.customSpells = "20572"
+ns.db.customSpells = "5019"
 ns.RequestRebuild() M.advance(0.1)
 pressPart("util")
-check("extra spell on the HUD", onHud("util", "custom20572"))
-press(cell("util", "custom20572"), "extra spell")
-check("extra spell hidden", not onHud("util", "custom20572") and ns.db.customSpells == "20572")
+check("extra spell on the HUD", onHud("util", "custom5019"))
+press(cell("util", "custom5019"), "extra spell")
+check("extra spell hidden", not onHud("util", "custom5019") and ns.db.customSpells == "5019")
 ns.db.customSpells = ""
 ns.BuildDB().spells = {}
 ns.RequestRebuild() M.advance(0.1)
@@ -455,7 +455,7 @@ local function touchAll()
                 compare("", before, ns.db, ns.defaults)
                 f.__scripts.OnValueChanged(f, f.__max)
             elseif f.__kind == "EditBox" then
-                f.__text = "20572"
+                f.__text = "5019"
                 f.__scripts.OnEnterPressed(f)
             end
             compare("", before, ns.db, ns.defaults)

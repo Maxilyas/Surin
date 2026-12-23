@@ -99,12 +99,18 @@ end
 ---------------------------------------------------------------------------
 -- Known spells: the highest known rank of each tracked spell.
 ---------------------------------------------------------------------------
+-- Racial abilities sit in another tab of the spellbook, which the functions
+-- above may leave out.
+local function inBook(id)
+    return C_SpellBook and C_SpellBook.IsSpellInSpellBook and Bool(Call(C_SpellBook.IsSpellInSpellBook, id)) == true
+end
+
 local function refreshKnown()
     local known = ns.known
     for k in pairs(known) do known[k] = nil end
     for key, def in pairs(ns.SPELLS) do
         for i = #def.ids, 1, -1 do
-            if knowsID(def.ids[i]) then
+            if knowsID(def.ids[i]) or (def.racial and inBook(def.ids[i])) then
                 known[key] = def.ids[i]
                 break
             end

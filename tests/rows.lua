@@ -357,6 +357,82 @@ check("back inside the HUD, same height as before", not util.detached and not ma
 p = util.frame.__points[1]
 check("utility row anchored in the stack again", p and p[1] == "TOP" and p[2] == root)
 
+-- Letting go on an icon: seen in game, with four icons per column, the last of
+-- the second column dropped on the last of the first one went to the top of
+-- the second. The two now change places, and nothing else moves.
+ns.ResetPlaces()
+ns.db.rowLayout.util = { mode = "column", perLine = 4, x = -300, y = 300 }
+ns.db.rowLayout.main = { mode = "column", perLine = 0, x = -200, y = 300 }
+rebuild()
+ns.db.locked = false
+ns.Fire("LOCK", false)
+M.advance(0.2)
+do
+    local function order(name) local out = {} for _, i in ipairs(ns.modules[name].sets.normal) do out[#out + 1] = i.key end return out end
+    local function grab(f, x, y)
+        M.cursor.x, M.cursor.y = x, y
+        f.__scripts.OnDragStart(f)
+        M.advance(0.1)
+        return ns.Edit.hint and ns.Edit.hint:IsShown() and ns.Edit.hint.how or nil, ns.Edit.hint and ns.Edit.hint.target
+    end
+    local function letGo(f) f.__scripts.OnDragStop(f) M.advance(0.2) end
+    local set = ns.modules.util.sets.normal
+    local start = order("util")
+    local last, fourth = set[#set], set[4]
+    local x, y = fourth:GetCenter()
+    local how, target = grab(last, x + 4, y - 5)
+    check("on an icon: the marker says swap", how == "swap" and target == fourth, how)
+    letGo(last)
+    local now = order("util")
+    local want = {}
+    for i, key in ipairs(start) do want[i] = key end
+    want[4], want[#want] = want[#want], want[4]
+    check("the two change places, the others stay", table.concat(now, " ") == table.concat(want, " "), table.concat(now, " "))
+    check("no marker left", not ns.Edit.hint:IsShown())
+    -- Between two icons of a column: inserted there
+    set = ns.modules.util.sets.normal
+    local a, b, moved = set[1], set[2], set[6]
+    local ax, ay = a:GetCenter()
+    local _, by = b:GetCenter()
+    how = grab(moved, ax, (ay + by) / 2)
+    check("between two icons: the marker says insert", how == "before" or how == "after", how)
+    letGo(moved)
+    now = order("util")
+    check("inserted between them", now[1] == want[1] and now[2] == want[6] and now[3] == want[2], table.concat(now, " "))
+    -- Under the last icon of the last column: at the end
+    set = ns.modules.util.sets.normal
+    x, y = set[#set]:GetCenter()
+    local first = set[1].key
+    grab(set[1], x, y - 18) letGo(set[1])
+    now = order("util")
+    check("under the last one: at the end", now[#now] == first, table.concat(now, " "))
+    -- Two columns side by side: the one under the cursor, whatever the height
+    local other = ns.modules.main.sets.normal
+    x, y = other[1]:GetCenter()
+    local key = ns.modules.util.sets.normal[3].key
+    how = grab(ns.modules.util.sets.normal[3], x, y + 3)
+    check("another row: inserted, never swapped", how == "before", how)
+    letGo(ns.modules.util.sets.normal[3])
+    check("in the row under the cursor", order("main")[1] == key, table.concat(order("main"), " "))
+end
+ns.db.locked = true
+ns.Fire("LOCK", true)
+ns.ResetPlaces()
+ns.db.rowLayout.util, ns.db.rowLayout.main = { mode = "stack" }, { mode = "stack" }
+rebuild()
+
+-- Racial abilities: found in their own tab of the spellbook, each in its row
+M.player.racials = { [20572] = true, [1259718] = true, [20600] = true }
+M.fire("SPELLS_CHANGED")
+M.advance(1)
+check("one to attack with the rotation", icon("main", "bloodFury") ~= nil, keys("main"))
+check("one to get free with the utilities", icon("util", "willToSurvive") ~= nil, keys("util"))
+check("Perception only if ticked", ns.known.perception ~= nil and icon("util", "perception") == nil)
+ns.db.customSpells = "20572"
+rebuild()
+check("added by hand before: not twice", icon("util", "custom20572") == nil and icon("main", "bloodFury") ~= nil)
+ns.db.customSpells = ""
+
 local n = 0
 for tag, err in pairs(ns.errors) do n = n + 1 print("  ERROR " .. tag .. ": " .. err) end
 for _, msg in ipairs(M.swallowed) do print("  SWALLOWED " .. msg) n = n + 1 end

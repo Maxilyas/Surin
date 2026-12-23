@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.9.2
+
+- Moving an icon onto another one of the same row now makes the two change places, and nothing else moves. Dropped between two icons, it goes in between, as before. A gold mark shows which of the two will happen while you hold it.
+- Racial abilities have their icon: Blood Fury, Berserking, Elune's Light and Eureka! with the rotation; Will to Survive, Stoneform, Will of the Forsaken, Escape Artist, Shatter Curse and Shadowmeld with the utilities. Perception, Rapid Regeneration and Skysight can be ticked.
+- A bare weapon for which the game answers nothing now gets its poison and stone reminders.
+- With rows standing side by side, an icon goes into the one under the cursor: only the height was looked at.
+
 ## 1.9.1
 
 - Trinket to change, with the reminders between fights: once a trinket is used and has more than a minute to wait, Surin offers another one that is ready in your bags; click it to put it on. As soon as the first one is ready again, it is offered back.

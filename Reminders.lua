@@ -33,7 +33,7 @@ local PERMANENT, TEMPORARY, IMBUE = TYPES.Permanent or 1, TYPES.Temporary or 2, 
 -- claimed to be missing), or nil for what is not a coating.
 local function kindOf(enchantID, enchantType)
     if enchantID and ns.COATINGS[enchantID] then return ns.COATINGS[enchantID] end
-    if enchantType == PERMANENT then return nil end
+    if enchantType == PERMANENT or enchantType == (TYPES.None or 0) then return nil end
     if enchantType == IMBUE then return "poison" end
     if enchantType == TEMPORARY then return "stone" end
     return "both"
@@ -42,6 +42,7 @@ end
 -- List of { kind, id, type, left (ms), charges }, and where it comes from;
 -- nil when the game hides it.
 local function coatings(slot)
+    if ns.Restriction() then return nil end
     local get = C_Item and C_Item.GetWeaponEnchantInfo
     local list = get and Call(get, WEAPON_SLOT[slot])
     if IsSecret(list) then return nil end
@@ -60,7 +61,8 @@ local function coatings(slot)
     end
     -- Older function: only tells about one enchantment per weapon. There may
     -- be another one: with one there, nothing is claimed to be missing.
-    if not GetWeaponEnchantInfo then return nil end
+    -- Neither has anything to say: a bare weapon.
+    if not GetWeaponEnchantInfo then return get and {} or nil, "each" end
     local r = { Call(GetWeaponEnchantInfo) }
     local base = slot == 16 and 1 or 5
     if IsSecret(r[base]) then return nil end

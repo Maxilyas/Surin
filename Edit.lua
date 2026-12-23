@@ -44,15 +44,17 @@ local function containerAt(kind, cx, cy)
     else
         candidates = { ns.modules.main, ns.modules.util, ns.modules.items }
     end
+    -- The one under the cursor, else the nearest. Rows may stand side by side,
+    -- and one of several lines is as good as another anywhere on it.
     local best, bestDistance
     for _, container in ipairs(candidates) do
         local f = container.frame
         if container.enabled and f and f:IsShown() then
             local left, right, top, bottom = f:GetLeft(), f:GetRight(), f:GetTop(), f:GetBottom()
-            if left and right and top and bottom
-                and cx >= left - 30 and cx <= right + 30 and cy >= bottom - 10 and cy <= top + 10 then
-                local distance = math.abs(cy - (top + bottom) / 2)
-                if not best or distance < bestDistance then best, bestDistance = container, distance end
+            if left and right and top and bottom then
+                local dx, dy = math.max(left - cx, 0, cx - right), math.max(bottom - cy, 0, cy - top)
+                local distance = dx + dy
+                if dx <= 30 and dy <= 10 and (not best or distance < bestDistance) then best, bestDistance = container, distance end
             end
         end
     end
@@ -91,6 +93,34 @@ function Edit.RowItems(rowName)
     return out
 end
 
+-- Writes the rank of every item of a row.
+local function writeOrder(list, rowName)
+    for i, item in ipairs(list) do
+        local place = ns.GetPlace(item.itemID) or {}
+        place.order = i
+        if rowName == "tiles" then
+            place.row = nil
+        elseif not item.extra then
+            place.row = rowName
+        end
+        place.x, place.y, place.size = nil, nil, nil
+        ns.SetPlace(item.itemID, place)
+    end
+end
+
+-- Two items of a row change places; the others do not move.
+function Edit.Swap(itemID, otherID, rowName)
+    local list, at, with = {}, nil, nil
+    for i, item in ipairs(Edit.RowItems(rowName)) do
+        list[i] = { itemID = item.itemID, extra = item.extra }
+        if item.itemID == itemID then at = i elseif item.itemID == otherID then with = i end
+    end
+    if not (at and with) then return false end
+    list[at], list[with] = list[with], list[at]
+    writeOrder(list, rowName)
+    return true
+end
+
 -- Puts an item into a row, in front of `beforeItemID` (nil = at the end),
 -- then writes the new rank of every item of that row. Returns false when
 -- the item cannot go there (a tile in a spell row, a spell in the tiles, or
@@ -112,46 +142,96 @@ function Edit.MoveTo(itemID, isExtra, rowName, beforeItemID)
         end
     end
     table.insert(list, index, { itemID = itemID, extra = isExtra })
-    for i, item in ipairs(list) do
-        local place = ns.GetPlace(item.itemID) or {}
-        place.order = i
-        if rowName == "tiles" then
-            place.row = nil
-        elseif not item.extra then
-            place.row = rowName
-        end
-        place.x, place.y, place.size = nil, nil, nil
-        ns.SetPlace(item.itemID, place)
-    end
+    writeOrder(list, rowName)
     return true
 end
 
--- Drop of a dragged frame onto a row: finds the item under the cursor.
-local function dropInRow(frame, container, cx, cy)
-    local before
+-- What letting go at cx, cy does in a row: the nearest icon, then "swap" when
+-- the cursor is well inside an icon of the same row (each takes the place of
+-- the other: nothing else moves, whatever the lines or columns), else
+-- "before" or "after" it, along the line or down the column.
+local INSIDE = 0.6            -- how much of the icon, in its middle, means "swap"
+local function dropTarget(frame, container, cx, cy)
+    local nearest, nearestGap, own
     for _, item in ipairs(displayed(container)) do
-        if item ~= frame then
+        if item == frame then
+            own = true
+        else
             local ix, iy = item:GetCenter()
-            local half = (item:GetHeight() or 0) / 2 + 2
-            -- Before this item: in columns, in a column left of it, or above
-            -- its middle in its column; in rows, on a line above it, or left
-            -- of it on its line.
-            local isBefore
-            if container.vertical then
-                isBefore = ix and iy and (cx < ix - half or (cx <= ix + half and cy > iy))
-            else
-                isBefore = ix and iy and (cy > iy + half or (cy >= iy - half and cx < ix))
-            end
-            if isBefore then
-                before = item.itemID
-                break
+            local half = (item:GetHeight() or 0) / 2
+            if ix and iy then
+                local gap = math.max(math.abs(cx - ix) - half, 0) + math.max(math.abs(cy - iy) - half, 0)
+                if not nearest or gap < nearestGap then nearest, nearestGap = item, gap end
             end
         end
     end
+    if not nearest then return nil end
+    local ix, iy = nearest:GetCenter()
+    local along = container.vertical and iy - cy or cx - ix
+    if own and nearestGap == 0 and math.abs(along) <= (nearest:GetHeight() or 0) / 2 * INSIDE then return nearest, "swap" end
+    return nearest, along > 0 and "after" or "before"
+end
+
+local function dropInRow(frame, container, cx, cy)
+    local target, how = dropTarget(frame, container, cx, cy)
     local rowName = container.key
     if rowName == "util" and container.activeSet == "opener" then rowName = "opener" end
+    if how == "swap" then
+        Edit.Swap(frame.itemID, target.itemID, rowName)
+        return
+    end
+    -- In front of the target, or of the one that follows it.
+    local before, passed = nil, false
+    for _, item in ipairs(displayed(container)) do
+        if item ~= frame then
+            if passed or (item == target and how == "before") then before = item.itemID break end
+            if item == target then passed = true end
+        end
+    end
     Edit.MoveTo(frame.itemID, frame.extra, rowName, before)
 end
+
+-- While an icon is held: a gold frame around the one it would change places
+-- with, or a gold bar where it would go in.
+local hint
+local function hideHint() if hint then hint:Hide() end end
+local function showHint(frame, kind)
+    local cx, cy = cursor()
+    local container = kind ~= "reminder" and containerAt(kind, cx, cy) or nil
+    local target, how
+    if container then target, how = dropTarget(frame, container, cx, cy) end
+    if not target then hideHint() return end
+    if not hint then
+        hint = CreateFrame("Frame", nil, root)
+        hint:SetFrameStrata("DIALOG")
+        hint.bar = hint:CreateTexture(nil, "OVERLAY")
+        hint.bar:SetAllPoints()
+        hint.bar:SetColorTexture(1, 0.82, 0.25, 0.95)
+        hint.frame = UI.Border(hint, 1, 0.82, 0.25, 1, "OVERLAY", -2)
+        hint.inner = UI.Border(hint, 1, 0.82, 0.25, 1, "OVERLAY", -1)
+        Edit.hint = hint
+    end
+    local size, swap = target:GetHeight() or 20, how == "swap"
+    hint.how, hint.target = how, target
+    hint.bar:SetShown(not swap)
+    hint.frame:SetShown(swap)
+    hint.inner:SetShown(swap)
+    hint:ClearAllPoints()
+    if swap then
+        hint:SetAllPoints(target)
+    elseif container.vertical then
+        hint:SetSize(size, 3)
+        hint:SetPoint("CENTER", target, how == "before" and "TOP" or "BOTTOM", 0, how == "before" and 1.5 or -1.5)
+    else
+        hint:SetSize(3, size)
+        hint:SetPoint("CENTER", target, how == "before" and "LEFT" or "RIGHT", how == "before" and -1.5 or 1.5, 0)
+    end
+    hint:Show()
+end
+local dragKind
+ns.EachFrame("dropHint", function()
+    if dragging and active then showHint(dragging, dragKind) else hideHint() end
+end)
 
 local function dropFree(frame)
     local fx, fy = frame:GetCenter()
@@ -210,7 +290,7 @@ function Edit.Register(frame, kind)
 
     frame:SetScript("OnDragStart", function(self)
         if not active or ns.InCombat() then return end
-        dragging = self
+        dragging, dragKind = self, kind
         self:SetFrameStrata("DIALOG")
         self:StartMoving()
     end)

@@ -88,7 +88,7 @@ Les boutons **−** et **+** fixent le nombre d'icônes par ligne, ou par colonn
 `/surin unlock`, ou « Déplacer à la souris » dans les options. Hors combat uniquement ; le mode se coupe tout seul quand un combat commence. Ouvert depuis les options, il y revient quand vous cliquez « Terminé ».
 
 - **Barre verte au-dessus du HUD** : glisser pour déplacer tout le HUD, molette pour l'échelle, clic droit pour verrouiller.
-- **Glisser une icône sur une ligne** (rotation ou utilitaires) : elle s'y range à l'endroit où vous la lâchez. Vous pouvez ainsi changer l'ordre ou passer un sort d'une ligne à l'autre.
+- **Glisser une icône sur une autre de la même ligne** : les deux échangent leur place, sans rien décaler. **Entre deux icônes, ou sur une autre ligne** (rotation, utilitaires, bijoux) : elle s'y range à l'endroit où vous la lâchez. Un repère doré montre ce qui va se passer. Vous pouvez ainsi changer l'ordre ou passer un sort d'une ligne à l'autre.
 - **Lâcher une icône ailleurs** : position libre, mémorisée par rapport au HUD. Molette dessus pour changer sa taille.
 - **Clic droit sur une icône** : retour à sa place automatique.
 - Les **tuiles d'entretien** se réordonnent et se détachent de la même façon.
