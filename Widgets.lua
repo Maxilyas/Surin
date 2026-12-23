@@ -614,19 +614,22 @@ end
 -- Layout helper: a grid of frames from the row's top-left corner.
 -- perLine icons per line (left to right, lines top to bottom, each line
 -- centred), or with `vertical` per column (top to bottom, columns left to
--- right). Returns the width and height used.
-function UI.Grid(row, items, size, gap, perLine, vertical)
+-- right). grow "right" / "left": every line starts at that corner instead of
+-- being centred, and goes that way. Returns the width and height used.
+function UI.Grid(row, items, size, gap, perLine, vertical, grow)
     local count = #items
     if count == 0 then return 0, 0 end
     perLine = math.max(1, math.min(perLine or count, count))
     local lines = math.ceil(count / perLine)
     local step = size + gap
+    local toLeft = grow == "left"
+    local corner, side = toLeft and "TOPRIGHT" or "TOPLEFT", toLeft and -1 or 1
     if vertical then
         for i = 1, count do
             local column, rank = math.floor((i - 1) / perLine), (i - 1) % perLine
             local item = items[i]
             item:ClearAllPoints()
-            item:SetPoint("TOPLEFT", row, "TOPLEFT", column * step, -rank * step)
+            item:SetPoint(corner, row, corner, side * column * step, -rank * step)
         end
         return lines * size + (lines - 1) * gap, perLine * size + (perLine - 1) * gap
     end
@@ -634,10 +637,10 @@ function UI.Grid(row, items, size, gap, perLine, vertical)
     for i = 1, count do
         local line, rank = math.floor((i - 1) / perLine), (i - 1) % perLine
         local inLine = math.min(perLine, count - line * perLine)
-        local offset = (width - (inLine * size + (inLine - 1) * gap)) / 2
+        local offset = grow and 0 or (width - (inLine * size + (inLine - 1) * gap)) / 2
         local item = items[i]
         item:ClearAllPoints()
-        item:SetPoint("TOPLEFT", row, "TOPLEFT", offset + rank * step, -line * step)
+        item:SetPoint(corner, row, corner, side * (offset + rank * step), -line * step)
     end
     return width, lines * size + (lines - 1) * gap
 end

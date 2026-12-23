@@ -820,6 +820,8 @@ function PreviewMixin:Draw(view)
             columns, lines = math.max(columns, one.column + 1), math.max(lines, one.line + 1)
         end
         local w, h = columns * step - 4, lines * step - 4
+        local toLeft = layout.mode ~= "stack" and layout.grow == "left"
+        if toLeft then for _, one in ipairs(block) do one.column = columns - 1 - one.column end end
         local function putBlock(px, py)
             for _, key in ipairs({ "poisons", "trinket" }) do
                 local part, left, right, top, bottom = self:Part(key), nil, nil, nil, nil
@@ -845,7 +847,7 @@ function PreviewMixin:Draw(view)
             -- The trinket may stand between the poison and the stone.
             self:Part("trinket"):SetFrameLevel(self:Part("poisons"):GetFrameLevel() + 6)
             if layout.mode ~= "stack" and type(layout.x) == "number" and type(layout.y) == "number" then
-                apart[#apart + 1] = { x = layout.x, y = layout.y, w = w, h = h, place = putBlock }
+                apart[#apart + 1] = { x = layout.x - (toLeft and w or 0), y = layout.y, w = w, h = h, place = putBlock }
             else
                 putBlock(-width / 2 - 8 - w, -(energyY or 0) - sizes.energy / 2 + size / 2)
             end
@@ -861,9 +863,10 @@ function PreviewMixin:Draw(view)
         if #d.items > 0 then
             local perLine = perLineOf(d.layout)
             w, h = UI.Grid(part, self:Icons(part, d.items, size), size, GAP_ICON, perLine > 0 and perLine or #d.items,
-                d.layout.mode == "column")
+                d.layout.mode == "column", d.layout.grow)
         end
         local x, top = d.layout.x, d.layout.y
+        if type(x) == "number" and d.layout.grow == "left" then x = x - w end       -- its right edge is the one saved
         if type(x) ~= "number" or type(top) ~= "number" then
             -- Never moved: beside the HUD, as in Icons.lua.
             local half = width / 2 + 16

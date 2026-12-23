@@ -167,7 +167,7 @@ local function dropTarget(frame, container, cx, cy)
     end
     if not nearest then return nil end
     local ix, iy = nearest:GetCenter()
-    local along = container.vertical and iy - cy or cx - ix
+    local along = container.vertical and iy - cy or container.toLeft and ix - cx or cx - ix
     if own and nearestGap == 0 and math.abs(along) <= (nearest:GetHeight() or 0) / 2 * INSIDE then return nearest, "swap" end
     return nearest, along > 0 and "after" or "before"
 end
@@ -223,8 +223,9 @@ local function showHint(frame, kind)
         hint:SetSize(size, 3)
         hint:SetPoint("CENTER", target, how == "before" and "TOP" or "BOTTOM", 0, how == "before" and 1.5 or -1.5)
     else
+        local left = (how == "before") ~= (container.toLeft or false)
         hint:SetSize(3, size)
-        hint:SetPoint("CENTER", target, how == "before" and "LEFT" or "RIGHT", how == "before" and -1.5 or 1.5, 0)
+        hint:SetPoint("CENTER", target, left and "LEFT" or "RIGHT", left and -1.5 or 1.5, 0)
     end
     hint:Show()
 end
@@ -352,8 +353,8 @@ local ROW_KEYS = { "main", "util", "items", "poisons" }
 local ROW_SIZES = { main = { 20, 56 }, util = { 16, 48 }, items = { 16, 48 }, poisons = { 16, 40 } }
 local rowHandles = {}
 
--- Saves where a dragged row was dropped: its top-left corner, from the
--- HUD's top centre (both in the HUD's own units).
+-- Saves where a dragged row was dropped: its top corner on the side that
+-- stays, from the HUD's top centre (both in the HUD's own units).
 local function saveRowPlace(row)
     local left, top = row.frame:GetLeft(), row.frame:GetTop()
     local rx = root:GetCenter()
@@ -361,6 +362,7 @@ local function saveRowPlace(row)
     if not (left and top and rx and rtop) then return end
     local layout = ns.RowLayout(row.key)
     if layout.mode ~= "row" then layout.mode = "column" end        -- dragged out of the HUD
+    if ns.GrowsLeft(row.key) then left = row.frame:GetRight() or left end
     layout.x = math.floor(left - rx + 0.5)
     layout.y = math.floor(top - rtop + 0.5)
 end

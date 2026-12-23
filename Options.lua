@@ -599,6 +599,11 @@ local function buildPart(parent, key)
             function(v) ns.RowLayout(key).perLine = v apply() end, 0, MAX_PER_LINE,
             function(v) return v > 0 and tostring(v) or L.AUTO end), 10, nil,
             function() return key ~= "poisons" or ns.RowLayout(key).mode ~= "stack" end)
+        local function apart() return ns.RowLayout(key).mode ~= "stack" end
+        column:Add(heading(frame, "GROW"), 14, nil, apart)
+        column:Add(C.Segments(page, frame, SIDE, { { "auto", "AUTO" }, { "right", "GROW_right" }, { "left", "GROW_left" } },
+            function() return ns.RowLayout(key).grow or "auto" end,
+            function(side) ns.SetGrowth(key, side) apply() end), 8, nil, apart)
     end
 
     if key == "poisons" then

@@ -47,6 +47,7 @@ local CHOICES = {
 }
 CHOICES.theme.auto = true
 local MODES = set({ "stack", "row", "column" })
+local GROWTH = set({ "right", "left" })
 local REMINDERS = set({ "poison", "stone", "trinket" })
 local BUILDS = {}
 for _, build in ipairs(ns.BUILDS) do BUILDS[build.key] = true end
@@ -95,6 +96,7 @@ local function collect(db)
         local layout = type(db.rowLayout) == "table" and db.rowLayout[row]
         if type(layout) == "table" then
             if MODES[layout.mode] and layout.mode ~= "stack" then put("rowLayout/" .. row .. "/mode", layout.mode) end
+            if GROWTH[layout.grow] then put("rowLayout/" .. row .. "/grow", layout.grow) end
             for field in pairs(LAYOUT) do
                 if type(layout[field]) == "number" and not (field == "perLine" and layout[field] == 0) then
                     put("rowLayout/" .. row .. "/" .. field, layout[field])
@@ -253,6 +255,8 @@ local function applyValue(db, path, value)
         if not layout then return end
         if field == "mode" then
             if MODES[value] then layout.mode = value end
+        elseif field == "grow" then
+            if GROWTH[value] then layout.grow = value end
         elseif LAYOUT[field] then
             layout[field] = number(value, LAYOUT[field])
         end

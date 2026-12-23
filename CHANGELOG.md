@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.3
+
+- A row or a column that stands on its own can go on towards the right or towards the left when icons are added: click it in `/surin`, then "New icons are added". The edge it starts from stays in place. On "Auto", nothing changes from before.
+
 ## 1.9.2
 
 - Moving an icon onto another one of the same row now makes the two change places, and nothing else moves. Dropped between two icons, it goes in between, as before. A gold mark shows which of the two will happen while you hold it.

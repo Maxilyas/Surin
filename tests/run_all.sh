@@ -6,15 +6,14 @@ A="$(dirname "$T")"
 LUA="${LUA:-lua5.1}"
 failed=0
 
+# The tests do not depend on each other: they all run at the same time.
+W="$(mktemp -d)"
+trap 'rm -rf "$W"' EXIT
+n=0
 run() {
-    name="$1"; shift
-    if out="$("$LUA" "$@" 2>&1)"; then
-        echo "ok    $name"
-    else
-        echo "FAIL  $name"
-        echo "$out" | grep -vE '^ +ok ' | sed 's/^/      /'
-        failed=1
-    fi
+    n=$((n + 1))
+    printf '%s\n' "$1" > "$W/$n.name"; shift
+    ( "$LUA" "$@" > "$W/$n.out" 2>&1; echo $? > "$W/$n.code" ) &
 }
 
 for f in "$A"/*.lua; do
@@ -41,6 +40,19 @@ run "trinket to change" "$T/trinkets.lua" "$T" "$A"
 run "trinkets, detached rows" "$T/rows.lua" "$T" "$A"
 run "battleground (entered from the world)" "$T/battleground.lua" "$T" "$A" enter
 run "battleground (interface loaded in the match)" "$T/battleground.lua" "$T" "$A" reload
+
+wait
+i=0
+while [ "$i" -lt "$n" ]; do
+    i=$((i + 1))
+    if [ "$(cat "$W/$i.code")" = 0 ]; then
+        echo "ok    $(cat "$W/$i.name")"
+    else
+        echo "FAIL  $(cat "$W/$i.name")"
+        grep -vE '^ +ok ' "$W/$i.out" | sed 's/^/      /'
+        failed=1
+    fi
+done
 
 if [ "$failed" -eq 0 ]; then echo "All tests passed."; else echo "Some tests FAILED."; fi
 exit "$failed"

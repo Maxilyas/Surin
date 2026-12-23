@@ -454,6 +454,26 @@ function ns.RowLayout(name)
     return layout
 end
 
+-- Which way a row standing on its own goes on when icons are added: "right",
+-- "left" (its right edge then stays in place, and x is that edge) or nil, not
+-- chosen: to the right, with a last line that is centred. Changing it does
+-- not move the row.
+function ns.GrowsLeft(name)
+    local layout = ns.RowLayout(name)
+    return layout.mode ~= "stack" and layout.grow == "left"
+end
+function ns.SetGrowth(name, side)
+    local layout = ns.RowLayout(name)
+    local before, after = layout.grow == "left", side == "left"
+    layout.grow = (side == "left" or side == "right") and side or nil
+    if before == after then return end
+    local module = ns.modules[name]
+    local width = module and module.frame and module.frame:GetWidth()
+    if type(layout.x) == "number" and width then
+        layout.x = math.floor(layout.x + (after and width or -width) + 0.5)
+    end
+end
+
 local function showSet(row, setName)
     if not row.sets[setName] or #row.sets[setName] == 0 then setName = "normal" end
     row.activeSet = setName
@@ -473,7 +493,7 @@ local function showSet(row, setName)
         -- line (row) or per column; automatic = all on one line / column.
         local perLine = (row.perLine or 0) > 0 and row.perLine or #set
         local width
-        width, height = UI.Grid(row.frame, set, row.size, row.gap, perLine, row.vertical)
+        width, height = UI.Grid(row.frame, set, row.size, row.gap, perLine, row.vertical, row.grow)
         row.frame:SetSize(math.max(1, width), math.max(1, height))
     else
         -- In the HUD: lines as wide as the HUD, or of perLine icons.
@@ -516,6 +536,8 @@ local function makeRow(name, spellRow, free)
         local layout = (not free) and ns.RowLayout(name) or nil
         self.detached = layout ~= nil and (layout.mode == "row" or layout.mode == "column")
         self.vertical = self.detached and layout.mode == "column"
+        self.grow = self.detached and layout.grow or nil
+        self.toLeft = self.grow == "left"
         self.perLine = layout and tonumber(layout.perLine) or 0
         if not self.detached then self.frame:SetSize(free and 1 or width, free and 1 or self.size) end
         self.frame:Show()
@@ -530,7 +552,7 @@ local function makeRow(name, spellRow, free)
         return height
     end
 
-    -- Top-left corner at the saved place, from the HUD's top centre. Never
+    -- Top corner (the one that stays) at the saved place, from the HUD's top centre. Never
     -- moved yet: around the HUD, each row on its own side (utility on the
     -- right, rotation on the left, items underneath).
     function row:AnchorDetached(layout, stackY)
@@ -546,10 +568,11 @@ local function makeRow(name, spellRow, free)
             else
                 x = half
             end
+            if self.toLeft then x = x + own end
             x, y = math.floor(x + 0.5), math.floor(y + 0.5)
         end
         self.frame:ClearAllPoints()
-        self.frame:SetPoint("TOPLEFT", ns.root, "TOP", x, y)
+        self.frame:SetPoint(self.toLeft and "TOPRIGHT" or "TOPLEFT", ns.root, "TOP", x, y)
     end
 
     -- The utility row shows the openers while stealthed, or while Ghostly

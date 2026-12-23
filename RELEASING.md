@@ -6,6 +6,10 @@ Une version se publie en **fusionnant une pull request** qui change le fichier `
 
 Avancer doucement : après la 1.9.0 viennent 1.9.1, 1.9.2, 1.9.3..., pour les corrections comme pour les nouveautés. On ne passe à 1.10.0 ou 2.0.0 que si l'auteur le demande.
 
+## Ne rien casser chez ceux qui l'utilisent
+
+Le comportement actuel reste toujours celui par défaut. Un nouveau réglage part sur une valeur qui ne change rien à ce que voient les joueurs déjà installés : c'est à eux de choisir la nouveauté.
+
 ## Pour chaque version
 
 Dans une pull request :
