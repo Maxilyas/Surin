@@ -481,7 +481,8 @@ local WEAPON_REMINDERS = { "poison", "stone" }
 -- Switches of each part: { title key, { text key, table, setting [, spells
 -- it is about] }, ... }
 local PART_SWITCHES = {
-    castbar = { { "ALERTS", { "GLOW_interrupt", glow, "interrupt" }, { "SOUND_interrupt", sound, "interrupt" } } },
+    castbar = { { "ALERTS", { "GLOW_interrupt", glow, "interrupt" }, { "SOUND_interrupt", sound, "interrupt" },
+        { "KICK_near", glow, "interruptNear", { "kick" } } } },
     tiles = { { "ALERTS", { "GLOW_expiring", glow, "expiring" }, { "GLOW_missing", glow, "missing" } } },
     combo = { { "ALERTS", { "GLOW_finisher", glow, "finisher" }, { "SOUND_finisher", sound, "finisher" } } },
     energy = {
@@ -491,7 +492,7 @@ local PART_SWITCHES = {
     swing = { { "DETAILS", { "SWING_OH", db, "swingOffhand" } } },
     main = { { "ALERTS", { "GLOW_shank", glow, "shank", { "shank" } }, { "GLOW_riposte", glow, "riposte", { "riposte" } },
         { "GLOW_forgotten", glow, "forgotten", { "bladeFlurry", "adrenalineRush", "coldBlood" } } } },
-    util = { { "ALERTS", { "GLOW_interrupt", glow, "interrupt", { "kick" } },
+    util = { { "ALERTS", { "GLOW_interrupt", glow, "interrupt", { "kick" } }, { "KICK_near", glow, "interruptNear", { "kick" } },
         { "GLOW_garroteWindow", glow, "garroteWindow", { "ghostlyStrike" } } } },
 }
 -- An alert about spells is only offered to who knows one of them.

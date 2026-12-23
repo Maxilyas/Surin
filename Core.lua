@@ -259,6 +259,7 @@ ns.defaults = {
     showKeybinds = true,
     glow = {
         finisher = true, shank = true, missing = true, expiring = true, interrupt = true, riposte = true, garroteWindow = true,
+        interruptNear = false,  -- Kick: only when the target is within its reach
         forgotten = false,      -- big cooldowns left unused in a fight
     },
     glowColor = "gold",         -- highlight colour: see Widgets.HIGHLIGHTS, or "theme"

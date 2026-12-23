@@ -82,7 +82,7 @@ local function refresh()
         end
         feed(f.bar, object, channel)
         feed(f.dull, object, channel)
-        if ns.SpellReady("kick") then
+        if ns.CanInterrupt() then
             f:SetBarColor(1.0, 0.30, 0.24)
         else
             f:SetBarColor(DULL[1], DULL[2], DULL[3])
@@ -99,7 +99,7 @@ local function refresh()
     end
     if not wasCasting then
         ns.Fire("TARGET_CAST", true)
-        if ns.db.sound.interrupt and ns.SpellReady("kick") then
+        if ns.db.sound.interrupt and ns.CanInterrupt() then
             pcall(PlaySound, (SOUNDKIT and SOUNDKIT.RAID_WARNING) or 8959, "SFX")
         end
     end

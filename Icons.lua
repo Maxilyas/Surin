@@ -195,6 +195,15 @@ function ns.SpellReady(key)
     return cooldownState(key, id, ns.SPELLS[key]) == "ready"
 end
 
+-- Is Kick worth lighting up for the target's cast: ready, and close enough if
+-- the player asked for that. A range that the game hides counts as close.
+function ns.CanInterrupt()
+    if not ns.SpellReady("kick") then return false end
+    if not ns.db.glow.interruptNear or not (C_Spell and C_Spell.IsSpellInRange) then return true end
+    local reach = Call(C_Spell.IsSpellInRange, ns.KnownSpell("kick"), "target")
+    return ns.IsSecret(reach) or reach ~= false
+end
+
 local function feedSweep(icon, id, state, start, duration)
     local cd = icon.cd
     if state ~= "cooling" then
@@ -331,7 +340,7 @@ local function updateIcon(icon, force)
 
     if key == "kick" then
         local state = ns.state
-        updateInterrupt(icon, ns.db.glow.interrupt and cdState == "ready" and state.targetCasting and state.hostile)
+        updateInterrupt(icon, ns.db.glow.interrupt and state.targetCasting and state.hostile and ns.CanInterrupt())
     end
     if ns.BIG_COOLDOWNS[key] then updateForgotten(icon, key, cdState) end
     local on, gr, gg, gb = glowFor(key, cdState, usable, look)

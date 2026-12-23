@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.4
+
+- New option, off by default: Kick only lights up when the target is within its reach. Click the target's cast or the utilities in `/surin`: "Kick: only when the target is within reach". The colour of the cast bar and the sound follow it.
+
 ## 1.9.3
 
 - A row or a column that stands on its own can go on towards the right or towards the left when icons are added: click it in `/surin`, then "New icons are added". The edge it starts from stays in place. On "Auto", nothing changes from before.

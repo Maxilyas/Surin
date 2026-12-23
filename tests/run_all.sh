@@ -27,6 +27,7 @@ for scenario in combatVenom subDeathMark asnMutilate lowLevel noNative instance 
 done
 run "behaviour (native auras)" "$T/behaviour.lua" "$T" "$A" native
 run "behaviour (estimated timers)" "$T/behaviour.lua" "$T" "$A" model
+run "Kick within reach" "$T/kick.lua" "$T" "$A"
 run "login in combat" "$T/combatlogin.lua" "$T" "$A"
 run "aura fallback" "$T/fallback.lua" "$T" "$A"
 run "edit mode, key labels, costs" "$T/edit.lua" "$T" "$A"
