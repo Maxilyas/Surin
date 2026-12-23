@@ -171,10 +171,22 @@ M.fire("UNIT_SPELLCAST_INTERRUPTED", "target")
 M.advance(0.3)
 check("cast bar hidden, kick cooling", ns.modules.castbar.frame:GetAlpha() == 0 and kick.cdState == "cooling" and lit(kick.interruptHalo.halo.parts) == 0)
 
--- Ghostly Strike window: openers come up without stealth
+-- Ghostly Strike window: Garrote and Ambush come up without stealth, after the utilities
 M.cast(14278, 20)
 M.advance(0.3)
-check("opener set during ghostly window", ns.modules.util.activeSet == "opener", ns.modules.util.activeSet)
+check("garrote joins the utilities during ghostly window", ns.modules.util.activeSet == "window", ns.modules.util.activeSet)
+do
+    local set, at = ns.modules.util.sets.window, {}
+    for i, one in ipairs(set) do at[one.key] = i end
+    check("Kick stays at hand, first as usual", at.kick == 1 and at.garrote and at.garrote > at.kick, at.kick)
+    check("not the openers that still need stealth", at.cheapShot == nil and at.sap == nil and at.premeditation == nil)
+    M.target.cast = true
+    M.fire("UNIT_SPELLCAST_START", "target") M.advance(0.3)
+    M.cooldowns[1769] = nil M.fire("SPELL_UPDATE_COOLDOWN") M.advance(0.2)
+    check("and lights up for a cast", icon("util", "kick").interruptOn == true)
+    M.target.cast = nil
+    M.fire("UNIT_SPELLCAST_STOP", "target") M.advance(0.3)
+end
 local garrote = icon("util", "garrote")
 check("garrote glows in the window", garrote and garrote.glowOn == true)
 M.cast(11290)

@@ -472,7 +472,17 @@ function InCombatLockdown() return M.combat end
 function UnitAffectingCombat() return M.combat end
 function UnitClass() return "Rogue", M.player.class, 4 end
 function UnitLevel() return M.player.level end
-function UnitExists(unit) return unit == "player" or (unit == "target" and M.target ~= nil) end
+function UnitExists(unit) return unit == "player" or (unit == "target" and M.target ~= nil) or (unit == "party1" and M.grouped == true) end
+function UnitIsPlayer(unit) return unit == "player" or (unit == "target" and M.target ~= nil and M.target.player == true) end
+-- M.threat = { status, percent }; M.hideThreat: the game keeps the percentage (true) or everything ("all").
+function UnitThreatSituation() local t = M.threat return t and (M.hideThreat == "all" and M.secret(t[1]) or t[1]) or nil end
+function UnitDetailedThreatSituation()
+    local t = M.threat
+    if not t then return nil end
+    local all = M.hideThreat == "all"
+    return t[1] >= 2, all and M.secret(t[1]) or t[1], M.hideThreat and M.secret(t[2]) or t[2], t[2], 1000
+end
+function IsInRaid() return false end
 function UnitCanAttack(_, unit) return unit == "target" and M.target ~= nil and M.target.hostile or false end
 function UnitIsDeadOrGhost() return M.player.dead or false end
 function UnitGUID(unit)

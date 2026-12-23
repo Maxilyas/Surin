@@ -250,6 +250,7 @@ ns.defaults = {
     -- from the HUD's top centre (nil until first moved: beside the HUD).
     -- perLine: icons per line, or per column (0 = automatic).
     rowLayout = { main = { mode = "stack" }, util = { mode = "stack" }, items = { mode = "stack" }, poisons = { mode = "stack" } },
+    poisonCharges = false,      -- the poison reminder also looks at the charges left
     energyText = true,
     energyTicks = true,
     energyCapGlow = true,
@@ -261,6 +262,9 @@ ns.defaults = {
         finisher = true, shank = true, missing = true, expiring = true, interrupt = true, riposte = true, garroteWindow = true,
         interruptNear = false,  -- Kick: only when the target is within its reach
         forgotten = false,      -- big cooldowns left unused in a fight
+        tea = false,            -- Thistle Tea when the energy is almost empty
+        coldBlood = false,      -- Cold Blood with enough points to finish
+        feint = false,          -- in a group, Feint when about to pull the target
     },
     glowColor = "gold",         -- highlight colour: see Widgets.HIGHLIGHTS, or "theme"
     glowSize = 1.0,             -- halo size multiplier

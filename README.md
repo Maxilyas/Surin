@@ -36,13 +36,25 @@ De haut en bas :
 5. **Énergie** : valeur, repère blanc au coût du builder, repère doré au coût du finisher (coût réel en combat, talents compris, sans la réduction passagère de Poised), lueur rouge avant de plafonner (en combat uniquement, et pas sur une monture).
 6. **Swing** main droite et main gauche.
 7. **Rotation et burst** : Shank, Ghostly Strike, Death Mark, Riposte, Cold Blood, Blade Flurry, Adrenaline Rush, Premeditation, Preparation, Vanish — uniquement ceux que vous connaissez. En leveling, tant que vous n'avez ni Shank, ni Ghostly Strike, ni Death Mark, ni Riposte, la rangée montre Sinister Strike (ou votre builder) et Eviscerate. En option (désactivé par défaut), Blade Flurry, Adrenaline Rush et Cold Blood s'entourent d'une lueur discrète s'ils restent prêts 8 secondes en combat.
-8. **Utilitaires** : Kick, Gouge, Kidney Shot, Blind, Evasion, Sprint, Feint, Redirect. En camouflage, ou pendant la fenêtre de Ghostly Strike, la ligne passe aux ouvertures : Premeditation, Garrote, Ambush (avec une dague en main droite), Cheap Shot, Sap, Distract.
+8. **Utilitaires** : Kick, Gouge, Kidney Shot, Blind, Evasion, Sprint, Feint, Redirect. Pendant la fenêtre de Ghostly Strike, Garrote et Ambush s'ajoutent à la suite. En camouflage, la ligne passe aux ouvertures : Premeditation, Garrote, Ambush (avec une dague en main droite), Cheap Shot, Sap, Distract.
 9. **Bijoux et consommables** : vos bijoux utilisables (n'importe quel bijou avec un effet « Utiliser : » ; les bijoux passifs sont ignorés), puis ce que vous avez dans les sacs, avec le nombre restant : la meilleure potion de soins, la pierre de soins, le meilleur bandage, Thé de chardon, potions de libre action, d'invulnérabilité limitée, de rapidité et de restauration.
 10. **Rappels entre les combats** (à gauche de la barre d'énergie). Avec « Déplacer à la souris », la poignée les déplace tous ensemble, et chaque icône peut aussi être posée seule où vous voulez, comme un sort. Lâchée sur les autres rappels, elle prend sa place dans l'ordre. Le bijou à changer a sa propre page : avant le poison, après la pierre ou tout seul. Un clic gauche met ce qui est proposé ; Surin retient le poison et la pierre que vous mettez sur chaque main et propose les mêmes ; passez la souris sur l'icône pour voir tous ceux de vos sacs et cliquer celui que vous voulez, pour cette arme (un clic droit passe simplement au suivant). Poison et pierre : ce qui manque sur chaque arme, ou qui s'arrête dans moins de 5 minutes. Sur Forever, un poison et une pierre tiennent ensemble sur la même arme. Le rappel de pierre n'apparaît que si vous en portez une qui va sur l'arme (pierre à aiguiser pour les lames, contrepoids pour les masses et armes de pugilat, pierre à aiguiser élémentaire pour toutes) ; il peut être limité aux donjons et raids, ou coupé. Bijou à changer : quand un bijou a servi et qu'il lui reste plus d'une minute de recharge, Surin en propose un autre qui est prêt dans vos sacs, puis le premier dès qu'il est de nouveau prêt. Clic droit : ne plus jamais le proposer. Aucune liste à remplir : si vous mettez vous-même un autre bijou à la place, même passif, c'est lui qui sera proposé la fois suivante.
 
 Les icônes sont grisées en recharge, bleutées si l'énergie manque, rouges hors de portée. Le raccourci lié au sort s'affiche en petit en haut à droite de son icône (lu sur vos barres d'action, macros comprises ; désactivable dans Apparence).
 
 Bijoux et consommables : l'icône est celle de l'objet, avec sa recharge. Si le jeu cache la recharge des objets en combat, Surin la reprend de votre utilisation et de la durée lue la fois précédente (apprise une fois par objet, pour tous vos personnages) ; toutes les potions partagent la même recharge. Pour masquer un objet ou toute la rangée : `/surin`, puis cliquez sur cette rangée. Pour en suivre d'autres : Avancé, « Objets à ajouter ».
+
+### Alertes à activer
+
+Éteintes tant que vous ne les demandez pas. Cliquez sur la partie concernée dans `/surin` :
+
+| Partie | Alerte |
+|---|---|
+| Incantation de la cible, utilitaires | Kick seulement quand la cible est à portée |
+| Rotation | Cold Blood quand vous avez assez de points pour le coup de grâce ; une grosse recharge oubliée depuis 8 secondes |
+| Utilitaires | en groupe, Feint quand vous allez prendre la cible au tank |
+| Bijoux et consommables | Thistle Tea quand l'énergie est presque vide ; l'icône des potions d'attaque (Frenzy) |
+| Rappels | un poison à qui il reste 20 charges ou moins |
 
 ## La fenêtre des options
 

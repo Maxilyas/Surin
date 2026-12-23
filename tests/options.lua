@@ -426,7 +426,7 @@ local function offers(key)
     return false
 end
 check("no Riposte alert without Riposte, nor one for cooldowns never learnt", offers("GLOW_shank") and not offers("GLOW_riposte") and not offers("GLOW_forgotten"))
-M.player.known[14251], M.player.known[13877] = true, true
+M.player.known[14251], M.player.known[13877], M.player.known[14177] = true, true, true
 M.fire("SPELLS_CHANGED") M.advance(1)
 check("both once the spells are known", offers("GLOW_riposte") and offers("GLOW_forgotten"))
 

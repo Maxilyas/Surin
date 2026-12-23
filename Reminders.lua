@@ -84,6 +84,19 @@ local function timeLeft(list, wanted)
     return best
 end
 
+-- Charges left on the poison, when they are few: it wears off with them, long
+-- before its time. Only for who asked.
+local LOW_CHARGES = 20
+local function fewCharges(list)
+    if not ns.db.poisonCharges then return nil end
+    for _, entry in ipairs(list) do
+        if (entry.kind == "poison" or entry.kind == "both") and entry.charges and entry.charges > 0 and entry.charges <= LOW_CHARGES then
+            return entry.charges
+        end
+    end
+    return nil
+end
+
 ---------------------------------------------------------------------------
 -- What could go on it. ns.db.coatingMemory[hand] = { poison = kind, stone =
 -- enchantment }: what the player last put there or chose, offered again.
@@ -162,6 +175,8 @@ end
 local function pick(kind, hand, subclass)
     local list, usual = choices(kind, subclass), memoryOf(hand)[kind]
     local at = 1
+    -- Nothing learnt yet: Instant on the main hand, Deadly on the other one.
+    if kind == "poison" and hand == 17 and usual == nil then usual = "deadly" end
     for i, choice in ipairs(list) do if choice.value == usual then at = i end end
     return list[at] and list[at].item, #list > 1 and list[at % #list + 1] or nil, list
 end
@@ -221,7 +236,7 @@ local function paint(mark, want)
         mark.label:SetText(L.TRINKET_MARK)
         mark.icon:SetVertexColor(1, 1, 1)
     else
-        mark.label:SetText(mark.slot == 16 and L.MH or L.OH)
+        mark.label:SetText((mark.slot == 16 and L.MH or L.OH) .. (want.charges and " " .. want.charges or ""))
         if want.low then mark.icon:SetVertexColor(1, 0.9, 0.6) else mark.icon:SetVertexColor(1, 0.72, 0.70) end
     end
     paintEdge(mark)
@@ -688,10 +703,11 @@ local function missing()
         if list then
             learn(hand, list)
             local poison, stone = timeLeft(list, "poison"), timeLeft(list, "stone")
-            if level >= MIN_LEVEL and (not poison or (poison ~= true and poison < LOW_MS)) then
+            local charges = fewCharges(list)
+            if level >= MIN_LEVEL and (not poison or (poison ~= true and poison < LOW_MS) or charges) then
                 local item, following, list = pick("poison", hand)
                 wanted.poison[hand] = { picture = ns.PoisonPicture(hand), item = item, next = following, choices = list,
-                    low = poison ~= nil }
+                    low = poison ~= nil, charges = charges }
             end
             if stones and (not stone or (stone ~= true and stone < LOW_MS)) then
                 local item, following, all = pick("stone", hand, subclass)

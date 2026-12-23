@@ -148,21 +148,20 @@ local function candidates(rowName)
                     spellID = id, name = Preview.SpellName(id) })
             end
         end
-        local function addItem(key, itemID, spellID, order, label, item)
+        local function addItem(key, itemID, spellID, order, def, item)
             if home(key, "items") ~= rowName then return end
-            local name = label and L[label]
+            local name = def and def.label and L[def.label]
             if not name and C_Item and C_Item.GetItemNameByID then name = ns.Plain(ns.Call(C_Item.GetItemNameByID, itemID)) end
             local texture = C_Item and C_Item.GetItemIconByID and ns.Plain(ns.Call(C_Item.GetItemIconByID, itemID))
-            add({ itemID = key, key = key, store = build.spells, auto = true, order = order, spellID = spellID,
+            add({ itemID = key, key = key, store = build.spells, auto = not (def and def.show == "off"), order = order, spellID = spellID,
                 name = name, texture = texture, item = item, missing = item == nil })
         end
         for key, item in pairs(ns.items) do
-            addItem(key, item.itemID, item.spellID, item.order, item.def and item.def.label, item)
+            addItem(key, item.itemID, item.spellID, item.order, item.def, item)
         end
-        -- Healing potion, healthstone, bandage and Thistle Tea are listed even
-        -- when none is carried.
+        -- The kinds with a name of their own are listed even when none is carried.
         for _, def in ipairs(ns.CONSUMABLES) do
-            if def.label and not ns.items[def.key] then addItem(def.key, def.ids[1], nil, def.order, def.label, nil) end
+            if def.label and not ns.items[def.key] then addItem(def.key, def.ids[1], nil, def.order, def, nil) end
         end
         for index, id in ipairs(ns.ParseIDs(ns.db.customSpells)) do
             local itemID = "custom" .. id
@@ -491,9 +490,13 @@ local PART_SWITCHES = {
     },
     swing = { { "DETAILS", { "SWING_OH", db, "swingOffhand" } } },
     main = { { "ALERTS", { "GLOW_shank", glow, "shank", { "shank" } }, { "GLOW_riposte", glow, "riposte", { "riposte" } },
+        { "GLOW_coldBlood", glow, "coldBlood", { "coldBlood" } },
         { "GLOW_forgotten", glow, "forgotten", { "bladeFlurry", "adrenalineRush", "coldBlood" } } } },
     util = { { "ALERTS", { "GLOW_interrupt", glow, "interrupt", { "kick" } }, { "KICK_near", glow, "interruptNear", { "kick" } },
+        { "GLOW_feint", glow, "feint", { "feint" } },
         { "GLOW_garroteWindow", glow, "garroteWindow", { "ghostlyStrike" } } } },
+    items = { { "ALERTS", { "GLOW_tea", glow, "tea" } } },
+    poisons = { { "ALERTS", { "POISON_charges", db, "poisonCharges" } } },
 }
 -- An alert about spells is only offered to who knows one of them.
 local function offered(entry)

@@ -351,8 +351,10 @@ function PreviewMixin:Look(partKey, item, index, count)
     elseif combat then
         if key == "shank" and glow.shank or key == "riposte" and glow.riposte then
             look.halo = { UI.HighlightColor() }
-        elseif key == "kick" and glow.interrupt then
+        elseif key == "kick" and glow.interrupt or key == "feint" and glow.feint then
             look.halo = RED
+        elseif key == "coldBlood" and glow.coldBlood or key == "thistleTea" and glow.tea then
+            look.halo = { UI.HighlightColor() }
         elseif ns.BIG_COOLDOWNS[key] and glow.forgotten and self:Lit(partKey) then
             look.halo, look.soft = { UI.ThemeAccent() }, true
         elseif index % 3 == 2 and self:Lit(partKey) then

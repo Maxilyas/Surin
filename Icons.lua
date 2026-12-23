@@ -99,6 +99,10 @@ local function readItemCooldown(item)
 end
 ns.ReadItemCooldown = readItemCooldown
 
+-- A kind of item that blocks others for a while (def.locks): the last use of
+-- one of them, whichever.
+local lockedBy
+
 local function itemState(item)
     local now = GetTime()
     local use = groupUse[item.group]
@@ -119,6 +123,8 @@ local function itemState(item)
     end
     local length = lengths[item.itemID] or (use and lengths[use.itemID])
     if cast and length and now < cast + length then return "cooling", cast, length end
+    local locks = item.def and item.def.locks
+    if locks and lockedBy and lockedBy.key ~= item.key and now < lockedBy.at + locks then return "cooling", lockedBy.at, locks end
     if cast and not length and ns.state.combat then
         -- Used in this fight, length still unknown: cooling until the game
         -- shows the real value again.
@@ -140,6 +146,30 @@ local function setItemTexture(icon, item)
     icon.iconTexture = nil
     local texture = itemTexture(item)
     if texture and pcall(icon.icon.SetTexture, icon.icon, texture) then icon.iconTexture = texture end
+end
+
+-- Thistle Tea when the energy is almost empty. The energy is hidden in combat:
+-- the game compares it itself and gives the opacity of the halo, which is why
+-- it is steady and not the usual pulsing highlight.
+local function updateTea(icon, cdState, look)
+    local state, halo = ns.state, icon.teaHalo
+    local alpha = nil
+    if ns.db.glow.tea and cdState == "ready" and look == "ready" and state.combat and state.hostile then alpha = ns.EnergyLowAlpha() end
+    if alpha == nil then
+        if halo then halo:Hide() end
+        return
+    end
+    if not halo then
+        halo = CreateFrame("Frame", nil, icon.over)
+        halo:SetAllPoints(icon)
+        halo:SetFrameLevel(icon.over:GetFrameLevel() + 2)
+        halo.halo = UI.Halo(halo, icon)
+        icon.teaHalo = halo
+    end
+    halo.halo:Layout(UI.HaloSize(icon.iconSize or 32))
+    halo.halo:Paint(UI.HighlightColor())
+    if not pcall(halo.SetAlpha, halo, alpha) then halo:SetAlpha(0) end
+    halo:Show()
 end
 
 local function updateItem(icon, force)
@@ -186,6 +216,7 @@ local function updateItem(icon, force)
         icon:SetBorderColor(0, 0, 0, 1)
     end
     icon:SetGlow(false)
+    if icon.key == "thistleTea" then updateTea(icon, cdState, look) end
 end
 
 -- Is this spell off cooldown right now? (used by the alerts)
@@ -223,6 +254,19 @@ end
 -- One icon's state
 ---------------------------------------------------------------------------
 -- look: the icon's state ("ready", "nopower", "range"...).
+-- In a group, is the player about to take the target from whoever holds it (or
+-- has just taken it)? The percentage may be hidden, on a boss for instance:
+-- then only once ahead. False when the game tells nothing.
+local PULL_SOON = 90
+local function pullingSoon()
+    if Bool(Call(UnitExists, "party1")) ~= true and not (IsInRaid and Bool(Call(IsInRaid)) == true) then return false end
+    if Bool(Call(UnitIsPlayer, "target")) == true then return false end
+    local _, status, percent = Call(UnitDetailedThreatSituation, "player", "target")
+    if status == nil and percent == nil then status = Call(UnitThreatSituation, "player", "target") end
+    status, percent = Num(status), Num(percent)
+    return (status ~= nil and status >= 1) or (percent ~= nil and percent >= PULL_SOON)
+end
+
 local function glowFor(key, cdState, usable, look)
     local db, state = ns.db, ns.state
     local glow = db.glow
@@ -232,6 +276,11 @@ local function glowFor(key, cdState, usable, look)
         return glow.shank and look == "ready" and state.combat and state.hostile and not state.stealth
     elseif key == "riposte" then
         return glow.riposte and usable == true and state.hostile, 1, 0.16, 0.12
+    elseif key == "coldBlood" then
+        return glow.coldBlood and state.combat and state.hostile and not state.stealth and ns.TimerLeft("coldBlood") <= 0
+            and state.cpReadable and state.cp >= ns.FinisherAt()
+    elseif key == "feint" then
+        return glow.feint and look == "ready" and state.combat and state.hostile and pullingSoon(), 1, 0.24, 0.18
     elseif key == "deathMark" then
         return glow.finisher and state.hostile and state.cpReadable and state.cp >= ns.FinisherAt()
     elseif key == "garrote" or key == "ambush" then
@@ -410,6 +459,8 @@ local function buildSet(row, rowName, setName)
         if home == rowName and ns.SpellShown(key) then
             entries[#entries + 1] = { itemID = key, key = key, id = ns.KnownSpell(key), def = def, place = place,
                 order = (place and place.order) or def.order }
+        elseif setName == "window" and home == "opener" and ns.WINDOW_OPENERS[key] and ns.SpellShown(key) then
+            entries[#entries + 1] = { itemID = key, key = key, id = ns.KnownSpell(key), def = def, place = place, order = 1000 + def.order }
         elseif setName == "opener" and ns.OPENER_EXTRA[key] and home ~= "opener" and ns.KnownSpell(key)
             and overrides[key] ~= false then
             -- A copy shown with the openers; it can only be reordered there.
@@ -536,6 +587,7 @@ local function makeRow(name, spellRow, free)
         -- Also built while the row is off: the options window draws it.
         self.sets.normal = buildSet(self, spellRow, "normal")
         self.sets.opener = (name == "util") and buildSet(self, "opener", "opener") or nil
+        self.sets.window = (name == "util") and buildSet(self, "util", "window") or nil
         if not self.enabled then
             self.frame:Hide()
             return 0
@@ -584,13 +636,14 @@ local function makeRow(name, spellRow, free)
         self.frame:SetPoint(self.toLeft and "TOPRIGHT" or "TOPLEFT", ns.root, "TOP", x, y)
     end
 
-    -- The utility row shows the openers while stealthed, or while Ghostly
-    -- Strike's "next Garrote / Ambush needs no stealth" window is open.
+    -- The utility row shows the openers while stealthed. While Ghostly Strike's
+    -- "next Garrote / Ambush needs no stealth" window is open, these two come
+    -- after the utilities: Kick and the others stay at hand.
     function row:PickSet()
         if not self.enabled or not self.sets.opener then return end
         local want = "normal"
-        if ns.state.stealth or ns.TimerLeft("ghostly") > 0 then want = "opener" end
-        if #self.sets.opener == 0 then want = "normal" end
+        if ns.state.stealth then want = "opener" elseif ns.TimerLeft("ghostly") > 0 then want = "window" end
+        if #(self.sets[want] or {}) == 0 then want = "normal" end
         if want ~= self.activeSet then showSet(self, want) end
     end
     return row
@@ -621,6 +674,7 @@ ns.Listen("INIT", function()
         local item = itemKey and ns.items[itemKey]
         if item then
             groupUse[item.group] = { at = GetTime(), itemID = item.itemID }
+            if item.def and item.def.locks then lockedBy = { at = GetTime(), key = item.key } end
             updateAll(true)
         elseif not ns.SPELL_BY_ID[id] then
             castAt["custom" .. id] = GetTime()

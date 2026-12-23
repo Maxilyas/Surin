@@ -2,7 +2,21 @@
 
 ## 1.9.4
 
-- New option, off by default: Kick only lights up when the target is within its reach. Click the target's cast or the utilities in `/surin`: "Kick: only when the target is within reach". The colour of the cast bar and the sound follow it.
+New, all off until you ask for them in `/surin`:
+
+- Kick only lights up when the target is within its reach. The colour of the cast bar and the sound follow it (the target's cast, or the utilities).
+- Cold Blood lights up once you have enough points to finish (rotation).
+- In a group, Feint lights up in red when you are about to pull the target (utilities).
+- Thistle Tea lights up when your energy is almost empty (trinkets and consumables).
+- The poison reminder also comes when a poison has 20 charges or fewer left, with their number (reminders).
+- Attack potions (Frenzy), with the trinkets and consumables: click the icon to show it.
+
+Fixed:
+
+- Kick, Gouge, Kidney Shot and Evasion no longer leave for 7 seconds after Ghostly Strike: Garrote and Ambush now come after them.
+- Until you have used another one, the poison offered on the off hand is Deadly. It was Instant on both hands.
+- Thistle Tea and healthstones block each other for 2 minutes: Surin now knows it where the game hides cooldowns.
+- Blood Splatter adds 6 seconds to Rupture and 9 to Garrote, and Flash of Steel takes 0.4 second per rank off Shank. The warning before the end of Rupture came too early with Blood Splatter.
 
 ## 1.9.3
 
