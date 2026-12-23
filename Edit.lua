@@ -349,8 +349,9 @@ end
 -- Handles of the detached icon rows: drag = move the row, right-click =
 -- row / column, wheel = icon size, shift + wheel = icons per line.
 ---------------------------------------------------------------------------
-local ROW_KEYS = { "main", "util", "items", "poisons" }
-local ROW_SIZES = { main = { 20, 56 }, util = { 16, 48 }, items = { 16, 48 }, poisons = { 16, 40 } }
+local ROW_KEYS = { "main", "util", "items", "poisons", "pvp" }
+local ROW_SIZES = { main = { 20, 56 }, util = { 16, 48 }, items = { 16, 48 }, poisons = { 16, 40 }, pvp = { 10, 24 } }
+local BESIDE = { poisons = true, pvp = true }     -- never in the HUD's stack: always a handle
 local rowHandles = {}
 
 -- Saves where a dragged row was dropped: its top corner on the side that
@@ -402,13 +403,17 @@ local function rowHandle(row)
     h:SetScript("OnMouseUp", function(_, button)
         if not active or button ~= "RightButton" or ns.InCombat() then return end
         local layout = ns.RowLayout(row.key)
-        layout.mode = (layout.mode == "column") and "row" or "column"
+        if row.key == "pvp" then
+            layout.mode, layout.x, layout.y = "stack", nil, nil           -- back above the HUD
+        else
+            layout.mode = (layout.mode == "column") and "row" or "column"
+        end
         ns.RequestRebuild()
         ns.Fire("OPTIONS_REFRESH")
     end)
     h:SetScript("OnMouseWheel", function(_, delta)
         if not active or ns.InCombat() then return end
-        if IsShiftKeyDown and IsShiftKeyDown() then
+        if row.key ~= "pvp" and IsShiftKeyDown and IsShiftKeyDown() then
             -- Shift + wheel: icons per line / column (0 = automatic).
             local layout = ns.RowLayout(row.key)
             local n = (tonumber(layout.perLine) or 0) + (delta > 0 and 1 or -1)
@@ -427,7 +432,7 @@ local function rowHandle(row)
         if not GameTooltip then return end
         GameTooltip:SetOwner(h, "ANCHOR_TOP")
         GameTooltip:SetText(L["ROW_" .. row.key])
-        GameTooltip:AddLine(L.ROW_HANDLE_TIP, 0.6, 1, 0.75, true)
+        GameTooltip:AddLine(row.key == "pvp" and L.PVP_HANDLE_TIP or L.ROW_HANDLE_TIP, 0.6, 1, 0.75, true)
         GameTooltip:Show()
     end)
     h:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -435,11 +440,12 @@ local function rowHandle(row)
     return h
 end
 
--- The reminders stand beside the HUD: their handle is always there.
+-- The reminders and the PvP block stand beside the HUD: their handle is
+-- always there.
 local function showRowHandles(want)
     for _, key in ipairs(ROW_KEYS) do
         local row = ns.modules[key]
-        local show = want and row and row.enabled and (row.detached or key == "poisons") and row.inBlock ~= 0 and row.frame and row.frame:IsShown()
+        local show = want and row and row.enabled and (row.detached or BESIDE[key]) and row.inBlock ~= 0 and row.frame and row.frame:IsShown()
         if show then
             local h = rowHandle(row)
             h:ClearAllPoints()
@@ -542,6 +548,12 @@ local function showHandle(show)
         if not show then return end
         createHandle()
     end
+    -- Above the PvP block and its own handle, when it is there.
+    local over = ns.modules.pvp:Over()
+    local up = over > 0 and over + 21 or 24
+    handle:ClearAllPoints()
+    handle:SetPoint("BOTTOMLEFT", root, "TOPLEFT", -8, up)
+    handle:SetPoint("BOTTOMRIGHT", root, "TOPRIGHT", 8, up)
     handle.label:SetText(L.EDIT_HANDLE)
     handle.doneText:SetText(L.EDIT_DONE)
     bounds.hint:SetText(L.EDIT_HINT)

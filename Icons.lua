@@ -258,6 +258,7 @@ end
 -- has just taken it)? The percentage may be hidden, on a boss for instance:
 -- then only once ahead. False when the game tells nothing.
 local PULL_SOON = 90
+local GARROTE_SOON = 4           -- seconds: time for Ghostly Strike, then Garrote
 local function pullingSoon()
     if Bool(Call(UnitExists, "party1")) ~= true and not (IsInRaid and Bool(Call(IsInRaid)) == true) then return false end
     if Bool(Call(UnitIsPlayer, "target")) == true then return false end
@@ -279,6 +280,9 @@ local function glowFor(key, cdState, usable, look)
     elseif key == "coldBlood" then
         return glow.coldBlood and state.combat and state.hostile and not state.stealth and ns.TimerLeft("coldBlood") <= 0
             and state.cpReadable and state.cp >= ns.FinisherAt()
+    elseif key == "ghostlyStrike" then
+        return glow.garroteSoon and look == "ready" and state.combat and state.hostile and not state.stealth
+            and ns.KnownSpell("garrote") ~= nil and ns.TimerLeft("ghostly") <= 0 and ns.TimerLeft("garrote") <= GARROTE_SOON
     elseif key == "feint" then
         return glow.feint and look == "ready" and state.combat and state.hostile and pullingSoon(), 1, 0.24, 0.18
     elseif key == "deathMark" then
@@ -347,6 +351,26 @@ local function updateInterrupt(icon, on)
     halo:Show()
 end
 
+-- How long the next one would last on this player, in the corner (Pvp.lua).
+local function updateShorter(icon, key)
+    local text, r, g, b, fading = ns.ShorterNext(key)
+    local mark = icon.shorterText
+    if not text then
+        if mark then mark:Hide() end
+        return
+    end
+    if not mark then
+        mark = UI.Text(icon.over, 10)
+        mark:SetPoint("BOTTOMLEFT", icon, "BOTTOMLEFT", 2, 2)
+        icon.shorterText = mark
+    end
+    UI.SetFont(mark, math.max(8, math.floor((icon.iconSize or 32) * 0.40)))
+    mark:SetText(text)
+    mark:SetTextColor(r, g, b)
+    mark:SetAlpha(fading and 0.45 or 1)
+    mark:Show()
+end
+
 local function updateIcon(icon, force)
     if icon.item then return updateItem(icon, force) end
     local key, id, def = icon.key, icon.spellID, icon.def
@@ -392,6 +416,7 @@ local function updateIcon(icon, force)
         updateInterrupt(icon, ns.db.glow.interrupt and state.targetCasting and state.hostile and ns.CanInterrupt())
     end
     if ns.BIG_COOLDOWNS[key] then updateForgotten(icon, key, cdState) end
+    if ns.CONTROLS[key] then updateShorter(icon, key) end
     local on, gr, gg, gb = glowFor(key, cdState, usable, look)
     if on then
         icon:SetGlow(true, gr, gg, gb)

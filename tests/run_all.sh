@@ -28,6 +28,8 @@ done
 run "behaviour (native auras)" "$T/behaviour.lua" "$T" "$A" native
 run "behaviour (estimated timers)" "$T/behaviour.lua" "$T" "$A" model
 run "alerts to ask for" "$T/alerts.lua" "$T" "$A"
+run "PvP block (native auras)" "$T/pvp.lua" "$T" "$A" native
+run "PvP block (estimated timers)" "$T/pvp.lua" "$T" "$A" model
 run "Kick within reach" "$T/kick.lua" "$T" "$A"
 run "login in combat" "$T/combatlogin.lua" "$T" "$A"
 run "aura fallback" "$T/fallback.lua" "$T" "$A"

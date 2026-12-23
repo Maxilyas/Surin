@@ -83,6 +83,16 @@ function ns.RecentComboPoints(window)
     return best
 end
 
+-- Did the count go up within the last `window` seconds?
+function ns.GainedComboPoints(window)
+    local since = GetTime() - window
+    for i = #cpHistory, 1, -1 do
+        if cpHistory[i][1] < since then return false end
+        if cpHistory[i][2] > (i > 1 and cpHistory[i - 1][2] or 0) then return true end
+    end
+    return false
+end
+
 ---------------------------------------------------------------------------
 -- Stealth, target, mount
 ---------------------------------------------------------------------------
@@ -177,7 +187,7 @@ local function onCast(key, spellID)
         if def.cast == key and def.dur and (not def.talent or (T[def.talent] or 0) > 0) then
             local duration = def.dur
             if type(duration) == "function" then
-                duration = duration(def.finisher and math.max(1, cpSpent) or cpSpent, T)
+                duration = duration(def.finisher and math.max(1, cpSpent) or cpSpent, T, spellID)
             end
             startTimer(auraKey, duration)
             if def.finisher and cpSpent >= 2 and C_Timer and C_Timer.After then

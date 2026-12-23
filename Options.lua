@@ -473,6 +473,7 @@ end
 local SIZE_RANGE = {
     buffs = { 14, 40 }, tiles = { 20, 56 }, combo = { 6, 24 }, energy = { 8, 32 }, swing = { 3, 14 },
     main = { 20, 56 }, util = { 16, 48 }, items = { 16, 48 }, castbar = { 8, 24 }, poisons = { 16, 40 },
+    pvp = { 10, 24 },
 }
 local MAX_PER_LINE = 20
 local WEAPON_REMINDERS = { "poison", "stone" }
@@ -482,7 +483,9 @@ local WEAPON_REMINDERS = { "poison", "stone" }
 local PART_SWITCHES = {
     castbar = { { "ALERTS", { "GLOW_interrupt", glow, "interrupt" }, { "SOUND_interrupt", sound, "interrupt" },
         { "KICK_near", glow, "interruptNear", { "kick" } } } },
-    tiles = { { "ALERTS", { "GLOW_expiring", glow, "expiring" }, { "GLOW_missing", glow, "missing" } } },
+    pvp = { { "PVP_SHOWS", { "PVP_focus", db, "pvpFocus" }, { "PVP_timers", db, "pvpTimers" }, { "PVP_marks", db, "pvpMarks" } } },
+    tiles = { { "ALERTS", { "GLOW_expiring", glow, "expiring" }, { "GLOW_missing", glow, "missing" },
+        { "GLOW_mutilatePoison", glow, "mutilatePoison", { "mutilate" } } } },
     combo = { { "ALERTS", { "GLOW_finisher", glow, "finisher" }, { "SOUND_finisher", sound, "finisher" } } },
     energy = {
         { "ALERTS", { "ENERGY_CAP", db, "energyCapGlow" } },
@@ -490,13 +493,14 @@ local PART_SWITCHES = {
     },
     swing = { { "DETAILS", { "SWING_OH", db, "swingOffhand" } } },
     main = { { "ALERTS", { "GLOW_shank", glow, "shank", { "shank" } }, { "GLOW_riposte", glow, "riposte", { "riposte" } },
+        { "GLOW_garroteSoon", glow, "garroteSoon", { "ghostlyStrike" } },
         { "GLOW_coldBlood", glow, "coldBlood", { "coldBlood" } },
         { "GLOW_forgotten", glow, "forgotten", { "bladeFlurry", "adrenalineRush", "coldBlood" } } } },
     util = { { "ALERTS", { "GLOW_interrupt", glow, "interrupt", { "kick" } }, { "KICK_near", glow, "interruptNear", { "kick" } },
         { "GLOW_feint", glow, "feint", { "feint" } },
         { "GLOW_garroteWindow", glow, "garroteWindow", { "ghostlyStrike" } } } },
     items = { { "ALERTS", { "GLOW_tea", glow, "tea" } } },
-    poisons = { { "ALERTS", { "POISON_charges", db, "poisonCharges" } } },
+    poisons = { { "ALERTS", { "POISON_charges", db, "poisonCharges" }, { "GLOW_mutilatePoison", glow, "mutilatePoison", { "mutilate" } } } },
 }
 -- An alert about spells is only offered to who knows one of them.
 local function offered(entry)
@@ -618,6 +622,18 @@ local function buildPart(parent, key)
             for _, kind in ipairs(WEAPON_REMINDERS) do if ns.ReminderPlace(kind) then return true end end
             return false
         end)
+    end
+
+    if key == "pvp" then
+        local help = note(frame, SIDE, "PVP_HELP")
+        column:Add(help, 14, help.Fit)
+        local moving = note(frame, SIDE, "PVP_MOVE")
+        column:Add(moving, 6, moving.Fit)
+        column:Add(C.Button(frame, 260, 28, "PVP_BACK", "plain", function()
+            local layout = ns.RowLayout("pvp")
+            layout.mode, layout.x, layout.y = "stack", nil, nil
+            apply()
+        end), 10, nil, function() return ns.RowLayout("pvp").mode ~= "stack" end)
     end
 
     if ICON_PARTS[key] then column:Add(iconBlock(page, frame, key), 16) end
@@ -904,7 +920,8 @@ local function buildShare(frame)
 end
 
 ---------------------------------------------------------------------------
--- Welcome page: three models. A model only says which parts are on.
+-- Welcome page: three models. A model only says which parts are on. The PvP
+-- block is a choice apart: they leave it as it is.
 ---------------------------------------------------------------------------
 local MODELS = {
     { key = "essential", on = { tiles = true, combo = true, energy = true } },
@@ -918,7 +935,7 @@ local function currentModel()
     for _, model in ipairs(MODELS) do
         local same = true
         for key in pairs(ns.defaults.modules) do
-            if (model.on[key] or false) ~= (ns.db.modules[key] and true or false) then same = false break end
+            if key ~= "pvp" and (model.on[key] or false) ~= (ns.db.modules[key] and true or false) then same = false break end
         end
         if same then return model.key end
     end
@@ -970,7 +987,9 @@ local function buildWelcome(frame)
         b:SetScript("OnEnter", function() over = true paint() end)
         b:SetScript("OnLeave", function() over = false paint() end)
         b:SetScript("OnClick", function()
-            for key in pairs(ns.defaults.modules) do ns.db.modules[key] = model.on[key] or false end
+            for key in pairs(ns.defaults.modules) do
+                if key ~= "pvp" then ns.db.modules[key] = model.on[key] or false end
+            end
             apply()
         end)
         b.model = model.key
@@ -1089,6 +1108,13 @@ local function buildStage(parent)
     further:SetPoint("RIGHT", closer, "LEFT", -4, 0)
     further.tip = "ZOOM_OUT"
     further.tipLine = "ZOOM_TIP"
+    -- The PvP block is not drawn while it is off: its page opens here.
+    local versus = C.Button(stage, 40, 24, nil, "stage", function() selectPart("pvp") end)
+    versus.text:SetText(L.ROW_pvp)
+    versus:SetPoint("TOPLEFT", stage, "TOPLEFT", 10, -9)
+    versus.tip = "PART_pvp"
+    versus.tipLine = "DESC_pvp"
+    versus.opens = "pvp"
 
     local page = C.NewPage()
     local states = C.Segments(page, foot, STAGE - 32, { { "rest", "STATE_rest" }, { "combat", "STATE_combat" }, { "stealth", "STATE_stealth" } },

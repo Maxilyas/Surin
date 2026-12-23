@@ -235,6 +235,7 @@ ns.defaults = {
         castbar = true,         -- target cast + interrupt alert
         poisons = true,         -- reminders between fights: poison and stone
         trinket = true,         -- the same: trinket to change
+        pvp = false,            -- focus, controls running on others, shorter controls
     },
     stones = "always",          -- stones in those reminders: "always" | "instance" | "never"
     trinkets = "always",        -- trinket to change: "always" | "instance"
@@ -243,13 +244,17 @@ ns.defaults = {
     -- { row = "free", x, y, size } (as for the spells).
     reminderPlaces = {},
     sizes = {
-        buffs = 22, tiles = 34, combo = 11, energy = 17, swing = 5, main = 34, util = 25, items = 25, castbar = 12, poisons = 20,
+        buffs = 22, tiles = 34, combo = 11, energy = 17, swing = 5, main = 34, util = 25, items = 25, castbar = 12, poisons = 20, pvp = 16,
     },
     -- Where the icon rows go: "stack" (inside the HUD, the default), or
     -- detached as a "row" or a "column" whose top-left corner sits at x, y
     -- from the HUD's top centre (nil until first moved: beside the HUD).
     -- perLine: icons per line, or per column (0 = automatic).
-    rowLayout = { main = { mode = "stack" }, util = { mode = "stack" }, items = { mode = "stack" }, poisons = { mode = "stack" } },
+    rowLayout = { main = { mode = "stack" }, util = { mode = "stack" }, items = { mode = "stack" }, poisons = { mode = "stack" },
+        pvp = { mode = "stack" } },
+    pvpFocus = true,            -- in that part: the focus and its cast
+    pvpTimers = true,           -- controls running on someone else than the target
+    pvpMarks = true,            -- "1/2", "1/4", "0" on the controls that would be shorter
     poisonCharges = false,      -- the poison reminder also looks at the charges left
     energyText = true,
     energyTicks = true,
@@ -265,6 +270,8 @@ ns.defaults = {
         tea = false,            -- Thistle Tea when the energy is almost empty
         coldBlood = false,      -- Cold Blood with enough points to finish
         feint = false,          -- in a group, Feint when about to pull the target
+        garroteSoon = false,    -- Ghostly Strike when Garrote is about to end
+        mutilatePoison = false, -- no lasting poison on the target or the weapons, with Mutilate
     },
     glowColor = "gold",         -- highlight colour: see Widgets.HIGHLIGHTS, or "theme"
     glowSize = 1.0,             -- halo size multiplier

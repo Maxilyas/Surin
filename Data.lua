@@ -294,7 +294,8 @@ aura("cheapShot", { unit = "target", ids = { 1833 }, cast = "cheapShot", dur = 4
 aura("gouge", { unit = "target", ids = { 1776, 1777, 8629, 11285, 11286 }, cast = "gouge", flow = "cc",
     dur = function(_, T) return 4 + 0.5 * (T.improvedGouge or 0) end })
 aura("blind", { unit = "target", ids = { 2094 }, cast = "blind", dur = 10, flow = "cc" })
-aura("sap", { unit = "target", ids = { 6770, 2070, 11297 }, cast = "sap", dur = 45, flow = "cc" })
+local SAP = { [6770] = 25, [2070] = 35, [11297] = 45 }
+aura("sap", { unit = "target", ids = { 6770, 2070, 11297 }, cast = "sap", flow = "cc", dur = function(_, _, id) return SAP[id] or 45 end })
 aura("kickSilence", { unit = "target", ids = { 18425 }, flow = "cc" })
 aura("riposteDisarm", { unit = "target", ids = { 14251 }, cast = "riposte", dur = 6, flow = "cc" })
 
@@ -359,12 +360,20 @@ ns.BUILDS = {
         tiles = { snd = true, garrote = true, venom = "venom", rupture = "bleed", hemorrhage = "hemo" } },
 }
 
+-- Mutilate hits half as hard again on a poisoned target: asked for, the poison
+-- on the target is watched like an effect to maintain.
+function ns.WatchPoison()
+    return ns.db.glow.mutilatePoison and ns.KnownSpell("mutilate") ~= nil
+end
+-- Poisons that leave nothing on the target.
+ns.FLEETING_POISONS = { instant = true }
+
 -- Conditional tile rules used above.
 ns.TILE_RULES = {
     venom = function(T) return has(T, "venom") end,
     hemo = function(T) return has(T, "hemorrhage") end,
     -- Only with a poison that leaves something on the target.
-    poison = function() return ns.poisonLasts ~= false end,
+    poison = function() return ns.poisonLasts ~= false or ns.WatchPoison() end,
     -- Rupture is worth maintaining with Blood Splatter or Serrated Blades,
     -- unless Flawless Execution makes Eviscerate the better spender.
     bleed = function(T) return (has(T, "bloodSplatter") or has(T, "serratedBlades")) and not has(T, "flawlessExecution") end,

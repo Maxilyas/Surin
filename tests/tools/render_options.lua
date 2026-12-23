@@ -127,6 +127,10 @@ else
         ns.RequestRebuild() clickPart("poisons") clickValue("rest")
     elseif scene == "weapons" then ns.trinkets.Skip(18820) clickPart("poisons") clickValue("rest")
     elseif scene == "combo" then clickPart("combo")
+    elseif scene == "pvp" or scene == "pvp-off" then
+        ns.db.modules.pvp = scene == "pvp"
+        ns.RequestRebuild() M.advance(0.1)
+        for _, f in ipairs(M.frames) do if rawget(f, "opens") == "pvp" then M.click(f) end end
     elseif scene == "energy" then clickPart("energy") clickValue("rest")
     elseif scene == "stealth" then clickPart("util") clickValue("stealth")
     elseif scene == "look" then clickValue("look")
@@ -223,6 +227,21 @@ end
 
 -- Pieces, from the back to the front ---------------------------------------------
 local LAYER = { BACKGROUND = 1, BORDER = 2, ARTWORK = 3, OVERLAY = 4, HIGHLIGHT = 5 }
+if scene == "pvp-hud" then                    -- a fight: a focus who casts, a sapped enemy, a target already gouged
+    SurinOptions:Hide()
+    ns.db.modules.pvp = true
+    ns.RequestRebuild() M.advance(0.3)
+    local function on(unit) M.target = unit M.fire("PLAYER_TARGET_CHANGED") M.advance(0.2) end
+    local function use(id) M.cast(id) M.player.cp = M.player.cp + 1 M.fire("UNIT_POWER_UPDATE", "player", "COMBO_POINTS") M.advance(0.7) end
+    M.focus = { hostile = true, player = true, guid = "Player-3", name = "Carla" }
+    M.fire("PLAYER_FOCUS_CHANGED")
+    M.setCombat(true) M.advance(0.5)
+    on({ hostile = true, player = true, guid = "Player-1", name = "Anna" }) use(11297)
+    on({ hostile = true, player = true, guid = "Player-2", name = "Bruno" }) use(2094)
+    on({ hostile = true, player = true, guid = "Player-4", name = "Denis" }) use(11286) use(1833)
+    M.advance(2)
+    M.combat = false                         -- only for this tool to read the game's own icons
+end
 local children = {}
 for index, f in ipairs(M.frames) do
     f.__index = index
@@ -274,6 +293,8 @@ if scene == "list" then                      -- the HUD itself, the mouse over a
     point[4] = point[4] + (UIParent.__w - 1024) / 2
     visit(ns.root, 1, 1, nil)
     visit(ns.modules.poisons.holder, 60, 1, nil)
+elseif scene == "pvp-hud" then
+    visit(ns.root, 1, 1, nil)
 else
     visit(SurinOptions, 1, 1, nil)
 end
@@ -284,6 +305,7 @@ table.sort(pieces, function(a, b)
     return a.index < b.index
 end)
 local l, b, w, h = M.rect(SurinOptions)
+if scene == "pvp-hud" then l, b, w, h = M.rect(ns.root) l, b, w, h = l - 40, b - 20, w + 80, h + 130 end
 if scene == "list" then l, b, w, h = M.rect(ns.root) l, b, w, h = l - 140, b - 40, w + 180, h + 160 end
 io.write(string.format('{"window":[%.2f,%.2f,%.2f,%.2f],"pieces":[\n', l, b, w, h))
 for i, p in ipairs(pieces) do io.write(p.out, i < #pieces and ",\n" or "\n") end

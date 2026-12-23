@@ -51,10 +51,22 @@ Bijoux et consommables : l'icône est celle de l'objet, avec sa recharge. Si le 
 | Partie | Alerte |
 |---|---|
 | Incantation de la cible, utilitaires | Kick seulement quand la cible est à portée |
-| Rotation | Cold Blood quand vous avez assez de points pour le coup de grâce ; une grosse recharge oubliée depuis 8 secondes |
+| Rotation | Ghostly Strike quand il reste 4 secondes ou moins à Garrote ; Cold Blood quand vous avez assez de points pour le coup de grâce ; une grosse recharge oubliée depuis 8 secondes |
 | Utilitaires | en groupe, Feint quand vous allez prendre la cible au tank |
 | Bijoux et consommables | Thistle Tea quand l'énergie est presque vide ; l'icône des potions d'attaque (Frenzy) |
 | Rappels | un poison à qui il reste 20 charges ou moins |
+| Effets à maintenir, rappels | avec Mutilate, aucun poison durable sur la cible ou sur vos armes |
+
+### Le bloc PvP
+
+Éteint par défaut. Le bouton « PvP », en haut à gauche de `/surin`, ouvre ses réglages. Il se place au-dessus de l'incantation de la cible, et se déplace à la souris. De bas en haut :
+
+- **le focus** (`/focus`, ou clic droit sur un portrait) : ce qu'il incante, en gris si on ne peut pas l'interrompre, et vos propres contrôles sur lui, dessinés par le jeu ;
+- **vos contrôles en cours sur un autre que votre cible** : Sap, Blind, Gouge, Cheap Shot, Kidney Shot, avec le temps restant. Aussi sur les monstres.
+
+Et sur les icônes de Gouge, Sap, Cheap Shot et Kidney Shot : **1/2**, **1/4** ou **0** quand le prochain sur ce joueur durerait moins. Le chiffre pâlit quand le compte est peut-être déjà revenu à zéro (15 à 20 secondes après la fin). Gouge et Sap comptent ensemble, chaque étourdissement à part ; Blind ne diminue pas (tables du client 1.60.1).
+
+Le jeu cache ces informations aux addons : Surin compte à partir de vos propres sorts. Il ne voit ni les contrôles de votre groupe, ni un contrôle brisé par quelqu'un d'autre. En champ de bataille, où l'identité des joueurs est cachée, le compte ne tient que jusqu'au changement de cible.
 
 ## La fenêtre des options
 
@@ -148,4 +160,4 @@ Comme sur Midnight, WoW Forever masque aux addons la plupart des valeurs de comb
 
 ## Non couvert pour l'instant
 
-Sorts raciaux (ajoutables par leur numéro dans Avancé), conseil « prochain sort » unique.
+Contrôles posés par les autres joueurs (cachés par le jeu), conseil « prochain sort » unique.

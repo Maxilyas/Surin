@@ -68,6 +68,7 @@ local function rebuild()
     local castbar, poisons, free = ns.modules.castbar, ns.modules.poisons, ns.modules.free
     if castbar and castbar.Place then place("castbar", castbar, width) end
     if free and free.Place then place("free", free, width) end
+    if ns.modules.pvp then place("pvp", ns.modules.pvp, width) end
     if poisons and poisons.Place then
         local energy = ns.modules.energy
         place("poisons", poisons, width, energy and energy.enabled and energy.frame or root)

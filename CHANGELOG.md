@@ -10,12 +10,19 @@ New, all off until you ask for them in `/surin`:
 - Thistle Tea lights up when your energy is almost empty (trinkets and consumables).
 - The poison reminder also comes when a poison has 20 charges or fewer left, with their number (reminders).
 - Attack potions (Frenzy), with the trinkets and consumables: click the icon to show it.
+- Subtlety: Ghostly Strike lights up when Garrote has 4 seconds or less left, or is missing (rotation).
+- Mutilate: a call when there is no lasting poison on the target, and a reminder between fights when none of your weapons has one (effects to keep up, or reminders).
+- **PvP**, a block above the target's cast, that you can move. The "PvP" button at the top left of `/surin` opens it:
+  - your focus: its cast, and your own controls on it;
+  - your Sap, Blind, Gouge and stuns still running on someone else than your target, with their time;
+  - "1/2", "1/4" or "0" on Gouge, Sap, Cheap Shot and Kidney Shot when the next one on that player would last less. The game hides this from addons: Surin counts your own controls, not those of your group, and in battlegrounds only until you change target.
 
 Fixed:
 
 - Kick, Gouge, Kidney Shot and Evasion no longer leave for 7 seconds after Ghostly Strike: Garrote and Ambush now come after them.
 - Until you have used another one, the poison offered on the off hand is Deadly. It was Instant on both hands.
 - Thistle Tea and healthstones block each other for 2 minutes: Surin now knows it where the game hides cooldowns.
+- The time of a low rank Sap: 25 and 35 seconds for ranks 1 and 2.
 - Blood Splatter adds 6 seconds to Rupture and 9 to Garrote, and Flash of Steel takes 0.4 second per rank off Shank. The warning before the end of Rupture came too early with Blood Splatter.
 
 ## 1.9.3

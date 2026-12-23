@@ -3,6 +3,8 @@
 -- font string and its timing to the bar through a duration object. That a
 -- cast is going on at all is readable (something came back or not), which
 -- is what lights Kick.
+--
+-- frame.manual: { start, finish, channel } when the timings are readable.
 local _, ns = ...
 
 local UI = ns.UI
@@ -14,11 +16,9 @@ local DULL = { 0.55, 0.57, 0.62 }      -- Kick would be useless: grey
 local castbar = { key = "castbar" }
 ns.modules.castbar = castbar
 
-local manual = nil       -- { start, finish } when timings are readable
-
 local function stop()
     local f = castbar.frame
-    manual = nil
+    f.manual = nil
     if f.shownNow then
         f.shownNow = false
         f:SetAlpha(0)
@@ -30,86 +30,12 @@ local function stop()
     end
 end
 
--- Timing of the cast on one status bar: duration object first, readable
--- timestamps second.
-local function feed(bar, object, channel)
-    if Present(object) and bar.SetTimerDuration then
-        local direction = Enum and Enum.StatusBarTimerDirection
-        local interpolation = Enum and Enum.StatusBarInterpolation
-        if channel and direction and interpolation and direction.RemainingTime ~= nil
-            and pcall(bar.SetTimerDuration, bar, object, interpolation.Immediate, direction.RemainingTime) then
-            return
-        end
-        if pcall(bar.SetTimerDuration, bar, object) then return end
-    end
-    if manual then
-        bar:SetMinMaxValues(0, manual.finish - manual.start)
-    else
-        bar:SetMinMaxValues(0, 1)
-        bar:SetValue(1)
-    end
-end
-
-local function refresh()
-    local f = castbar.frame
-    if not f then return end
-    local state = ns.state
-    if not state.hostile then stop() return end
-
-    local channel = false
-    local name, _, texture, startMs, endMs, _, _, protected = UnitCastingInfo("target")
-    if not Present(name) then
-        -- One value less before "cannot be interrupted" for a channel.
-        name, _, texture, startMs, endMs, _, protected = UnitChannelInfo("target")
-        channel = true
-    end
-    if not Present(name) then stop() return end
-
-    local wasCasting = state.targetCasting
-    state.targetCasting = true
-    state.castProtected = protected
-    if castbar.enabled then
-        pcall(f.text.SetText, f.text, name)
-        if not (Present(texture) and pcall(f.icon.SetTexture, f.icon, texture)) then
-            f.icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
-        end
-        local getter = channel and UnitChannelDuration or UnitCastingDuration
-        local object = getter and Call(getter, "target")
-        local s, e = Num(startMs), Num(endMs)
-        manual = nil
-        if not Present(object) and s and e and e > s then
-            manual = { start = s / 1000, finish = e / 1000, channel = channel }
-        end
-        feed(f.bar, object, channel)
-        feed(f.dull, object, channel)
-        if ns.CanInterrupt() then
-            f:SetBarColor(1.0, 0.30, 0.24)
-        else
-            f:SetBarColor(DULL[1], DULL[2], DULL[3])
-        end
-        -- Grey bar over the red one for a cast that cannot be interrupted.
-        local decided = UI.ShowFromBoolean(f.dull, protected, true, false)
-        if not decided then f.dull:SetAlpha(0) end
-        -- For /surin diag: how the last cast was sorted.
-        castbar.last = { hidden = ns.IsSecret(protected), value = ns.Bool(protected), decided = decided }
-        if not f.shownNow then
-            f.shownNow = true
-            f:SetAlpha(1)
-        end
-    end
-    if not wasCasting then
-        ns.Fire("TARGET_CAST", true)
-        if ns.db.sound.interrupt and ns.CanInterrupt() then
-            pcall(PlaySound, (SOUNDKIT and SOUNDKIT.RAID_WARNING) or 8959, "SFX")
-        end
-    end
-end
-
-ns.Listen("INIT", function()
-    local f = UI.Bar(ns.root)
-    castbar.frame = f
-    f:SetAlpha(0)
-    f.shownNow = false
+---------------------------------------------------------------------------
+-- One cast on one line: the picture, the red bar, and the same bar in grey
+-- over it for a cast that cannot be interrupted. Also used for the focus.
+---------------------------------------------------------------------------
+function ns.CastLine(parent)
+    local f = UI.Bar(parent)
 
     -- Same bar in grey, on its own dark track, above the first one.
     local dull = CreateFrame("StatusBar", nil, f)
@@ -132,6 +58,114 @@ ns.Listen("INIT", function()
     text:SetJustifyH("CENTER")
     text:SetWordWrap(false)
     f.text = text
+    return f
+end
+
+-- Timing of the cast on one status bar: duration object first, readable
+-- timestamps second.
+local function feed(bar, object, channel, manual)
+    if Present(object) and bar.SetTimerDuration then
+        local direction = Enum and Enum.StatusBarTimerDirection
+        local interpolation = Enum and Enum.StatusBarInterpolation
+        if channel and direction and interpolation and direction.RemainingTime ~= nil
+            and pcall(bar.SetTimerDuration, bar, object, interpolation.Immediate, direction.RemainingTime) then
+            return
+        end
+        if pcall(bar.SetTimerDuration, bar, object) then return end
+    end
+    if manual then
+        bar:SetMinMaxValues(0, manual.finish - manual.start)
+    else
+        bar:SetMinMaxValues(0, 1)
+        bar:SetValue(1)
+    end
+end
+
+-- What a unit casts: name (nil when nothing), picture, start and end, whether
+-- it is protected (maybe hidden), and whether it is a channel.
+local function readCast(unit)
+    local name, _, texture, startMs, endMs, _, _, protected = Call(UnitCastingInfo, unit)
+    if Present(name) then return name, texture, startMs, endMs, protected, false end
+    -- One value less before "cannot be interrupted" for a channel.
+    name, _, texture, startMs, endMs, _, protected = Call(UnitChannelInfo, unit)
+    if Present(name) then return name, texture, startMs, endMs, protected, true end
+    return nil
+end
+
+-- useful: false when Kick would do nothing now (grey). Returns false when the
+-- unit casts nothing; else true, and whether the game chose the colour.
+function ns.PaintCast(f, unit, useful)
+    local name, texture, startMs, endMs, protected, channel = readCast(unit)
+    f.manual = nil
+    if not Present(name) then return false end
+    pcall(f.text.SetText, f.text, name)
+    if not (Present(texture) and pcall(f.icon.SetTexture, f.icon, texture)) then
+        f.icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
+    end
+    local getter = channel and UnitChannelDuration or UnitCastingDuration
+    local object = getter and Call(getter, unit)
+    local s, e = Num(startMs), Num(endMs)
+    if not Present(object) and s and e and e > s then
+        f.manual = { start = s / 1000, finish = e / 1000, channel = channel }
+    end
+    feed(f.bar, object, channel, f.manual)
+    feed(f.dull, object, channel, f.manual)
+    if useful ~= false then
+        f:SetBarColor(1.0, 0.30, 0.24)
+    else
+        f:SetBarColor(DULL[1], DULL[2], DULL[3])
+    end
+    local decided = UI.ShowFromBoolean(f.dull, protected, true, false)
+    if not decided then f.dull:SetAlpha(0) end
+    return true, decided, protected
+end
+
+-- Each frame, when the bar does not run by itself.
+function ns.AdvanceCast(f)
+    local manual = f.manual
+    if not manual then return end
+    local now = GetTime()
+    local value = manual.channel and (manual.finish - now) or (now - manual.start)
+    f.bar:SetValue(math.max(0, value))
+    f.dull:SetValue(math.max(0, value))
+end
+
+---------------------------------------------------------------------------
+-- The target
+---------------------------------------------------------------------------
+local function refresh()
+    local f = castbar.frame
+    if not f then return end
+    local state = ns.state
+    if not state.hostile then stop() return end
+    local name, _, _, _, protected = readCast("target")
+    if not Present(name) then stop() return end
+
+    local wasCasting = state.targetCasting
+    state.targetCasting = true
+    state.castProtected = protected
+    if castbar.enabled then
+        local _, decided = ns.PaintCast(f, "target", ns.CanInterrupt())
+        -- For /surin diag: how the last cast was sorted.
+        castbar.last = { hidden = ns.IsSecret(protected), value = ns.Bool(protected), decided = decided }
+        if not f.shownNow then
+            f.shownNow = true
+            f:SetAlpha(1)
+        end
+    end
+    if not wasCasting then
+        ns.Fire("TARGET_CAST", true)
+        if ns.db.sound.interrupt and ns.CanInterrupt() then
+            pcall(PlaySound, (SOUNDKIT and SOUNDKIT.RAID_WARNING) or 8959, "SFX")
+        end
+    end
+end
+
+ns.Listen("INIT", function()
+    local f = ns.CastLine(ns.root)
+    castbar.frame = f
+    f:SetAlpha(0)
+    f.shownNow = false
 
     for _, event in ipairs({
         "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED",
@@ -145,12 +179,7 @@ ns.Listen("INIT", function()
     ns.Listen("TARGET_STATE", refresh)
     ns.Every(0.2, "castbar", refresh)
     ns.EachFrame("castbar", function()
-        if manual and castbar.frame.shownNow then
-            local now = GetTime()
-            local value = manual.channel and (manual.finish - now) or (now - manual.start)
-            castbar.frame.bar:SetValue(math.max(0, value))
-            castbar.frame.dull:SetValue(math.max(0, value))
-        end
+        if castbar.frame.shownNow then ns.AdvanceCast(castbar.frame) end
     end)
 end)
 

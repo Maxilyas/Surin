@@ -514,6 +514,54 @@ function PreviewMixin:DrawCast(part, width, height)
     part.text:SetTextColor(on and 1 or 0.62, on and 1 or 0.62, on and 1 or 0.62)
 end
 
+-- The PvP block: the focus at the bottom, two controls over it. Returns its
+-- height.
+local PVP_LINES = { { "sap", 0.8, "36" }, { "blind", 0.6, "6" } }
+function PreviewMixin:DrawPvp(part, width, size)
+    local db, view = ns.db, self.view
+    local r, g, b = UI.ThemeAccent()
+    local rows = {}
+    if db.pvpFocus then
+        rows[1] = { spell = CAST_SPELL, name = L.PVP_FOCUS_NAME, share = view.state == "combat" and 0.62 or 0, color = { 0.92, 0.22, 0.18 } }
+    end
+    for _, one in ipairs(db.pvpTimers and PVP_LINES or {}) do
+        local ids = ns.SPELLS[one[1]].ids
+        rows[#rows + 1] = { spell = ids[#ids], name = L.PVP_EXAMPLE, share = one[2], time = one[3], color = { r, g, b } }
+    end
+    if #rows == 0 then rows[1] = { spell = 2094, name = L.PART_pvp, share = 0, color = { r, g, b } } end
+    local height = #rows * (size + 2) - 2
+    part.rows = part.rows or {}
+    for i, row in ipairs(rows) do
+        local line = part.rows[i]
+        if not line then
+            line = CreateFrame("Frame", nil, part)
+            line.text, line.time = UI.Text(line, 10), UI.Text(line, 10)
+            line.text:SetWordWrap(false)
+            part.rows[i] = line
+        end
+        line:SetSize(width, size)
+        line:ClearAllPoints()
+        line:SetPoint("TOPLEFT", part, "TOPLEFT", 0, -(#rows - i) * (size + 2))
+        local icon = barTexture(line, "icon", QUESTION)
+        icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        icon:SetTexture(Preview.SpellTexture(row.spell) or QUESTION)
+        icon:ClearAllPoints()
+        icon:SetPoint("TOPLEFT", line, "TOPLEFT", 0, 0)
+        icon:SetSize(size, size)
+        drawBar(line, "bar", size + 2, width - size - 2, size, row.share, row.color[1], row.color[2], row.color[3])
+        for _, text in ipairs({ line.text, line.time }) do UI.SetFont(text, math.max(8, math.floor(size * 0.68))) end
+        line.text:ClearAllPoints()
+        line.text:SetPoint("CENTER", line, "CENTER", size / 2, 0)
+        line.text:SetText(row.name)
+        line.time:ClearAllPoints()
+        line.time:SetPoint("RIGHT", line, "RIGHT", -4, 0)
+        line.time:SetText(row.time or "")
+        line:Show()
+    end
+    for i = #rows + 1, #part.rows do part.rows[i]:Hide() end
+    return height
+end
+
 ---------------------------------------------------------------------------
 -- Zoom. The point of the HUD under the cursor is kept for the next drawing;
 -- Center() forgets it: the zoom is then on the selected part.
@@ -690,6 +738,25 @@ function PreviewMixin:Draw(view)
         finish(part)
     end
 
+    -- Over it, or where it was moved: the PvP block.
+    -- Switched off, it only appears while its page is open: it would make the
+    -- whole drawing smaller for those who do not use it.
+    local moved
+    if modules.pvp or view.all and view.selected == "pvp" then
+        local part, size, layout = self:Part("pvp"), sizes.pvp, ns.RowLayout("pvp")
+        local height = self:DrawPvp(part, width, size)
+        if layout.mode ~= "stack" and type(layout.x) == "number" and type(layout.y) == "number" then
+            -- Its lines stand at the bottom of the room it takes.
+            moved = { x = layout.x, y = layout.y - ns.modules.pvp:Height() + height, w = width, h = height, place = function(px, py)
+                self:Put(part, px, py, width, height)
+                finish(part)
+            end }
+        else
+            self:Put(part, -width / 2, (wanted("castbar") and sizes.castbar + 9 or 5) + height, width, height)
+            finish(part)
+        end
+    end
+
     -- The stack, as in Layout.lua.
     local y, energyY = 0, nil
     local detached = {}
@@ -761,7 +828,7 @@ function PreviewMixin:Draw(view)
 
     -- Left of the energy bar, or where they were moved: the reminders
     -- between fights. The trinket is a part of its own.
-    local apart = {}
+    local apart = { moved }
     do
         local size, layout = sizes.poisons, ns.RowLayout("poisons")
         local resting = view.state ~= "combat" or view.calm

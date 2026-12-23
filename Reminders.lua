@@ -171,9 +171,13 @@ local function choices(kind, subclass)
 end
 
 -- The one to offer on that hand: the usual one, else the first carried. Then
--- the next one, when there is a choice, and everything there is.
-local function pick(kind, hand, subclass)
+-- the next one, when there is a choice, and everything there is. lasting: only
+-- the poisons that leave something on the target.
+local function pick(kind, hand, subclass, lasting)
     local list, usual = choices(kind, subclass), memoryOf(hand)[kind]
+    if lasting then
+        for i = #list, 1, -1 do if ns.FLEETING_POISONS[list[i].value] then table.remove(list, i) end end
+    end
     local at = 1
     -- Nothing learnt yet: Instant on the main hand, Deadly on the other one.
     if kind == "poison" and hand == 17 and usual == nil then usual = "deadly" end
@@ -697,12 +701,17 @@ local function missing()
     if ns.state.combat then return wanted end
     local level = Num(Call(UnitLevel, "player")) or 0
     local stones = wantedHere(ns.db.stones)
+    local fleeting, last = ns.WatchPoison(), nil           -- nothing lasting on any weapon, as far as is known
     for _, hand in ipairs(ns.db.modules.poisons and HANDS or {}) do
         local subclass = weaponType(hand)
         local list = subclass and coatings(hand)
         if list then
             learn(hand, list)
             local poison, stone = timeLeft(list, "poison"), timeLeft(list, "stone")
+            for _, entry in ipairs(list) do
+                if entry.kind ~= "stone" and not (entry.id and ns.FLEETING_POISONS[ns.POISON_OF[entry.id] or ""]) then fleeting = false end
+            end
+            last = hand
             local charges = fewCharges(list)
             if level >= MIN_LEVEL and (not poison or (poison ~= true and poison < LOW_MS) or charges) then
                 local item, following, list = pick("poison", hand)
@@ -715,6 +724,14 @@ local function missing()
                     wanted.stone[hand] = { picture = itemPicture(item), item = item, next = following, choices = all, low = stone ~= nil }
                 end
             end
+        end
+    end
+    -- Mutilate wants a lasting poison on the target: on the off hand, if there
+    -- is one to put.
+    if fleeting and last and level >= MIN_LEVEL then
+        local item, following, all = pick("poison", last, nil, true)
+        if item then
+            wanted.poison[last] = { picture = itemPicture(item), item = item, next = following, choices = all }
         end
     end
     -- Never where the HUD cannot be seen: this one takes the mouse.

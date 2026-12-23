@@ -25,6 +25,7 @@ Swing.lua
 Icons.lua
 Auras.lua
 CastBar.lua
+Pvp.lua
 Trinkets.lua
 Reminders.lua
 Layout.lua

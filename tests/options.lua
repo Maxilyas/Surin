@@ -54,7 +54,10 @@ end
 local function byText(text) return find(function(f) return textOf(f) == text end) end
 local function pressText(key) press(byText(ns.L[key]), key) end
 local function part(key) return find(function(f) return rawget(f, "key") == key and rawget(f, "mark") ~= nil end) end
-local function pressPart(key) press(part(key), "part " .. key) end
+local function pressPart(key)
+    if key == "pvp" then return press(find(function(f) return rawget(f, "opens") == key end), "button " .. key) end
+    press(part(key), "part " .. key)
+end
 local function cell(rowName, itemID)
     return find(function(f)
         if rawget(f, "rowName") ~= rowName then return false end
@@ -106,8 +109,9 @@ press(find(function(f) return rawget(f, "model") == "balanced" end), "balanced m
 check("balanced: the rotation is back, not the utilities", ns.db.modules.main and not ns.db.modules.util)
 press(find(function(f) return rawget(f, "model") == "full" end), "full model")
 local all = true
-for key in pairs(ns.defaults.modules) do all = all and ns.db.modules[key] end
+for key in pairs(ns.defaults.modules) do all = all and (key == "pvp" or ns.db.modules[key]) end
 check("complete: everything is on", all)
+check("but not the PvP block, a choice apart", ns.db.modules.pvp == false)
 pressText("WELCOME_GO")
 check("closed by its button", not SurinOptions:IsShown())
 M.advance(10)
@@ -121,7 +125,7 @@ SlashCmdList["SURIN"]("")
 M.advance(0.1)
 
 -- Preview ----------------------------------------------------------------------------
-for _, key in ipairs({ "castbar", "buffs", "tiles", "combo", "energy", "swing", "main", "util", "items", "poisons", "trinket" }) do
+for _, key in ipairs({ "castbar", "buffs", "tiles", "combo", "energy", "swing", "main", "util", "items", "poisons", "trinket", "pvp" }) do
     pressPart(key)
     check("part " .. key .. " opens its settings", byText ~= nil and part(key).mark:IsShown() and (function()
         for _, f in ipairs(M.frames) do
@@ -426,7 +430,7 @@ local function offers(key)
     return false
 end
 check("no Riposte alert without Riposte, nor one for cooldowns never learnt", offers("GLOW_shank") and not offers("GLOW_riposte") and not offers("GLOW_forgotten"))
-M.player.known[14251], M.player.known[13877], M.player.known[14177] = true, true, true
+for _, id in ipairs({ 14251, 13877, 14177, 399956 }) do M.player.known[id] = true end
 M.fire("SPELLS_CHANGED") M.advance(1)
 check("both once the spells are known", offers("GLOW_riposte") and offers("GLOW_forgotten"))
 
@@ -444,7 +448,7 @@ local function touchAll()
         local f = M.frames[index]
         if inside(f, SurinOptions) and visible(f) then
             local before = copy(ns.db)
-            if f.__kind == "Button" and f.__scripts.OnClick and not rawget(f, "mark") and rawget(f, "value") ~= "hud"
+            if f.__kind == "Button" and f.__scripts.OnClick and not rawget(f, "mark") and not rawget(f, "opens") and rawget(f, "value") ~= "hud"
                 and rawget(f, "value") ~= "look" and rawget(f, "value") ~= "more" then
                 local text = textOf(f)
                 if text ~= "X" and text ~= ns.L.MODELS_OPEN and text ~= ns.L.RESET and text ~= ns.L.RESET_POS then
@@ -467,7 +471,7 @@ end
 for _, page in ipairs({ "hud", "look", "more" }) do
     press(find(function(f) return rawget(f, "value") == page end), page)
     if page == "hud" then
-        for _, key in ipairs({ "castbar", "buffs", "tiles", "combo", "energy", "swing", "main", "util", "items", "poisons", "trinket" }) do
+        for _, key in ipairs({ "castbar", "buffs", "tiles", "combo", "energy", "swing", "main", "util", "items", "poisons", "trinket", "pvp" }) do
             pressPart(key)
             touchAll()
         end
@@ -476,7 +480,7 @@ for _, page in ipairs({ "hud", "look", "more" }) do
     end
 end
 local missing = {}
-local OUTSIDE = { x = true, y = true, capThreshold = true }      -- mouse edit mode; never had a control
+local OUTSIDE = { x = true, y = true, capThreshold = true, ["rowLayout.pvp.mode"] = true }      -- mouse edit mode; never had a control
 local function every(path, t)
     for k, v in pairs(t) do
         if type(v) == "table" then every(path .. k .. ".", v)
