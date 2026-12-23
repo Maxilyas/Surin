@@ -638,7 +638,8 @@ function M.wear(id, slot)
     M.fire("PLAYER_EQUIPMENT_CHANGED", slot, false)
     M.fire("BAG_UPDATE_DELAYED")
 end
-C_SpellBook = { IsSpellKnown = function(id) return M.player.known[id] or false end }
+C_SpellBook = { IsSpellKnown = function(id) return M.player.known[id] or false end,
+    IsSpellInSpellBook = function(id) return M.player.racials and M.player.racials[id] or false end }
 C_ClassTalents = { GetActiveConfigID = function() if M.noTraits then return nil end return 268209 end }
 C_Traits = {
     GetConfigInfo = function() return { treeIDs = { 1 } } end,

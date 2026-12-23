@@ -119,6 +119,23 @@ spell("distract", { ids = { 1725 }, cd = 30, row = "util", order = 9, show = "of
 spell("stealth", { ids = { 1784, 1785, 1786, 1787 }, cd = 10, row = "util", order = 10, show = "off",
     cdMod = function(cd, T) return cd - 2 * (T.camouflage or 0) end })
 
+-- Racial abilities (ids, cooldowns and durations from the client's tables,
+-- 1.60.1): the ones to attack with the rotation, the others with the
+-- utilities. Shadowmeld waits 2 minutes when used in a fight, else 10 seconds.
+spell("bloodFury", { ids = { 20572 }, cd = 120, row = "main", order = 11, show = "known", racial = true })
+spell("berserking", { ids = { 20554 }, cd = 180, row = "main", order = 12, show = "known", racial = true })
+spell("elunesLight", { ids = { 1259799 }, cd = 180, row = "main", order = 13, show = "known", racial = true })
+spell("eureka", { ids = { 1259812 }, cd = 120, row = "main", order = 14, show = "known", racial = true })
+spell("willToSurvive", { ids = { 1259718 }, cd = 180, row = "util", order = 20, show = "known", racial = true })
+spell("stoneform", { ids = { 20594 }, cd = 180, row = "util", order = 21, show = "known", racial = true })
+spell("willOfTheForsaken", { ids = { 7744 }, cd = 120, row = "util", order = 22, show = "known", racial = true })
+spell("escapeArtist", { ids = { 20589 }, cd = 120, row = "util", order = 23, show = "known", racial = true })
+spell("shatterCurse", { ids = { 1299026 }, cd = 180, row = "util", order = 24, show = "known", racial = true })
+spell("shadowmeld", { ids = { 20580 }, cd = 10, row = "util", order = 25, show = "known", racial = true })
+spell("perception", { ids = { 20600 }, cd = 180, row = "util", order = 26, show = "off", racial = true })
+spell("rapidRegeneration", { ids = { 1260270 }, cd = 180, row = "util", order = 27, show = "off", racial = true })
+spell("skysight", { ids = { 1259686 }, cd = 120, row = "util", order = 28, show = "off", racial = true })
+
 -- Openers: the utility row shows these instead while stealthed.
 spell("garrote", { ids = { 703, 8631, 8632, 8633, 11289, 11290 }, row = "opener", order = 2, show = "known", range = true })
 spell("ambush", { ids = { 8676, 8724, 8725, 11267, 11268, 11269 }, row = "opener", order = 3, range = true,
@@ -256,6 +273,12 @@ aura("sprint", { unit = "player", ids = { 2983, 8696, 11305 }, cast = "sprint", 
 aura("ghostly", { unit = "player", ids = { 14278, 1329326 }, cast = "ghostlyStrike", dur = 7, flow = "buffs" })
 aura("bootKnife", { unit = "player", ids = { 1329285 }, flow = "buffs", talent = "bootKnife" })
 aura("remorseless", { unit = "player", ids = { 14143 }, flow = "buffs", talent = "remorselessAttacks" })
+
+aura("bloodFury", { unit = "player", ids = { 20572 }, cast = "bloodFury", dur = 15, flow = "buffs" })
+aura("berserking", { unit = "player", ids = { 20554 }, cast = "berserking", dur = 15, flow = "buffs" })
+aura("elunesLight", { unit = "player", ids = { 1259799 }, cast = "elunesLight", dur = 15, flow = "buffs" })
+aura("eureka", { unit = "player", ids = { 1259812 }, cast = "eureka", dur = 8, flow = "buffs" })
+aura("stoneform", { unit = "player", ids = { 20594 }, cast = "stoneform", dur = 8, flow = "buffs" })
 
 -- Crowd control on the target (flow row)
 aura("kidneyShot", { unit = "target", ids = { 408, 8643 }, cast = "kidneyShot", finisher = true, flow = "cc",
