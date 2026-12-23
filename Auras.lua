@@ -358,7 +358,7 @@ end
 -- Tiles (placeholders + model visuals)
 ---------------------------------------------------------------------------
 local function usesModel(key)
-    return ns.testing or mode == "model" or native.slots[key] == nil
+    return ns.demo or mode == "model" or native.slots[key] == nil
 end
 
 local function formatLeft(text, left)
@@ -381,7 +381,7 @@ local EXPIRING = 3
 local function aboutToExpire(tile)
     local key, def, state = tile.key, tile.def, ns.state
     if not (def.finisher and ns.TILE_MAINTAIN[key] and ns.db.glow.expiring) then return false end
-    if ns.testing or not state.combat then return false end
+    if not state.combat then return false end
     if def.unit == "target" and not state.hostile then return false end
     if state.cpReadable and state.cp < 1 then return false end
     local left = ns.TimerLeft(key)
@@ -414,9 +414,9 @@ local function updateTile(tile)
     -- native button (opaque, on top) hides it while the effect is up.
     local state = ns.state
     local alert = false
-    if left <= 0 and ns.db.glow.missing and ns.TILE_MAINTAIN[key] and state.combat and not ns.testing then
+    if left <= 0 and ns.db.glow.missing and ns.TILE_MAINTAIN[key] and state.combat then
         alert = (tile.def.unit == "player") or state.hostile
-    elseif key == "poison" and ns.WatchPoison() and not model and state.combat and state.hostile and not ns.testing then
+    elseif key == "poison" and ns.WatchPoison() and (ns.demo or not model) and state.combat and state.hostile then
         alert = true
     end
 
@@ -557,7 +557,7 @@ local flowKeys = { buffs = {}, cc = {} }
 local function updateFlowModel()
     local f = flowModule.frame
     if not f or not flowModule.enabled then return end
-    local useModel = ns.testing or mode == "model"
+    local useModel = ns.demo or mode == "model"
     local size = ns.db.sizes.buffs
     for flow, icons in pairs(flowIcons) do
         local used = 0
@@ -722,20 +722,6 @@ ns.Listen("INIT", function()
             for _, tile in ipairs(tilesModule.shown) do updateTile(tile) end
         end
         updateFlowModel()
-    end)
-
-    -- Preview: every tile and a few buffs with running timers.
-    ns.Listen("TEST", function(on)
-        local now = GetTime()
-        local durations = { snd = 21, venom = 6, rupture = 16, garrote = 18, hemorrhage = 15, deathMark = 6,
-            exposeArmor = 30, bladeFlurry = 15, adrenalineRush = 15, kidneyShot = 5, ghostly = 7 }
-        for key, duration in pairs(durations) do
-            if on then
-                ns.timers[key] = { start = now - duration * 0.25, dur = duration }
-            else
-                ns.timers[key] = nil
-            end
-        end
     end)
 end)
 

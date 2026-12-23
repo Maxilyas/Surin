@@ -36,6 +36,11 @@ end
 -- Returns "ready" | "cooling" | "hold", plus readable start / duration.
 local function cooldownState(key, id, def)
     local now = GetTime()
+    if ns.demo then                                      -- a fight that does not exist: Demo.lua
+        local at, length = ns.demo.used[key], modelLength(def)
+        if at and length and now < at + length then return "cooling", at, length end
+        return "ready"
+    end
     local cast = castAt[key]
     local length = modelLength(def)
     local justCast = cast and length and (now - cast) < 0.4
@@ -105,6 +110,11 @@ local lockedBy
 
 local function itemState(item)
     local now = GetTime()
+    if ns.demo then
+        local at = ns.demo.used[item.key]
+        if at then return "cooling", at, 120 end
+        return "ready"
+    end
     local use = groupUse[item.group]
     local cast = use and use.at
     -- A trinket's use only counts for the trinket worn then (not after a swap).
@@ -230,7 +240,7 @@ end
 -- the player asked for that. A range that the game hides counts as close.
 function ns.CanInterrupt()
     if not ns.SpellReady("kick") then return false end
-    if not ns.db.glow.interruptNear or not (C_Spell and C_Spell.IsSpellInRange) then return true end
+    if ns.demo or not ns.db.glow.interruptNear or not (C_Spell and C_Spell.IsSpellInRange) then return true end
     local reach = Call(C_Spell.IsSpellInRange, ns.KnownSpell("kick"), "target")
     return ns.IsSecret(reach) or reach ~= false
 end
@@ -241,7 +251,7 @@ local function feedSweep(icon, id, state, start, duration)
         ns.Method(cd, "Clear")
         return
     end
-    if C_Spell and C_Spell.GetSpellCooldownDuration and cd.SetCooldownFromDurationObject then
+    if not ns.demo and C_Spell and C_Spell.GetSpellCooldownDuration and cd.SetCooldownFromDurationObject then
         local object = Call(C_Spell.GetSpellCooldownDuration, id, true)
         if Present(object) and pcall(cd.SetCooldownFromDurationObject, cd, object) then return end
     end
@@ -382,7 +392,9 @@ local function updateIcon(icon, force)
     end
 
     local usable, noPower
-    if C_Spell and C_Spell.IsSpellUsable then
+    if ns.demo then
+        usable = key ~= "riposte" or ns.demo.parried == true
+    elseif C_Spell and C_Spell.IsSpellUsable then
         local u, n = Call(C_Spell.IsSpellUsable, id)
         usable, noPower = Bool(u), Bool(n)
     end
@@ -396,7 +408,7 @@ local function updateIcon(icon, force)
         look = "nopower"
     elseif usable == false then
         look = "unusable"
-    elseif def and def.range and ns.state.hostile and C_Spell and C_Spell.IsSpellInRange then
+    elseif def and def.range and ns.state.hostile and not ns.demo and C_Spell and C_Spell.IsSpellInRange then
         local inRange = Call(C_Spell.IsSpellInRange, id, "target")
         if not ns.IsSecret(inRange) and inRange == false then look = "range" end
     end
@@ -426,7 +438,6 @@ local function updateIcon(icon, force)
 end
 
 local function updateAll(force)
-    if ns.testing then return end
     for _, row in pairs(rows) do
         if row.enabled then
             local set = row.sets[row.activeSet]
@@ -735,23 +746,9 @@ ns.Listen("INIT", function()
         updateAll(false)
     end)
 
-    -- Preview: a few icons cooling.
-    ns.Listen("TEST", function(on)
-        local now = GetTime()
-        for _, row in pairs(rows) do
-            local set = row.sets[row.activeSet]
-            if set and row.enabled then
-                for i, icon in ipairs(set) do
-                    if on and i % 2 == 0 then
-                        castAt[icon.key] = nil
-                        icon:SetCooldownNumbers(now - i, 6 + i * 4)
-                        icon:SetLook("cooling")
-                    elseif not on then
-                        updateIcon(icon, true)
-                    end
-                end
-            end
-        end
+    ns.Listen("TEST", function()
+        rows.util:PickSet()
+        updateAll(true)
     end)
 end)
 

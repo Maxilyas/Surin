@@ -78,13 +78,38 @@ local function rebuild()
 end
 
 ---------------------------------------------------------------------------
+-- The two blocks above the HUD, the target's cast and PvP: there, or on their
+-- own. ns.BlockPlace: x and y of their place (top-left corner, from the HUD's top
+-- centre), or nil when they are above the HUD.
+---------------------------------------------------------------------------
+function ns.BlockPlace(key)
+    local layout = ns.RowLayout(key)
+    if layout.mode == "stack" or type(layout.x) ~= "number" or type(layout.y) ~= "number" then return nil end
+    return layout.x, layout.y
+end
+-- apart: false = back above the HUD (its own place is kept for next time);
+-- true = on its own, where it was, else where it is now. moved: it has just been
+-- dropped somewhere.
+function ns.PutBlock(key, apart, moved)
+    local layout, f = ns.RowLayout(key), ns.modules[key].frame
+    layout.mode = apart and "column" or "stack"
+    if not apart or not moved and type(layout.x) == "number" and type(layout.y) == "number" then return end
+    local left, top, rx, rtop = f:GetLeft(), f:GetTop(), root:GetCenter(), root:GetTop()
+    if left and top and rx and rtop then
+        layout.x, layout.y = math.floor(left - rx + 0.5), math.floor(top - rtop + 0.5)
+    else
+        layout.x, layout.y = -math.floor(ns.db.width / 2), 40
+    end
+end
+
+---------------------------------------------------------------------------
 -- Visibility: alpha only, eased
 ---------------------------------------------------------------------------
 local targetAlpha, currentAlpha = 1, 1
 
 local function computeAlpha()
     local db, state = ns.db, ns.state
-    if ns.testing or not db.locked then return 1 end
+    if ns.demo or not db.locked then return 1 end
     local engaged = state.combat or state.hostile
     if db.hideMounted and state.mounted and not state.combat then return 0 end
     if db.visibility == "combat" and not state.combat then return 0 end
@@ -136,51 +161,6 @@ if root.SetDontSavePosition then root:SetDontSavePosition(true) end
 ns.Listen("LOCK", function()
     refreshVisibility()
     ns.Fire("OPTIONS_REFRESH")
-end)
-
----------------------------------------------------------------------------
--- Preview (/surin test): fake timers, swings and combo points for a while
----------------------------------------------------------------------------
-local testEnds, testStep, testClock = 0, 0, 0
-
-local function stopTest()
-    if not ns.testing then return end
-    ns.testing = false
-    ns.Fire("TEST", false)
-    ns.UpdateComboPoints()
-    ns.state.cpReadable = true
-    ns.Fire("COMBO", ns.state.cp)
-    refreshVisibility()
-end
-
--- Toggle from the slash command or the options button.
-ns.Listen("TEST_TOGGLE", function()
-    if ns.testing then
-        stopTest()
-    elseif ns.InCombat() then
-        ns.Print(ns.L.COMBAT_DEFER)
-    else
-        ns.testing = true
-        testEnds, testStep, testClock = GetTime() + 20, 0, 0
-        ns.Fire("TEST", true)
-        refreshVisibility()
-    end
-end)
-
-ns.EachFrame("test", function(elapsed)
-    if not ns.testing then return end
-    if GetTime() > testEnds or ns.InCombat() then
-        stopTest()
-        return
-    end
-    testClock = testClock - elapsed
-    if testClock <= 0 then
-        testClock = 0.7
-        testStep = testStep + 1
-        ns.Fire("TEST_TICK", testStep % 6)
-        ns.Fire("TEST_SWING", "main", 2.1)
-        if testStep % 2 == 0 then ns.Fire("TEST_SWING", "off", 1.4) end
-    end
 end)
 
 ---------------------------------------------------------------------------

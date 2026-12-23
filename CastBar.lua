@@ -84,6 +84,11 @@ end
 -- What a unit casts: name (nil when nothing), picture, start and end, whether
 -- it is protected (maybe hidden), and whether it is a channel.
 local function readCast(unit)
+    if ns.demo then
+        local cast = ns.demo.casts[unit]
+        if not cast then return nil end
+        return cast.name, cast.texture, cast.start * 1000, cast.finish * 1000, cast.protected, false
+    end
     local name, _, texture, startMs, endMs, _, _, protected = Call(UnitCastingInfo, unit)
     if Present(name) then return name, texture, startMs, endMs, protected, false end
     -- One value less before "cannot be interrupted" for a channel.
@@ -103,7 +108,8 @@ function ns.PaintCast(f, unit, useful)
         f.icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
     end
     local getter = channel and UnitChannelDuration or UnitCastingDuration
-    local object = getter and Call(getter, unit)
+    local object = nil
+    if getter and not ns.demo then object = Call(getter, unit) end
     local s, e = Num(startMs), Num(endMs)
     if not Present(object) and s and e and e > s then
         f.manual = { start = s / 1000, finish = e / 1000, channel = channel }
@@ -137,6 +143,19 @@ local function refresh()
     local f = castbar.frame
     if not f then return end
     local state = ns.state
+    -- Being moved: something to take hold of.
+    if castbar.enabled and ns.Edit.IsActive() then
+        f.manual = nil
+        f.text:SetText(ns.L.PART_castbar)
+        f.icon:SetTexture(C_Spell and C_Spell.GetSpellTexture and ns.Plain(Call(C_Spell.GetSpellTexture, 133)) or "Interface\\Icons\\INV_Misc_QuestionMark")
+        f.dull:SetAlpha(0)
+        f.bar:SetMinMaxValues(0, 1)
+        f.bar:SetValue(0.62)
+        f:SetBarColor(1.0, 0.30, 0.24)
+        f.shownNow = true
+        f:SetAlpha(1)
+        return
+    end
     if not state.hostile then stop() return end
     local name, _, _, _, protected = readCast("target")
     if not Present(name) then stop() return end
@@ -183,7 +202,7 @@ ns.Listen("INIT", function()
     end)
 end)
 
--- Floats above the HUD: takes no room in the stack.
+-- Floats above the HUD, or where it was dropped: takes no room in the stack.
 function castbar:Place(width)
     local db = ns.db
     local f = self.frame
@@ -191,7 +210,8 @@ function castbar:Place(width)
     local height = db.sizes.castbar
     f:ClearAllPoints()
     f:SetSize(width - height - 2, height)
-    f:SetPoint("BOTTOMRIGHT", ns.root, "TOPRIGHT", 0, 5)
+    local x, y = ns.BlockPlace("castbar")
+    if x then f:SetPoint("TOPLEFT", ns.root, "TOP", x, y) else f:SetPoint("BOTTOMRIGHT", ns.root, "TOPRIGHT", 0, 5) end
     f.icon:ClearAllPoints()
     f.icon:SetSize(height, height)
     f.icon:SetPoint("RIGHT", f, "LEFT", -2, 0)

@@ -135,7 +135,7 @@ for _, key in ipairs({ "castbar", "buffs", "tiles", "combo", "energy", "swing", 
 end
 -- The trinket to change: a part of its own, wherever it is, even with no trinket at all
 local function spot(key) return M.rect(part(key)) end
-local function choose(value) press(find(function(f) return rawget(f, "value") == value end), value) end
+local function choose(mode) press(find(function(f) return rawget(f, "mode") == mode end), mode) end
 local function below(a, b) local _, ay = spot(a) local _, by = spot(b) return ay < by end
 pressPart("poisons")
 check("poison and stone: the trinket is not part of it", part("poisons").mark:IsShown() and not part("trinket").mark:IsShown())
@@ -360,6 +360,39 @@ local u, i, hud, scale = separate({ -240, 350 }, { -208, 50 })
 check("far rows do not cover each other", not cover(u, i) and not cover(u, hud) and not cover(i, hud))
 check("they keep their side: utilities up on the left, items below them", u.x < hud.x and u.y - u.h >= i.y and i.x < hud.x and i.y > hud.y)
 check("the HUD stays readable", scale >= 1, scale)
+
+-- The focus and the reminders at the same place, as a player did: never drawn together.
+do
+    local before = ns.db.rowLayout
+    ns.db.rowLayout = { pvp = { mode = "column", x = -128, y = 427 }, poisons = { mode = "row", x = -85, y = 427 }, castbar = { mode = "stack" } }
+    ns.db.modules.pvp = true
+    local function state(value) press(find(function(f) return rawget(f, "value") == value end), value) M.advance(0.1) end
+    local function there(key)
+        local p = part(key)
+        if key ~= "poisons" then return p ~= nil end
+        for _, one in ipairs(p and p.icons or {}) do if visible(one) then return true end end
+        return false
+    end
+    pressPart("energy") ns.RequestRebuild() M.advance(0.1)
+    state("combat")
+    check("in combat: the focus, not the reminders", there("pvp") and not there("poisons"))
+    state("rest")
+    check("at rest: the reminders, not the focus", there("poisons") and not there("pvp"))
+    pressPart("pvp")
+    check("its page open: the focus all the same", there("pvp") and not there("poisons"))
+    pressPart("energy")
+    ns.db.rowLayout.poisons.x = 300 ns.RequestRebuild() M.advance(0.1)
+    check("away from each other: both", there("poisons") and there("pvp"))
+    -- The target's cast, moved from its page
+    pressPart("castbar")
+    choose("column")
+    local x, y = ns.BlockPlace("castbar")
+    check("on its own: it starts from where it is", x ~= nil and math.abs(x + ns.db.width / 2 - 14) <= 1 and math.abs(y - 17) <= 1, tostring(x) .. " " .. tostring(y))
+    choose("stack")
+    check("and back above the HUD", ns.BlockPlace("castbar") == nil)
+    ns.db.rowLayout, ns.db.modules.pvp = before, false
+    ns.RequestRebuild() state("combat")
+end
 check("the HUD stays in the middle of the drawing", math.abs((middle("energy"))) < 0.01, (middle("energy")))
 check("the window says that distances are shortened", note() == true)
 check("one above the other, they share the same edge", u.x == i.x, u.x .. " " .. i.x)
@@ -429,10 +462,10 @@ local function offers(key)
     for _, f in ipairs(M.frames) do if f.__kind == "FontString" and f.__text == ns.L[key] and visible(f) then return true end end
     return false
 end
-check("no Riposte alert without Riposte, nor one for cooldowns never learnt", offers("GLOW_shank") and not offers("GLOW_riposte") and not offers("GLOW_forgotten"))
+check("no Riposte alert without Riposte, nor one for cooldowns never learnt", offers("CARD_shank") and not offers("CARD_riposte") and not offers("CARD_forgotten"))
 for _, id in ipairs({ 14251, 13877, 14177, 399956 }) do M.player.known[id] = true end
 M.fire("SPELLS_CHANGED") M.advance(1)
-check("both once the spells are known", offers("GLOW_riposte") and offers("GLOW_forgotten"))
+check("both once the spells are known", offers("CARD_riposte") and offers("CARD_forgotten"))
 
 -- No setting lost: press everything, and see which settings can change ---------------------
 local changed = {}
@@ -480,7 +513,7 @@ for _, page in ipairs({ "hud", "look", "more" }) do
     end
 end
 local missing = {}
-local OUTSIDE = { x = true, y = true, capThreshold = true, ["rowLayout.pvp.mode"] = true }      -- mouse edit mode; never had a control
+local OUTSIDE = { x = true, y = true, capThreshold = true, }      -- mouse edit mode; never had a control
 local function every(path, t)
     for k, v in pairs(t) do
         if type(v) == "table" then every(path .. k .. ".", v)

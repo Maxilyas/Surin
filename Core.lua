@@ -251,7 +251,7 @@ ns.defaults = {
     -- from the HUD's top centre (nil until first moved: beside the HUD).
     -- perLine: icons per line, or per column (0 = automatic).
     rowLayout = { main = { mode = "stack" }, util = { mode = "stack" }, items = { mode = "stack" }, poisons = { mode = "stack" },
-        pvp = { mode = "stack" } },
+        castbar = { mode = "stack" }, pvp = { mode = "stack" } },
     pvpFocus = true,            -- in that part: the focus and its cast
     pvpTimers = true,           -- controls running on someone else than the target
     pvpMarks = true,            -- "1/2", "1/4", "0" on the controls that would be shorter

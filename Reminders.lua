@@ -758,7 +758,12 @@ function update()
     if not reminders.frame then return end
     local moving = not ns.db.locked and not ns.InCombat() and not ns.state.combat
     if moving and ns.Edit.IsDragging() then return end
-    local wanted = moving and examples() or missing()
+    local wanted
+    if ns.demo then
+        wanted = ns.demo.phase == "rest" and examples() or { poison = {}, stone = {}, trinket = {} }
+    else
+        wanted = moving and examples() or missing()
+    end
     local shown = {}
     for _, kind in ipairs(ns.ReminderOrder()) do
         for _, slot in ipairs(SLOTS_OF[kind]) do
@@ -813,6 +818,7 @@ ns.Listen("INIT", function()
 end)
 -- Before Edit.lua, which puts its handle on top of the block.
 ns.Listen("LOCK", reminders.Update)
+ns.Listen("TEST", reminders.Update)
 
 -- At the saved place; never moved: left of the HUD, level with the energy bar.
 function reminders:Place(_, anchor)

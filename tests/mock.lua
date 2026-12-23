@@ -221,7 +221,7 @@ end
 function impl:SetColorTexture(r, g, b, a) assert(type(r) == "number" and type(g) == "number" and type(b) == "number", "SetColorTexture rgb") end
 function impl:SetVertexColor(r, g, b, a) assert(r ~= nil and g ~= nil and b ~= nil, "SetVertexColor rgb") end
 function impl:SetTextColor(r, g, b, a) assert(type(r) == "number" and type(g) == "number" and type(b) == "number", "SetTextColor rgb") end
-function impl:SetStatusBarColor(r, g, b, a) assert(type(r) == "number" and type(g) == "number" and type(b) == "number", "SetStatusBarColor rgb") end
+function impl:SetStatusBarColor(r, g, b, a) assert(type(r) == "number" and type(g) == "number" and type(b) == "number", "SetStatusBarColor rgb") self.__barcolor = { r, g, b, a or 1 } end
 function impl:StartMoving() assert(not M.combat, "StartMoving in combat") self.__moving = true end
 function impl:StopMovingOrSizing()
     if self.__moving then

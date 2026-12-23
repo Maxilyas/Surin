@@ -159,7 +159,12 @@ end
 function ns.ShorterNext(key)
     local def = CONTROLS[key]
     if not (def and def.group and pvp.enabled and ns.db.pvpMarks) or not ns.state.hostile then return nil end
-    local count, one = countOf(identity("target"), def.group)
+    local count, one
+    if ns.demo then
+        count, one = ns.demo.shorter[key] or 0, { ends = GetTime() }
+    else
+        count, one = countOf(identity("target"), def.group)
+    end
     if count == 0 then return nil end
     local mark = MARKS[math.min(count, #MARKS)]
     return mark[1], mark[2], mark[3], mark[4], GetTime() >= one.ends + MAYBE
@@ -226,7 +231,7 @@ local function texture(spellID)
     return C_Spell and C_Spell.GetSpellTexture and Call(C_Spell.GetSpellTexture, spellID) or nil
 end
 
--- While it is being moved, and in the test: what could be there.
+-- While it is being moved: what could be there.
 local EXAMPLES = { { "sap", 0.8, 36 }, { "blind", 0.6, 6 }, { "gouge", 0.3, 2.4 } }
 local function paintExamples()
     local used = 0
@@ -243,11 +248,35 @@ local function paintExamples()
     return used
 end
 
+-- A fight that does not exist (Demo.lua): the focus casts, the time runs.
+local function paintDemo(demo)
+    if demo.phase ~= "fight" then return 0 end
+    local used, now = 0, GetTime()
+    if ns.db.pvpFocus then
+        local f = lines[1]
+        used = 1
+        paintControl(f, nil, L.PVP_FOCUS_NAME, 0, 1)
+        f.time:SetText("")
+        if not ns.PaintCast(f, "focus") and SetPortraitTexture then pcall(SetPortraitTexture, f.icon, "player", true) end
+    end
+    for _, one in ipairs(ns.db.pvpTimers and demo.controls or {}) do
+        local left, ids = one.start + one.dur - now, ns.SPELLS[one.key].ids
+        if left > 0 and used < LINES then
+            used = used + 1
+            paintControl(lines[used], texture(ids[#ids]), L.PVP_EXAMPLE, left, one.dur)
+        end
+    end
+    return used
+end
+
 function pvp:Refresh()
     local f = self.frame
     if not (f and self.enabled) then return end
     local used = 0
-    if ns.testing or not ns.db.locked and not ns.InCombat() and not ns.state.combat then
+    if ns.demo then
+        used = paintDemo(ns.demo)
+        self.focused = ns.demo.casts.focus ~= nil and ns.db.pvpFocus
+    elseif not ns.db.locked and not ns.InCombat() and not ns.state.combat then
         used = paintExamples()
         self.focused = false
     else
@@ -287,7 +316,7 @@ end
 -- How far above the HUD the block starts, and ends.
 local function base()
     local db = ns.db
-    return db.modules.castbar and 5 + db.sizes.castbar + ABOVE or 5
+    return db.modules.castbar and not ns.BlockPlace("castbar") and 5 + db.sizes.castbar + ABOVE or 5
 end
 function pvp:Height()
     return LINES * (ns.db.sizes.pvp + GAP) - GAP
@@ -300,13 +329,13 @@ end
 
 function pvp:Place(width)
     local db, f = ns.db, self.frame
-    local size, layout = db.sizes.pvp, ns.RowLayout("pvp")
+    local size, x, y = db.sizes.pvp, ns.BlockPlace("pvp")
     self.enabled = db.modules.pvp and true or false
-    self.detached = layout.mode ~= "stack" and type(layout.x) == "number" and type(layout.y) == "number"
+    self.detached = x ~= nil
     f:SetSize(width, self:Height())
     f:ClearAllPoints()
     if self.detached then
-        f:SetPoint("TOPLEFT", ns.root, "TOP", layout.x, layout.y)
+        f:SetPoint("TOPLEFT", ns.root, "TOP", x, y)
     else
         f:SetPoint("BOTTOM", ns.root, "TOP", 0, base())
     end

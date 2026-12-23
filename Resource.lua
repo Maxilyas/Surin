@@ -40,6 +40,7 @@ end
 local LOW_SHARE = 0.16           -- 15 energy out of 100, 16 out of 110
 local lowCurve
 function ns.EnergyLowAlpha()
+    if ns.demo then return ns.demo.energy / ns.demo.most < LOW_SHARE and 1 or 0 end
     if lowCurve == nil then
         lowCurve = false
         if C_CurveUtil and C_CurveUtil.CreateCurve and UnitPowerPercent then
@@ -195,9 +196,20 @@ local function gateCapGlow(inCombat)
     end
 end
 
+-- The energy of a fight that does not exist (Demo.lua): plain numbers.
+local function drawDemo(f, demo)
+    local share = demo.energy / demo.most
+    f.bar:SetMinMaxValues(0, demo.most)
+    f.bar:SetValue(demo.energy)
+    if energy.showText then f.text:SetFormattedText("%d", math.floor(demo.energy)) end
+    f.spark.mount:SetAlpha(share > 0 and share < 1 and 1 or 0)
+    setCapAlpha(f, capGlowWanted() and share >= (ns.db.capThreshold or 0.9) and 1 or 0)
+end
+
 local function updateEnergy()
     local f = energy.frame
     if not f or not energy.enabled then return end
+    if ns.demo then return drawDemo(f, ns.demo) end
     local current = UnitPower("player", ENERGY)
     local maxPower = UnitPowerMax("player", ENERGY)
     -- Both calls accept secrets; no arithmetic is done on them here.
@@ -478,9 +490,3 @@ function combo:Place(width)
     return height
 end
 
-ns.Listen("TEST_TICK", function(points)
-    if combo.frame and combo.enabled then
-        ns.state.cp, ns.state.cpReadable = points, true
-        updateCombo()
-    end
-end)

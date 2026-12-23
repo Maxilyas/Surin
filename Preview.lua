@@ -730,30 +730,87 @@ function PreviewMixin:Draw(view)
         part.mark.border:SetColor(C.Accent())
     end
 
-    -- Above the HUD: the target's cast.
+    -- The target's cast and the PvP block are for fights, the reminders for the
+    -- time between them: a player may well put them at the same place. Where they
+    -- would cover each other, only the ones of the state drawn are, or those whose
+    -- settings are open.
+    local fights = view.state == "combat" or view.calm
+    if view.selected == "pvp" or view.selected == "castbar" then fights = true
+    elseif view.selected == "poisons" or view.selected == "trinket" then fights = false end
+    local reminders = {}                    -- { x, y, w, h } of those moved out of their usual place
+    if not view.modules then
+        local size, layout, count = sizes.poisons, ns.RowLayout("poisons"), 0
+        for _, kind in ipairs(ns.ReminderOrder()) do
+            local there = wanted(kind == "trinket" and "trinket" or "poisons") and (kind ~= "stone" or ns.db.stones ~= "never")
+            local place = there and ns.ReminderPlace(kind)
+            local own = place and (place.size or size)
+            if place then
+                reminders[#reminders + 1] = { place.x - own / 2, place.y + own / 2, own, own }
+            elseif there then
+                count = count + 1
+            end
+        end
+        if count > 0 and layout.mode ~= "stack" and type(layout.x) == "number" and type(layout.y) == "number" then
+            local along = perLineOf(layout) > 0 and math.min(count, perLineOf(layout)) or count
+            local w, h = along * (size + 4) - 4, math.ceil(count / along) * (size + 4) - 4
+            if layout.mode ~= "row" then w, h = h, w end
+            reminders[#reminders + 1] = { layout.x - (layout.grow == "left" and w or 0), layout.y, w, h }
+        end
+    end
+    local taken = {}                        -- rectangles of the fight, once drawn
+    local function covers(x, y, w, h, list)
+        for _, r in ipairs(list) do
+            if x < r[1] + r[3] and r[1] < x + w and y > r[2] - r[4] and r[2] > y - h then return true end
+        end
+        return false
+    end
+    -- May a block of the fight be drawn there?
+    local function fighting(x, y, w, h)
+        if not fights and covers(x, y, w, h, reminders) then return false end
+        taken[#taken + 1] = { x, y, w, h }
+        return true
+    end
+
+    -- Above the HUD, or on its own: the target's cast.
+    local moved = {}
     if wanted("castbar") then
         local part, height = self:Part("castbar"), sizes.castbar
-        self:DrawCast(part, width, height)
-        self:Put(part, -width / 2, height + 5, width, height)
-        finish(part)
+        local x, y = nil, nil
+        if not view.modules then x, y = ns.BlockPlace("castbar") end
+        if x then x = x - height - 2 end                                     -- its picture is on the left
+        if fighting(x or -width / 2, y or height + 5, width, height) then
+            self:DrawCast(part, width, height)
+            if x then
+                moved[#moved + 1] = { x = x, y = y, w = width, h = height, place = function(px, py)
+                    self:Put(part, px, py, width, height)
+                    finish(part)
+                end }
+            else
+                self:Put(part, -width / 2, height + 5, width, height)
+                finish(part)
+            end
+        end
     end
 
     -- Over it, or where it was moved: the PvP block.
     -- Switched off, it only appears while its page is open: it would make the
     -- whole drawing smaller for those who do not use it.
-    local moved
     if modules.pvp or view.all and view.selected == "pvp" then
-        local part, size, layout = self:Part("pvp"), sizes.pvp, ns.RowLayout("pvp")
+        local part, size = self:Part("pvp"), sizes.pvp
         local height = self:DrawPvp(part, width, size)
-        if layout.mode ~= "stack" and type(layout.x) == "number" and type(layout.y) == "number" then
-            -- Its lines stand at the bottom of the room it takes.
-            moved = { x = layout.x, y = layout.y - ns.modules.pvp:Height() + height, w = width, h = height, place = function(px, py)
-                self:Put(part, px, py, width, height)
+        local x, y = ns.BlockPlace("pvp")
+        if x then y = y - ns.modules.pvp:Height() + height end               -- its lines stand at the bottom of the room it takes
+        local over = wanted("castbar") and not ns.BlockPlace("castbar") and sizes.castbar + 9 or 5
+        if fighting(x or -width / 2, y or over + height, width, height) then
+            if x then
+                moved[#moved + 1] = { x = x, y = y, w = width, h = height, place = function(px, py)
+                    self:Put(part, px, py, width, height)
+                    finish(part)
+                end }
+            else
+                self:Put(part, -width / 2, over + height, width, height)
                 finish(part)
-            end }
-        else
-            self:Put(part, -width / 2, (wanted("castbar") and sizes.castbar + 9 or 5) + height, width, height)
-            finish(part)
+            end
         end
     end
 
@@ -828,7 +885,7 @@ function PreviewMixin:Draw(view)
 
     -- Left of the energy bar, or where they were moved: the reminders
     -- between fights. The trinket is a part of its own.
-    local apart = { moved }
+    local apart = moved
     do
         local size, layout = sizes.poisons, ns.RowLayout("poisons")
         local resting = view.state ~= "combat" or view.calm
@@ -837,6 +894,7 @@ function PreviewMixin:Draw(view)
             local part = self:Part(key)
             local place = not view.modules and ns.ReminderPlace(kind) or nil
             local own = place and place.size or size
+            if place and fights and covers(place.x - own / 2, place.y + own / 2, own, own, taken) then return end
             local edge = kind == "trinket" and { UI.ThemeAccent() } or RED
             if place and key == "poisons" and view.selected == key then edge = { C.Accent() } end
             local b = nextIcon(self, part)
@@ -916,7 +974,11 @@ function PreviewMixin:Draw(view)
             -- The trinket may stand between the poison and the stone.
             self:Part("trinket"):SetFrameLevel(self:Part("poisons"):GetFrameLevel() + 6)
             if layout.mode ~= "stack" and type(layout.x) == "number" and type(layout.y) == "number" then
-                apart[#apart + 1] = { x = layout.x - (toLeft and w or 0), y = layout.y, w = w, h = h, place = putBlock }
+                if fights and covers(layout.x - (toLeft and w or 0), layout.y, w, h, taken) then
+                    for _, one in ipairs(block) do one.icon:Hide() end
+                    block = {}
+                end
+                if #block > 0 then apart[#apart + 1] = { x = layout.x - (toLeft and w or 0), y = layout.y, w = w, h = h, place = putBlock } end
             else
                 putBlock(-width / 2 - 8 - w, -(energyY or 0) - sizes.energy / 2 + size / 2)
             end

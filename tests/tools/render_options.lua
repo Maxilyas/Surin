@@ -127,6 +127,17 @@ else
         ns.RequestRebuild() clickPart("poisons") clickValue("rest")
     elseif scene == "weapons" then ns.trinkets.Skip(18820) clickPart("poisons") clickValue("rest")
     elseif scene == "combo" then clickPart("combo")
+    elseif scene == "swing" or scene == "trinket" or scene == "castbar" or scene == "poisons" or scene == "buffs" then clickPart(scene) clickValue(scene == "castbar" and "combat" or "rest")
+    elseif scene:find("^real") then      -- a player's real screen: focus and reminders at the same place, over the HUD
+        ns.db.modules.pvp = true
+        ns.db.rowLayout.pvp = { mode = "column", x = -128, y = 427 }
+        ns.db.rowLayout.poisons = { mode = "row", x = -85, y = 427 }
+        ns.db.rowLayout.util = { mode = "row", perLine = 2, x = -240, y = 335 }
+        ns.db.rowLayout.items = { mode = "row", x = -209, y = 43 }
+        ns.SetPlace("reminder:trinket", { row = "free", x = -138, y = 350, size = 36 })
+        ns.RequestRebuild() M.advance(0.1)
+        clickPart(scene == "real-util" and "util" or "main")
+        if scene == "real-rest" then clickValue("rest") end
     elseif scene == "pvp" or scene == "pvp-off" then
         ns.db.modules.pvp = scene == "pvp"
         ns.RequestRebuild() M.advance(0.1)
@@ -242,6 +253,13 @@ if scene == "pvp-hud" then                    -- a fight: a focus who casts, a s
     M.advance(2)
     M.combat = false                         -- only for this tool to read the game's own icons
 end
+if scene:find("^demo") then                   -- a moment of "Try the real HUD": demo-9 is 9 seconds after its start
+    SurinOptions:Hide()
+    ns.db.modules.pvp = true
+    ns.RequestRebuild() M.advance(0.3)
+    SlashCmdList["SURIN"]("test")
+    M.advance(tonumber(scene:match("%d+")))
+end
 local children = {}
 for index, f in ipairs(M.frames) do
     f.__index = index
@@ -268,6 +286,15 @@ local function visit(f, level, alpha, clip)
             out = string.format('{"x":%.2f,"y":%.2f,"w":%.2f,"h":%.2f,"scale":1,"alpha":%.3f,"color":%s,"texture":"","coord":[0,1,0,1],"gray":false,"text":%s,"size":%s,"outline":false,"justify":"LEFT","wrap":true,"clip":%s,"fixed":true}',
                 l, b + h - height, w, height, alpha, json(f.__textColor or { 1, 1, 1, 1 }), json(table.concat(out, " ")), tostring(f.__size or 12), clip and json(clip) or "null") }
     end
+    if f.__kind == "StatusBar" and type(f.__value) == "number" and type(f.__max) == "number" and f.__max > 0 then      -- its fill
+        local l, b, w, h = M.rect(f)
+        local share = math.max(0, math.min(1, f.__value / f.__max))
+        if share > 0 then
+            pieces[#pieces + 1] = { level = level, layer = 1, sub = 0, index = f.__index,
+                out = string.format('{"x":%.2f,"y":%.2f,"w":%.2f,"h":%.2f,"scale":1,"alpha":%.3f,"color":%s,"texture":%s,"coord":[0,1,0,1],"gray":false,"text":null,"size":12,"outline":false,"justify":"CENTER","wrap":false,"clip":null,"fixed":true}',
+                    l, b, w * share, h, alpha, json(f.__barcolor or { 1, 1, 1, 1 }), json(tostring(f.__bartex or ""))) }
+        end
+    end
     if isRegion then
         local l, b, w, h = M.rect(f)
         local s = scaleOf(f)
@@ -293,7 +320,7 @@ if scene == "list" then                      -- the HUD itself, the mouse over a
     point[4] = point[4] + (UIParent.__w - 1024) / 2
     visit(ns.root, 1, 1, nil)
     visit(ns.modules.poisons.holder, 60, 1, nil)
-elseif scene == "pvp-hud" then
+elseif scene == "pvp-hud" or scene:find("^demo") then
     visit(ns.root, 1, 1, nil)
 else
     visit(SurinOptions, 1, 1, nil)
@@ -305,7 +332,7 @@ table.sort(pieces, function(a, b)
     return a.index < b.index
 end)
 local l, b, w, h = M.rect(SurinOptions)
-if scene == "pvp-hud" then l, b, w, h = M.rect(ns.root) l, b, w, h = l - 40, b - 20, w + 80, h + 130 end
+if scene == "pvp-hud" or scene:find("^demo") then l, b, w, h = M.rect(ns.root) l, b, w, h = l - 40, b - 20, w + 80, h + 130 end
 if scene == "list" then l, b, w, h = M.rect(ns.root) l, b, w, h = l - 140, b - 40, w + 180, h + 160 end
 io.write(string.format('{"window":[%.2f,%.2f,%.2f,%.2f],"pieces":[\n', l, b, w, h))
 for i, p in ipairs(pieces) do io.write(p.out, i < #pieces and ",\n" or "\n") end

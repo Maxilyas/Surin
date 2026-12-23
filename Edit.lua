@@ -2,6 +2,8 @@
 --   handle above the HUD   drag = move the whole HUD, wheel = scale,
 --                          right-click = lock
 --   a reminder             the same, without the rows (it comes and goes)
+--   the target's cast, PvP drag = move, wheel = size, right-click = back above
+--                          the HUD
 --   any spell icon or tile drag onto a row = put it there, at that rank;
 --                          drop anywhere else = free position;
 --                          right-click = back to its automatic place;
@@ -349,9 +351,8 @@ end
 -- Handles of the detached icon rows: drag = move the row, right-click =
 -- row / column, wheel = icon size, shift + wheel = icons per line.
 ---------------------------------------------------------------------------
-local ROW_KEYS = { "main", "util", "items", "poisons", "pvp" }
-local ROW_SIZES = { main = { 20, 56 }, util = { 16, 48 }, items = { 16, 48 }, poisons = { 16, 40 }, pvp = { 10, 24 } }
-local BESIDE = { poisons = true, pvp = true }     -- never in the HUD's stack: always a handle
+local ROW_KEYS = { "main", "util", "items", "poisons" }
+local ROW_SIZES = { main = { 20, 56 }, util = { 16, 48 }, items = { 16, 48 }, poisons = { 16, 40 } }
 local rowHandles = {}
 
 -- Saves where a dragged row was dropped: its top corner on the side that
@@ -403,17 +404,13 @@ local function rowHandle(row)
     h:SetScript("OnMouseUp", function(_, button)
         if not active or button ~= "RightButton" or ns.InCombat() then return end
         local layout = ns.RowLayout(row.key)
-        if row.key == "pvp" then
-            layout.mode, layout.x, layout.y = "stack", nil, nil           -- back above the HUD
-        else
-            layout.mode = (layout.mode == "column") and "row" or "column"
-        end
+        layout.mode = (layout.mode == "column") and "row" or "column"
         ns.RequestRebuild()
         ns.Fire("OPTIONS_REFRESH")
     end)
     h:SetScript("OnMouseWheel", function(_, delta)
         if not active or ns.InCombat() then return end
-        if row.key ~= "pvp" and IsShiftKeyDown and IsShiftKeyDown() then
+        if IsShiftKeyDown and IsShiftKeyDown() then
             -- Shift + wheel: icons per line / column (0 = automatic).
             local layout = ns.RowLayout(row.key)
             local n = (tonumber(layout.perLine) or 0) + (delta > 0 and 1 or -1)
@@ -432,7 +429,7 @@ local function rowHandle(row)
         if not GameTooltip then return end
         GameTooltip:SetOwner(h, "ANCHOR_TOP")
         GameTooltip:SetText(L["ROW_" .. row.key])
-        GameTooltip:AddLine(row.key == "pvp" and L.PVP_HANDLE_TIP or L.ROW_HANDLE_TIP, 0.6, 1, 0.75, true)
+        GameTooltip:AddLine(L.ROW_HANDLE_TIP, 0.6, 1, 0.75, true)
         GameTooltip:Show()
     end)
     h:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -440,12 +437,11 @@ local function rowHandle(row)
     return h
 end
 
--- The reminders and the PvP block stand beside the HUD: their handle is
--- always there.
+-- The reminders stand beside the HUD: their handle is always there.
 local function showRowHandles(want)
     for _, key in ipairs(ROW_KEYS) do
         local row = ns.modules[key]
-        local show = want and row and row.enabled and (row.detached or BESIDE[key]) and row.inBlock ~= 0 and row.frame and row.frame:IsShown()
+        local show = want and row and row.enabled and (row.detached or key == "poisons") and row.inBlock ~= 0 and row.frame and row.frame:IsShown()
         if show then
             local h = rowHandle(row)
             h:ClearAllPoints()
@@ -464,6 +460,76 @@ local function showRowHandles(want)
     end
 end
 Edit.RowHandles = rowHandles
+
+---------------------------------------------------------------------------
+-- The target's cast and the PvP block: taken hold of anywhere.
+---------------------------------------------------------------------------
+local BLOCK_SIZES = { castbar = { 8, 24 }, pvp = { 10, 24 } }
+local blocks = {}
+ns.Listen("INIT", function()
+    for key, range in pairs(BLOCK_SIZES) do
+        local f = ns.modules[key].frame
+        blocks[key] = f
+        f:SetMovable(true)
+        if f.SetDontSavePosition then f:SetDontSavePosition(true) end
+        f:RegisterForDrag("LeftButton")
+        f:EnableMouse(false)
+        local edge = UI.Border(f.over or f, 0.3, 1, 0.6, 0.95, "OVERLAY", -2)
+        edge:SetShown(false)
+        f.editEdge = edge
+        f:SetScript("OnDragStart", function()
+            if not active or ns.InCombat() then return end
+            f.moving = true
+            f:StartMoving()
+        end)
+        f:SetScript("OnDragStop", function()
+            if not f.moving then return end
+            f.moving = false
+            f:StopMovingOrSizing()
+            if not ns.InCombat() then ns.PutBlock(key, true, true) end
+            ns.RequestRebuild()
+            ns.Fire("OPTIONS_REFRESH")
+        end)
+        f:SetScript("OnMouseUp", function(_, button)
+            if not active or button ~= "RightButton" or ns.InCombat() then return end
+            ns.PutBlock(key, false)
+            ns.RequestRebuild()
+            ns.Fire("OPTIONS_REFRESH")
+        end)
+        f:SetScript("OnMouseWheel", function(_, delta)
+            if not active or ns.InCombat() then return end
+            local sizes = ns.db.sizes
+            sizes[key] = math.max(range[1], math.min(range[2], sizes[key] + (delta > 0 and 1 or -1)))
+            ns.RequestRebuild()
+            ns.Fire("OPTIONS_REFRESH")
+        end)
+        f:SetScript("OnEnter", function()
+            if not active then return end
+            edge:SetColor(1, 0.85, 0.3, 1)
+            if not GameTooltip then return end
+            GameTooltip:SetOwner(f, "ANCHOR_TOP")
+            GameTooltip:SetText(L["PART_" .. key])
+            GameTooltip:AddLine(L.BLOCK_TIP, 0.6, 1, 0.75, true)
+            GameTooltip:Show()
+        end)
+        f:SetScript("OnLeave", function()
+            edge:SetColor(0.3, 1, 0.6, 0.95)
+            if GameTooltip then GameTooltip:Hide() end
+        end)
+    end
+end)
+local function showBlocks(want)
+    for key, f in pairs(blocks) do
+        local on = want and ns.modules[key].enabled and true or false
+        if f.moving and not on then
+            f.moving = false
+            f:StopMovingOrSizing()
+        end
+        f:EnableMouse(on)
+        f:EnableMouseWheel(on)
+        f.editEdge:SetShown(on)
+    end
+end
 
 ---------------------------------------------------------------------------
 -- Handle and outline of the HUD
@@ -548,9 +614,8 @@ local function showHandle(show)
         if not show then return end
         createHandle()
     end
-    -- Above the PvP block and its own handle, when it is there.
-    local over = ns.modules.pvp:Over()
-    local up = over > 0 and over + 21 or 24
+    -- Above what stands over the HUD.
+    local up = math.max(24, ns.modules.pvp:Over() + 8)
     handle:ClearAllPoints()
     handle:SetPoint("BOTTOMLEFT", root, "TOPLEFT", -8, up)
     handle:SetPoint("BOTTOMRIGHT", root, "TOPRIGHT", 8, up)
@@ -565,7 +630,7 @@ end
 -- On / off
 ---------------------------------------------------------------------------
 function Edit.Sync()
-    local want = (not ns.db.locked) and not ns.InCombat() and not ns.state.combat and not ns.testing
+    local want = (not ns.db.locked) and not ns.InCombat() and not ns.state.combat and not ns.demo
     active = want
     for frame in pairs(Edit.items) do
         frame:EnableMouse(want or frame.clickable or false)
@@ -574,6 +639,7 @@ function Edit.Sync()
     end
     showHandle(want)
     showRowHandles(want)
+    showBlocks(want)
 end
 
 function Edit.IsActive()
@@ -607,6 +673,7 @@ ns.Listen("COMBAT", function(inCombat)
         end
         showHandle(false)
         showRowHandles(false)
+        showBlocks(false)
     else
         Edit.Sync()
     end

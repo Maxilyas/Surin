@@ -17,6 +17,13 @@ New, all off until you ask for them in `/surin`:
   - your Sap, Blind, Gouge and stuns still running on someone else than your target, with their time;
   - "1/2", "1/4" or "0" on Gouge, Sap, Cheap Shot and Kidney Shot when the next one on that player would last less. The game hides this from addons: Surin counts your own controls, not those of your group, and in battlegrounds only until you change target.
 
+The settings window:
+
+- Every page fits without scrolling. The alerts are now cards that show what they change; the mouse over one explains it.
+- The target's cast can be moved: "Move with the mouse", then drag it, or its page in `/surin`. Right-click: back above the HUD.
+- The drawing no longer piles up what is never there together: the focus and its controls are for fights, the reminders for the time between them. At the same place, only those of the state you look at are drawn.
+- "Try the real HUD" plays a whole fight on your HUD: at rest, stealthed, then a target who casts, your energy, your points, your effects, your cooldowns, and the PvP block if you use it. The window makes room, and comes back at the end.
+
 Fixed:
 
 - Kick, Gouge, Kidney Shot and Evasion no longer leave for 7 seconds after Ghostly Strike: Garrote and Ambush now come after them.

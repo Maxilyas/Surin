@@ -18,7 +18,7 @@ Client visé : WoW Forever 1.60.x (interface 16001).
 | `/surin layout` | Ouvre les options sur le rangement des icônes, en deux clics |
 | `/surin share` | Copier ses réglages, ou utiliser ceux de quelqu'un |
 | `/surin unlock` / `lock` | Mode édition à la souris : déplacer le HUD et chaque icône (voir plus bas) |
-| `/surin test` | Aperçu de 20 s avec de faux timers |
+| `/surin test` | Essai de 25 s sur le vrai HUD : au repos, camouflé, puis un combat simulé |
 | `/surin scale 1.2` | Échelle (0.5 à 2.5) |
 | `/surin auras auto` / `native` / `model` | Source des timers de buffs et débuffs (voir plus bas) |
 | `/surin keys` | Liste, pour chaque sort, les emplacements de barre où il se trouve et le raccourci retenu |
@@ -29,7 +29,7 @@ Client visé : WoW Forever 1.60.x (interface 16001).
 
 De haut en bas :
 
-1. **Incantation de la cible** (au-dessus du HUD) : barre rouge si Kick est prêt, grise sinon ou si l'incantation ne peut pas être interrompue ; Kick ne s'allume que pour celles qui peuvent l'être. En option : seulement quand la cible est à portée.
+1. **Incantation de la cible** (au-dessus du HUD, ou où vous la posez) : barre rouge si Kick est prêt, grise sinon ou si l'incantation ne peut pas être interrompue ; Kick ne s'allume que pour celles qui peuvent l'être. En option : seulement quand la cible est à portée.
 2. **Buffs actifs et contrôles** : Blade Flurry, Adrenaline Rush, Cold Blood, Evasion, Sprint, Ghostly Strike, Boot Knife, Remorseless à gauche ; Kidney Shot, Cheap Shot, Gouge, Blind, Sap, silence de Kick à droite. Visibles seulement tant qu'ils durent.
 3. **Tuiles d'entretien** : une case fixe par effet à maintenir (Slice and Dice, Venom, Rupture, Garrote, Hemorrhage, Death Mark, Expose Armor, poison sur la cible). Grisée si l'effet est absent, pulsation rouge s'il manque en combat. Slice and Dice et Rupture s'entourent d'orange dans leurs 3 dernières secondes si vous avez un point de combo pour les relancer (désactivable en cliquant sur les tuiles dans `/surin`). La tuile de poison n'apparaît que si une arme porte un poison qui laisse un effet sur la cible (pas le poison instantané).
 4. **Points de combo** : s'embrasent au seuil du coup de grâce.
@@ -72,7 +72,7 @@ Le jeu cache ces informations aux addons : Surin compte à partir de vos propres
 
 `/surin` ouvre la fenêtre. Trois pages :
 
-- **Mon HUD** : votre HUD est dessiné à gauche. Cliquez sur une partie (énergie, rotation, incantation de la cible...) et tout ce qui la concerne s'ouvre à droite : affichée ou non, taille, place, icônes, alertes. Sous le dessin, trois boutons le montrent au repos, en combat ou en camouflage. En combat, la partie choisie montre ses alertes ; la page Apparence les montre toutes. Le HUD est toujours au milieu du dessin. Une partie désactivée reste dessinée, en pâle, pour pouvoir la réactiver. Une rangée posée loin du HUD est dessinée du bon côté ; si elle est trop loin, seule la distance est raccourcie, et la fenêtre le dit. La molette zoome là où se trouve le curseur ; les boutons **+** et **−** au-dessus du dessin zooment sur la partie choisie.
+- **Mon HUD** : votre HUD est dessiné à gauche. Cliquez sur une partie (énergie, rotation, incantation de la cible...) et tout ce qui la concerne s'ouvre à droite : affichée ou non, taille, place, icônes, alertes. Chaque alerte est une carte qui montre ce qu'elle change ; la souris dessus l'explique. Tout tient sans défiler. Sous le dessin, trois boutons le montrent au repos, en combat ou en camouflage. En combat, la partie choisie montre ses alertes ; la page Apparence les montre toutes. Le HUD est toujours au milieu du dessin. Une partie désactivée reste dessinée, en pâle, pour pouvoir la réactiver. Une rangée posée loin du HUD est dessinée du bon côté ; si elle est trop loin, seule la distance est raccourcie, et la fenêtre le dit. Le focus et les contrôles ne servent qu'en combat, les rappels qu'entre les combats : posés au même endroit, seuls ceux de l'état choisi sont dessinés. La molette zoome là où se trouve le curseur ; les boutons **+** et **−** au-dessus du dessin zooment sur la partie choisie.
 - **Apparence** : taille, largeur, couleurs, opacité, quand afficher le HUD, décompte et raccourcis sur les icônes.
 - **Avancé** : suivre d'autres sorts, buffs ou objets par leur numéro, source des timers, langue, outils et réinitialisations.
 
@@ -119,6 +119,7 @@ Les boutons **−** et **+** fixent le nombre d'icônes par ligne, ou par colonn
 - **Clic droit sur une icône** : retour à sa place automatique.
 - Les **tuiles d'entretien** se réordonnent et se détachent de la même façon.
 - En camouflage, la ligne des ouvertures se réordonne aussi.
+- **Incantation de la cible et bloc PvP** : glisser pour les poser où vous voulez, molette pour leur taille, clic droit pour les remettre au-dessus du HUD.
 - **Barre verte au-dessus d'une ligne détachée** : glisser pour déplacer la ligne, clic droit pour passer de ligne à colonne (et inversement), molette pour la taille de ses icônes, Maj + molette pour le nombre d'icônes par ligne ou par colonne. Pour la remettre dans le HUD : `/surin`, cliquez la rangée, « Dans le HUD ».
 
 Les places sont enregistrées par build. « Replacer les icônes », dans Avancé, remet tout par défaut.
