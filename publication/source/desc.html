@@ -1,0 +1,32 @@
+<!doctype html><meta charset="utf-8"><style>
+@font-face{font-family:BC;font-weight:600;src:url(fonts/barlow-condensed-latin-600-normal.woff2)}
+@font-face{font-family:BC;font-weight:700;src:url(fonts/barlow-condensed-latin-700-normal.woff2)}
+@font-face{font-family:B;font-weight:500;src:url(fonts/barlow-latin-500-normal.woff2)}
+*{box-sizing:border-box;margin:0}body{background:#000;width:1600px}
+.s{width:1600px;position:relative;overflow:hidden;color:#eceef2;background:#12151a;font:500 30px/1.25 B}
+#top{height:460px}#top img.h{position:absolute;left:0;top:-279px;width:760px}
+#top .r{position:absolute;left:704px;top:0;right:0;bottom:0;background:#12151a;padding:0 70px;display:flex;flex-direction:column;justify-content:center;gap:14px}
+h1{font:700 150px/.9 BC}h2{font:600 58px/1.05 BC;color:#9eeb42}
+#alerts{height:470px;display:flex;gap:24px;padding:28px}#alerts div{flex:1;position:relative}#alerts img{width:100%;border-radius:12px;display:block}
+#alerts p{font:600 38px/1 BC;margin-bottom:16px;display:flex;align-items:center;gap:12px}.o{width:22px;height:22px;border-radius:11px;display:inline-block}
+#look{height:547px}#look img{position:absolute;left:319px;top:33px;width:962px;border-radius:12px}
+.l{position:absolute;font:600 34px/1.05 BC;width:268px}.l.a{left:22px;text-align:right}.l.z{left:1312px}
+.n{position:absolute;height:3px;background:#9eeb42}.n::after{content:"";position:absolute;width:13px;height:13px;border-radius:7px;background:#9eeb42;top:-5px}
+.n.a::after{right:-4px}.n.z::after{left:-4px}
+#builds{height:230px;display:grid;grid-template-columns:repeat(6,1fr);gap:14px;padding:28px}
+#builds div{border-radius:12px;padding:20px 18px;color:#12151a;display:flex;flex-direction:column;justify-content:space-between;font:600 28px/1 BC}#builds b{font:700 42px/.98 BC}
+</style>
+<div class="s" id="top"><img class="h" src="captures/hero.png"><div class="r"><h1>Surin</h1><h2>Keep your eyes on the fight</h2><p style="color:#aab0bc">Your whole rogue, right under your character. For WoW Forever.</p></div></div>
+<div class="s" id="alerts"><div><p><i class="o" style="background:#ff3b30"></i>Slice and Dice missing<i class="o" style="background:#ffc70d;margin-left:22px"></i>Shank ready</p><img src="captures/al1c.png"></div><div><p><i class="o" style="background:#ff3b30"></i>Energy about to go to waste</p><img src="captures/al2c.png"></div></div>
+<div class="s" id="look"><img src="captures/lookc.png">
+<div class="l a" style="top:188px">Combo points</div><div class="n a" style="left:300px;top:222px;width:98px"></div>
+<div class="l a" style="top:320px">Swing timers of both hands</div><div class="n a" style="left:300px;top:337px;width:90px"></div>
+<div class="l z" style="top:86px">Effects to keep up, with their time left</div><div class="n z" style="left:985px;top:122px;width:315px"></div>
+<div class="l z" style="top:250px">Energy, with the cost of your spells</div><div class="n z" style="left:1200px;top:285px;width:100px"></div>
+<div class="l z" style="top:393px">Cooldowns and your key bindings</div><div class="n z" style="left:1200px;top:428px;width:100px"></div></div>
+<div class="s" id="builds"><div style="background:#9eeb42">Combat<b>Venom</b></div><div style="background:#ffa82e">Combat<b>Backstab</b></div><div style="background:#ffa82e">Combat<b>Sinister Strike</b></div><div style="background:#5cdb6b">Assassination<b>Mutilate</b></div><div style="background:#ad80ff">Subtlety<b>Death Mark</b></div><div style="background:#ad80ff">Subtlety<b>Hemo / Seal Fate</b></div></div>
+<style>#pvp{height:470px}#pvp .c{position:absolute;left:330px;width:912px;border-radius:12px;background:url(captures/pvp-hud.png) no-repeat #221912}</style>
+<div class="s" id="pvp"><div class="c" style="top:32px;height:236px;background-position:-232px -80px"></div><div class="c" style="top:306px;height:128px;background-position:-232px -963px"></div>
+<div class="l a" style="top:62px;left:36px">Blind and Sap on others, with their time left</div><div class="n a" style="left:314px;top:112px;width:54px"></div>
+<div class="l z" style="top:178px">Your focus and what it casts</div><div class="n z" style="left:1190px;top:212px;width:108px"></div>
+<div class="l a" style="top:316px;left:36px">1/2, 1/4 or 0: how long the next one would last</div><div class="n a" style="left:314px;top:370px;width:152px"></div></div>

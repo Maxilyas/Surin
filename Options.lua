@@ -226,11 +226,14 @@ end
 -- The state in which a part is there: the drawing goes to it while its settings
 -- are open, then back to the one the player had chosen.
 local SEEN_IN = { poisons = "rest", trinket = "rest", castbar = "combat", pvp = "combat" }
-local function selectPart(key)
-    if key == shown.part and shown.page == "hud" then return end
+local function showState(key)
     if shown.back then shown.state, shown.back = shown.back, nil end
     local state = SEEN_IN[key]
     if state and state ~= shown.state then shown.state, shown.back = state, shown.state end
+end
+local function selectPart(key)
+    if key == shown.part and shown.page == "hud" then return end
+    showState(key)
     shown.part = key
     shown.page = "hud"
     if not ICON_PARTS[key] then setOrder(false) end
@@ -1077,9 +1080,9 @@ end
 local function moments(target, rest)
     local states, skull = "Interface\\CharacterFrame\\UI-StateIcon", "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"
     return { { 17, 1, 34, 5, true }, { 17, 8, 34, 5, true },
-        { 5, 19, 18, 18, file = states, coords = { 0, 0.5, 0, 0.42 }, lit = rest },
+        { 1, 16, 24, 24, file = states, coords = { 0, 0.5, 0, 0.42 }, lit = rest },
         { 26, 20, 16, 16, file = skull, lit = target },
-        { 45, 19, 18, 18, file = states, coords = { 0.5, 1, 0, 0.49 }, lit = true } }
+        { 43, 16, 24, 24, file = states, coords = { 0.5, 1, 0, 0.49 }, lit = true } }
 end
 local WHEN = {
     { "always", "VIS_ALWAYS", pieces = moments(true, true) },
@@ -1685,7 +1688,7 @@ local function createWindow()
     local tabs = C.Segments(page, head, 330, { { "hud", "TAB_HUD" }, { "look", "TAB_LOOK" }, { "more", "TAB_MORE" } },
         function() return shown.page == "share" and "more" or shown.page end, function(name)
             shown.page = name
-            if name ~= "hud" then setOrder(false) end
+            if name == "hud" then showState(shown.part) else setOrder(false) end
             touch()
         end, 32)
     tabs:SetPoint("LEFT", head, "LEFT", 86, 0)

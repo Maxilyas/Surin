@@ -6,8 +6,9 @@ Usage: python3 tests/tools/render_options.py OUT_DIR [scene ...]
 
 Needs Pillow and lua5.1. It is a check of the layout (places, overlaps, texts
 too long), close to the game but not the game: the font is only similar.
-SURIN_ICONS can name a folder of pictures called <spell or item id>.png; the
-other icons are plain squares.
+SURIN_ICONS can name a folder of pictures called <spell or item id>.png, or by the
+name of the file for the game's other pictures; the other icons are plain squares.
+SURIN_LOCALE=enUS draws in English.
 """
 import hashlib
 import json
@@ -51,6 +52,10 @@ def texture(name):
             image = Image.new("RGBA", (64, 64), (60 + h[0] // 2, 50 + h[1] // 2, 60 + h[2] // 2, 255))
     elif "QuestionMark" in name:
         image = Image.new("RGBA", (64, 64), (120, 60, 60, 255))
+    else:                                       # one of the game's own pictures, by its name
+        path = os.path.join(ICONS, name.split("\\")[-1].lower() + ".png")
+        if ICONS and os.path.exists(path):
+            image = Image.open(path).convert("RGBA")
     media[name] = image
     return image
 
@@ -95,7 +100,7 @@ def draw(scene, target):
             lines = lines_of(p["text"], face, w, p["wrap"])
             step = p["size"] * p["scale"] * SCALE * 1.22
             pen = ImageDraw.Draw(layer)
-            y = y0 + (h - step * len(lines)) / 2
+            y = y0 + (h - step * len(lines)) / 2 + p["size"] * p["scale"] * SCALE * 0.07
             for line in lines:
                 length = face.getlength(line)
                 if not p["wrap"] and p["fixed"] and length > w + 2:
@@ -113,10 +118,6 @@ def draw(scene, target):
             box = (round(x0), round(y0), max(round(x0) + 1, round(x0 + w)), max(round(y0) + 1, round(y0 + h)))
             name = p["texture"]
             image = None if name == "flat" or "WHITE8x8" in name else texture(name)
-            if image is None and ("StateIcon" in name or "RaidTargeting" in name):      # the game's own: a disc
-                image = Image.new("RGBA", (32, 32))
-                ImageDraw.Draw(image).ellipse((3, 3, 28, 28), fill=(230, 190, 90, 255) if "State" in name else (225, 225, 225, 255))
-                p["coord"] = [0, 1, 0, 1]
             if name and name != "flat" and "WHITE8x8" not in name and image is None:
                 continue
             if not name:

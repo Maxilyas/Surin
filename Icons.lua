@@ -361,9 +361,11 @@ local function updateInterrupt(icon, on)
     halo:Show()
 end
 
--- How long the next one would last on this player, in the corner (Pvp.lua).
-local function updateShorter(icon, key)
-    local text, r, g, b, fading = ns.ShorterNext(key)
+-- How long the next one would last on this player, in the corner (Pvp.lua). Not
+-- over the time left before it can be used at all.
+local function updateShorter(icon, key, cdState)
+    local text, r, g, b, fading = nil, nil, nil, nil, nil
+    if cdState ~= "cooling" or not ns.db.countdownNumbers then text, r, g, b, fading = ns.ShorterNext(key) end
     local mark = icon.shorterText
     if not text then
         if mark then mark:Hide() end
@@ -428,7 +430,7 @@ local function updateIcon(icon, force)
         updateInterrupt(icon, ns.db.glow.interrupt and state.targetCasting and state.hostile and ns.CanInterrupt())
     end
     if ns.BIG_COOLDOWNS[key] then updateForgotten(icon, key, cdState) end
-    if ns.CONTROLS[key] then updateShorter(icon, key) end
+    if ns.CONTROLS[key] then updateShorter(icon, key, cdState) end
     local on, gr, gg, gb = glowFor(key, cdState, usable, look)
     if on then
         icon:SetGlow(true, gr, gg, gb)

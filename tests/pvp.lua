@@ -103,6 +103,12 @@ M.advance(6)
 use(GOUGE, nil, 1)
 check("then nothing", mark("gouge") == "0", mark("gouge"))
 check("the stuns are not concerned", mark("kidneyShot") == nil)
+M.cooldowns[GOUGE] = { M.time, 5 } M.fire("SPELL_UPDATE_COOLDOWN")
+check("not over the seconds before it is ready", mark("gouge") == nil and icon("util", "gouge").cdState == "cooling", mark("gouge"))
+ns.db.countdownNumbers = false
+check("unless they are not written", mark("gouge") == "0")
+ns.db.countdownNumbers = true
+M.cooldowns[GOUGE] = nil M.fire("SPELL_UPDATE_COOLDOWN")
 target(FOE)
 check("nor another player", mark("gouge") == nil)
 target(HEALER)
