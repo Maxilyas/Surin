@@ -77,6 +77,12 @@ for key in pairs(ns.SPELLS) do ns.BuildDB().spells[key] = true end
 ns.db.modules.pvp = true
 ns.RequestRebuild() M.advance(0.2)
 look(", all apart")
+for _, f in ipairs(M.frames) do if rawget(f, "value") == "look" and visible(f) then M.click(f) break end end
+M.advance(0.1)
+do
+    local _, room, height = area()
+    check("the Appearance page: nothing to scroll", height <= room, math.ceil(height) .. " for " .. room)
+end
 print("       highest page: " .. tostring(which) .. ", " .. math.ceil(highest))
 for tag, err in pairs(ns.errors) do fails = fails + 1 print("  ERROR " .. tag .. ": " .. err) end
 for _, msg in ipairs(M.swallowed) do fails = fails + 1 print("  SWALLOWED " .. msg) end

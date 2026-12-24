@@ -383,6 +383,14 @@ do
     pressPart("energy")
     ns.db.rowLayout.poisons.x = 300 ns.RequestRebuild() M.advance(0.1)
     check("away from each other: both", there("poisons") and there("pvp"))
+    -- The list under the drawing: every part, whatever covers it
+    ns.db.rowLayout.poisons.x = -85 ns.RequestRebuild() M.advance(0.1)
+    state("combat")
+    local function chip(key) return find(function(f) return rawget(f, "opens") == key end) end
+    press(chip("poisons"), "chip poisons")
+    check("the list opens the covered one, at rest", there("poisons") and not there("pvp") and visible(byText(ns.L.DESC_poisons) or part("poisons")))
+    press(chip("energy"), "chip energy")
+    check("then the drawing is back in the fight", there("pvp") and not there("poisons"))
     -- The target's cast, moved from its page
     pressPart("castbar")
     choose("column")

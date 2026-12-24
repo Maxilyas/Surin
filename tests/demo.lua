@@ -45,6 +45,18 @@ local function press(test) for _, f in ipairs(M.frames) do if f.__kind == "Butto
 press(function(f) return rawget(f, "value") == "more" end)
 check("started by its button", press(function(f) return rawget(f, "text") and f.text.__text == ns.L.TEST end) and ns.demo ~= nil)
 check("the window makes room", not SurinOptions:IsShown())
+local function words(key)
+    for _, f in ipairs(M.frames) do
+        if f.__kind == "FontString" and f.__text == ns.L[key] then
+            local p = f
+            while p and p ~= UIParent do if not p.__shown then p = nil break end p = p.__parent end
+            if p then return true end
+        end
+    end
+    return false
+end
+check("a banner says so at once", words("DEMO_title") and words("DEMO_stealth"))
+check("it starts by something", ns.demo.phase == "stealth" and ns.modules.util.activeSet == "opener")
 
 local seen = { energy = {}, points = {}, names = {}, phases = {}, times = {} }
 local function count(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
@@ -73,7 +85,7 @@ for _ = 1, 260 do
         for _, line in ipairs(pvp.lines) do if line:IsShown() and (line.time.__text or "") ~= "" then seen.times[line.time.__text] = true end end
     end
 end
-check("at rest, stealthed, then in a fight", seen.phases.rest and seen.phases.stealth and seen.phases.fight)
+check("stealthed, in a fight, then after it", seen.phases.rest and seen.phases.stealth and seen.phases.fight)
 check("the reminders at rest only", wrong == nil, wrong)
 check("the openers while stealthed", openers)
 check("the energy goes up and down", count(seen.energy) > 30, count(seen.energy))
@@ -85,7 +97,7 @@ check("the focus casts", focusCast)
 check("the time of the controls runs", count(seen.times) > 30, count(seen.times))
 check("the next Gouge would be shorter", mark == "1/2", mark)
 
-check("over by itself", ns.demo == nil)
+check("over by itself", ns.demo == nil and not words("DEMO_title"))
 M.advance(0.3)
 check("the game is back", ns.state.combat == false and ns.state.hostile == false and ns.state.stealth == false and ns.state.cp == 0)
 check("its timers too", ns.timers.snd ~= nil and ns.timers.snd.dur == 60 and ns.timers.rupture == nil)
@@ -104,6 +116,13 @@ check("and it does not start in a fight", ns.demo == nil)
 M.setCombat(false) M.advance(0.3)
 SlashCmdList["SURIN"]("test") M.advance(3) SlashCmdList["SURIN"]("test") M.advance(0.3)
 check("the command stops it", ns.demo == nil)
+
+SlashCmdList["SURIN"]("") M.advance(0.1)
+press(function(f) return rawget(f, "text") and f.text.__text == ns.L.TEST and f:IsShown() end)
+M.advance(2)
+check("started from the window again", ns.demo ~= nil and not SurinOptions:IsShown())
+press(function(f) return rawget(f, "text") and f.text.__text == ns.L.DEMO_stop end)
+check("the button of the banner stops it, the window is back", ns.demo == nil and SurinOptions:IsShown())
 
 for tag, err in pairs(ns.errors) do fails = fails + 1 print("  ERROR " .. tag .. ": " .. err) end
 for _, msg in ipairs(M.swallowed) do fails = fails + 1 print("  SWALLOWED " .. msg) end

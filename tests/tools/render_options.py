@@ -113,6 +113,10 @@ def draw(scene, target):
             box = (round(x0), round(y0), max(round(x0) + 1, round(x0 + w)), max(round(y0) + 1, round(y0 + h)))
             name = p["texture"]
             image = None if name == "flat" or "WHITE8x8" in name else texture(name)
+            if image is None and ("StateIcon" in name or "RaidTargeting" in name):      # the game's own: a disc
+                image = Image.new("RGBA", (32, 32))
+                ImageDraw.Draw(image).ellipse((3, 3, 28, 28), fill=(230, 190, 90, 255) if "State" in name else (225, 225, 225, 255))
+                p["coord"] = [0, 1, 0, 1]
             if name and name != "flat" and "WHITE8x8" not in name and image is None:
                 continue
             if not name:

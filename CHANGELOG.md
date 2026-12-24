@@ -12,7 +12,7 @@ New, all off until you ask for them in `/surin`:
 - Attack potions (Frenzy), with the trinkets and consumables: click the icon to show it.
 - Subtlety: Ghostly Strike lights up when Garrote has 4 seconds or less left, or is missing (rotation).
 - Mutilate: a call when there is no lasting poison on the target, and a reminder between fights when none of your weapons has one (effects to keep up, or reminders).
-- **PvP**, a block above the target's cast, that you can move. The "PvP" button at the top left of `/surin` opens it:
+- **PvP**, a block above the target's cast, that you can move. "PvP", in the list under the drawing of `/surin`, opens it:
   - your focus: its cast, and your own controls on it;
   - your Sap, Blind, Gouge and stuns still running on someone else than your target, with their time;
   - "1/2", "1/4" or "0" on Gouge, Sap, Cheap Shot and Kidney Shot when the next one on that player would last less. The game hides this from addons: Surin counts your own controls, not those of your group, and in battlegrounds only until you change target.
@@ -20,9 +20,12 @@ New, all off until you ask for them in `/surin`:
 The settings window:
 
 - Every page fits without scrolling. The alerts are now cards that show what they change; the mouse over one explains it.
+- The Appearance page too: colours, opacity and the rest are shown on a little HUD of yours.
+- A list of all the parts under the drawing: any of them opens in one click, even switched off or covered by another one.
 - The target's cast can be moved: "Move with the mouse", then drag it, or its page in `/surin`. Right-click: back above the HUD.
+- While moving with the mouse, blocks at the same place each keep a handle with their name, one above the other. The mouse over a handle fades what covers its block.
 - The drawing no longer piles up what is never there together: the focus and its controls are for fights, the reminders for the time between them. At the same place, only those of the state you look at are drawn.
-- "Try the real HUD" plays a whole fight on your HUD: at rest, stealthed, then a target who casts, your energy, your points, your effects, your cooldowns, and the PvP block if you use it. The window makes room, and comes back at the end.
+- "Try the real HUD" plays a whole fight on your HUD: stealth, a target who casts, your energy, your points, your effects, your cooldowns, the PvP block if you use it, then the reminders. The window makes room; a banner at the top says what is going on, the time left, and stops it.
 
 Fixed:
 

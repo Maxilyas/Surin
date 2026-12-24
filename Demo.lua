@@ -1,8 +1,9 @@
 -- Surin: "Try the real HUD" (/surin test). A fight that does not exist, played
--- on the real HUD: a moment at rest, stealth, then a fight. While it runs,
+-- on the real HUD: stealth, a fight, then the moment after it. A banner at the
+-- top of the screen says what is going on, and stops it. While it runs,
 -- ns.demo stands for the game: the other files read the energy, the cooldowns
 -- and the casts there, and everything else reacts with its usual code.
---   ns.demo.phase     "rest" | "stealth" | "fight"
+--   ns.demo.phase     "stealth" | "fight" | "rest"
 --   ns.demo.energy    out of ns.demo.most
 --   ns.demo.used      [ability or item] = when: its cooldown runs from there
 --   ns.demo.casts     [unit] = { name, texture, start, finish, protected }
@@ -14,12 +15,13 @@ local _, ns = ...
 local UI, L = ns.UI, ns.L
 local GetTime = GetTime
 
-local PHASES = { { "rest", 4 }, { "stealth", 2.5 }, { "fight", 18 } }
+local PHASES = { { "stealth", 2.5 }, { "fight", 18 }, { "rest", 4.5 } }
+local TOTAL = 25
 local REGEN = 28                 -- energy per second: more than the real one, for something to happen
 local BEAT = 1.2                 -- seconds between two abilities
 local FIREBALL, SHADOW_BOLT = 133, 686
 
-local clock, phaseIndex, nextBeat, nextMain, nextOff, saved, caption
+local clock, phaseIndex, nextBeat, nextMain, nextOff, saved, banner, total
 
 local function known(key) return ns.KnownSpell(key) ~= nil end
 local function firstKnown(...)
@@ -124,7 +126,7 @@ local function enter(phase)
         ns.demo.events = 1
         use(firstKnown("garrote", "cheapShot") or "sinisterStrike", 50, 1)
     end
-    caption:SetText(L["DEMO_" .. phase])
+    banner.text:SetText(L["DEMO_" .. phase])
     ns.Fire("STEALTH", state.stealth)
     ns.Fire("TARGET_STATE", state.hasTarget, state.hostile)
     ns.Fire("VISIBILITY")
@@ -135,7 +137,7 @@ local function stop()
     ns.demo = nil
     for key in pairs(ns.timers) do ns.timers[key] = nil end
     for key, one in pairs(saved) do ns.timers[key] = one end
-    caption:Hide()
+    banner:Hide()
     ns.ReadState()
     ns.Fire("COMBO", ns.state.cp)
     ns.Fire("STEALTH", ns.state.stealth)
@@ -144,21 +146,45 @@ local function stop()
     ns.Fire("VISIBILITY")
 end
 
+local WIDTH = 460
+local function newBanner()
+    local C = ns.Controls
+    local f = CreateFrame("Frame", nil, UIParent)
+    f:SetSize(WIDTH, 48)
+    f:SetPoint("TOP", UIParent, "TOP", 0, -56)
+    f:SetFrameStrata("DIALOG")
+    f:SetClampedToScreen(true)
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    C.Fill(C.Round(f, 10, -7), C.COLORS.ground)
+    UI.Shadow(f, 12, 0.8)
+    C.Label(f, 14, C.COLORS.text, "DEMO_title"):SetPoint("TOPLEFT", f, "TOPLEFT", 16, -8)
+    f.text = C.Label(f, 11, C.COLORS.soft)
+    f.text:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -26)
+    f.left = C.Label(f, 12, C.COLORS.soft)
+    f.left:SetPoint("RIGHT", f, "RIGHT", -112, 1)
+    C.Button(f, 88, 26, "DEMO_stop", "main", function() stop() end):SetPoint("RIGHT", f, "RIGHT", -14, 1)
+    f.line = f:CreateTexture(nil, "ARTWORK")
+    f.line:SetTexture(UI.WHITE)
+    f.line:SetHeight(2)
+    f.line:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 12, 2)
+    return f
+end
+
 local function start()
     local most = ns.Num(ns.Call(UnitPowerMax, "player", 3)) or 100
     saved = {}
     for key, one in pairs(ns.timers) do saved[key] = one ns.timers[key] = nil end
-    if not caption then
-        caption = UI.Text(ns.root, 11)
-        caption:SetPoint("TOP", ns.root, "BOTTOM", 0, -8)
-        caption:SetTextColor(0.75, 1, 0.85)
-    end
-    caption:Show()
+    banner = banner or newBanner()
+    banner:Show()
     ns.demo = { energy = most > 0 and most or 100, most = most > 0 and most or 100, used = {}, casts = {}, controls = {}, shorter = {} }
-    phaseIndex, clock = 1, 0
+    phaseIndex, clock, total = 1, 0, 0
     points(0)
     ns.Fire("TEST", true)
-    enter("rest")
+    enter(PHASES[1][1])
 end
 
 ns.Listen("TEST_TOGGLE", function()
@@ -181,7 +207,10 @@ end)
 ns.EachFrame("demo", function(elapsed)
     local demo = ns.demo
     if not demo then return end
-    clock = clock + elapsed
+    clock, total = clock + elapsed, total + elapsed
+    banner.left:SetFormattedText("%d s", math.max(0, math.ceil(TOTAL - total)))
+    banner.line:SetWidth(math.max(1, (WIDTH - 24) * math.min(1, total / TOTAL)))
+    banner.line:SetVertexColor(UI.ThemeAccent())
     if clock >= PHASES[phaseIndex][2] then
         phaseIndex, clock = phaseIndex + 1, 0
         if not PHASES[phaseIndex] then return stop() end

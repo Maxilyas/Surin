@@ -253,6 +253,22 @@ if scene == "pvp-hud" then                    -- a fight: a focus who casts, a s
     M.advance(2)
     M.combat = false                         -- only for this tool to read the game's own icons
 end
+local banner
+if scene == "banner" then
+    SurinOptions:Hide()
+    SlashCmdList["SURIN"]("test")
+    M.advance(9)
+    for _, f in ipairs(M.frames) do if f.__kind == "FontString" and f.__text == ns.L.DEMO_title then banner = f.__parent end end
+elseif scene == "handles" then               -- moving with the mouse, three blocks at the same place
+    SurinOptions:Hide()
+    ns.db.modules.pvp = true
+    ns.db.rowLayout.pvp = { mode = "column", x = -128, y = 180 }
+    ns.db.rowLayout.poisons = { mode = "row", x = -85, y = 180 }
+    ns.db.rowLayout.castbar = { mode = "column", x = -100, y = 90 }
+    ns.db.locked = false
+    ns.Fire("LOCK", false)
+    ns.RequestRebuild() M.advance(0.5)
+end
 if scene:find("^demo") then                   -- a moment of "Try the real HUD": demo-9 is 9 seconds after its start
     SurinOptions:Hide()
     ns.db.modules.pvp = true
@@ -320,7 +336,9 @@ if scene == "list" then                      -- the HUD itself, the mouse over a
     point[4] = point[4] + (UIParent.__w - 1024) / 2
     visit(ns.root, 1, 1, nil)
     visit(ns.modules.poisons.holder, 60, 1, nil)
-elseif scene == "pvp-hud" or scene:find("^demo") then
+elseif banner then
+    visit(banner, 1, 1, nil)
+elseif scene == "pvp-hud" or scene == "handles" or scene:find("^demo") then
     visit(ns.root, 1, 1, nil)
 else
     visit(SurinOptions, 1, 1, nil)
@@ -332,6 +350,8 @@ table.sort(pieces, function(a, b)
     return a.index < b.index
 end)
 local l, b, w, h = M.rect(SurinOptions)
+if banner then l, b, w, h = M.rect(banner) l, b, w, h = l - 20, b - 20, w + 40, h + 40 end
+if scene == "handles" then l, b, w, h = M.rect(ns.root) l, b, w, h = l - 60, b - 50, w + 140, h + 330 end
 if scene == "pvp-hud" or scene:find("^demo") then l, b, w, h = M.rect(ns.root) l, b, w, h = l - 40, b - 20, w + 80, h + 130 end
 if scene == "list" then l, b, w, h = M.rect(ns.root) l, b, w, h = l - 140, b - 40, w + 180, h + 160 end
 io.write(string.format('{"window":[%.2f,%.2f,%.2f,%.2f],"pieces":[\n', l, b, w, h))

@@ -369,10 +369,8 @@ local function saveRowPlace(row)
     layout.y = math.floor(top - rtop + 0.5)
 end
 
-local function rowHandle(row)
-    local h = rowHandles[row.key]
-    if h then return h end
-    h = CreateFrame("Frame", nil, root)
+local function newHandle()
+    local h = CreateFrame("Frame", nil, root)
     h:SetHeight(12)
     h:SetFrameStrata("DIALOG")
     h:EnableMouse(true)
@@ -386,6 +384,13 @@ local function rowHandle(row)
     label:SetPoint("CENTER", h, "CENTER", 0, 0)
     label:SetTextColor(0.75, 1, 0.85)
     h.label = label
+    return h
+end
+
+local function rowHandle(row)
+    local h = rowHandles[row.key]
+    if h then return h end
+    h = newHandle()
     row.frame:SetMovable(true)
     if row.frame.SetDontSavePosition then row.frame:SetDontSavePosition(true) end
 
@@ -426,13 +431,17 @@ local function rowHandle(row)
         ns.Fire("OPTIONS_REFRESH")
     end)
     h:SetScript("OnEnter", function()
+        Edit.Spotlight(row.frame)
         if not GameTooltip then return end
         GameTooltip:SetOwner(h, "ANCHOR_TOP")
         GameTooltip:SetText(L["ROW_" .. row.key])
         GameTooltip:AddLine(L.ROW_HANDLE_TIP, 0.6, 1, 0.75, true)
         GameTooltip:Show()
     end)
-    h:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    h:SetScript("OnLeave", function()
+        Edit.Spotlight(nil)
+        if GameTooltip then GameTooltip:Hide() end
+    end)
     rowHandles[row.key] = h
     return h
 end
@@ -462,7 +471,8 @@ end
 Edit.RowHandles = rowHandles
 
 ---------------------------------------------------------------------------
--- The target's cast and the PvP block: taken hold of anywhere.
+-- The target's cast and the PvP block: taken hold of anywhere, or by their handle
+-- once they stand on their own, where something else may cover them.
 ---------------------------------------------------------------------------
 local BLOCK_SIZES = { castbar = { 8, 24 }, pvp = { 10, 24 } }
 local blocks = {}
@@ -477,45 +487,52 @@ ns.Listen("INIT", function()
         local edge = UI.Border(f.over or f, 0.3, 1, 0.6, 0.95, "OVERLAY", -2)
         edge:SetShown(false)
         f.editEdge = edge
-        f:SetScript("OnDragStart", function()
-            if not active or ns.InCombat() then return end
-            f.moving = true
-            f:StartMoving()
-        end)
-        f:SetScript("OnDragStop", function()
-            if not f.moving then return end
-            f.moving = false
-            f:StopMovingOrSizing()
-            if not ns.InCombat() then ns.PutBlock(key, true, true) end
-            ns.RequestRebuild()
-            ns.Fire("OPTIONS_REFRESH")
-        end)
-        f:SetScript("OnMouseUp", function(_, button)
-            if not active or button ~= "RightButton" or ns.InCombat() then return end
-            ns.PutBlock(key, false)
-            ns.RequestRebuild()
-            ns.Fire("OPTIONS_REFRESH")
-        end)
-        f:SetScript("OnMouseWheel", function(_, delta)
-            if not active or ns.InCombat() then return end
-            local sizes = ns.db.sizes
-            sizes[key] = math.max(range[1], math.min(range[2], sizes[key] + (delta > 0 and 1 or -1)))
-            ns.RequestRebuild()
-            ns.Fire("OPTIONS_REFRESH")
-        end)
-        f:SetScript("OnEnter", function()
-            if not active then return end
-            edge:SetColor(1, 0.85, 0.3, 1)
-            if not GameTooltip then return end
-            GameTooltip:SetOwner(f, "ANCHOR_TOP")
-            GameTooltip:SetText(L["PART_" .. key])
-            GameTooltip:AddLine(L.BLOCK_TIP, 0.6, 1, 0.75, true)
-            GameTooltip:Show()
-        end)
-        f:SetScript("OnLeave", function()
-            edge:SetColor(0.3, 1, 0.6, 0.95)
-            if GameTooltip then GameTooltip:Hide() end
-        end)
+        local h = newHandle()
+        h:Hide()
+        rowHandles[key] = h
+        for _, grip in ipairs({ f, h }) do
+            grip:SetScript("OnDragStart", function()
+                if not active or ns.InCombat() then return end
+                f.moving = true
+                f:StartMoving()
+            end)
+            grip:SetScript("OnDragStop", function()
+                if not f.moving then return end
+                f.moving = false
+                f:StopMovingOrSizing()
+                if not ns.InCombat() then ns.PutBlock(key, true, true) end
+                ns.RequestRebuild()
+                ns.Fire("OPTIONS_REFRESH")
+            end)
+            grip:SetScript("OnMouseUp", function(_, button)
+                if not active or button ~= "RightButton" or ns.InCombat() then return end
+                ns.PutBlock(key, false)
+                ns.RequestRebuild()
+                ns.Fire("OPTIONS_REFRESH")
+            end)
+            grip:SetScript("OnMouseWheel", function(_, delta)
+                if not active or ns.InCombat() then return end
+                local sizes = ns.db.sizes
+                sizes[key] = math.max(range[1], math.min(range[2], sizes[key] + (delta > 0 and 1 or -1)))
+                ns.RequestRebuild()
+                ns.Fire("OPTIONS_REFRESH")
+            end)
+            grip:SetScript("OnEnter", function()
+                if not active then return end
+                edge:SetColor(1, 0.85, 0.3, 1)
+                if grip == h then Edit.Spotlight(f) end
+                if not GameTooltip then return end
+                GameTooltip:SetOwner(grip, "ANCHOR_TOP")
+                GameTooltip:SetText(L["PART_" .. key])
+                GameTooltip:AddLine(L.BLOCK_TIP, 0.6, 1, 0.75, true)
+                GameTooltip:Show()
+            end)
+            grip:SetScript("OnLeave", function()
+                edge:SetColor(0.3, 1, 0.6, 0.95)
+                Edit.Spotlight(nil)
+                if GameTooltip then GameTooltip:Hide() end
+            end)
+        end
     end
 end)
 local function showBlocks(want)
@@ -528,6 +545,53 @@ local function showBlocks(want)
         f:EnableMouse(on)
         f:EnableMouseWheel(on)
         f.editEdge:SetShown(on)
+        local h = rowHandles[key]
+        h:SetShown(on and ns.BlockPlace(key) ~= nil)
+        if h:IsShown() then
+            h.label:SetText(L["CHIP_" .. key])
+            h:SetWidth((ns.Num(ns.Method(h.label, "GetStringWidth")) or 62) + 16)
+            h:ClearAllPoints()
+            h:SetPoint("BOTTOMLEFT", f, "TOPLEFT", 0, 3)
+        end
+    end
+end
+
+-- What stands at the same place as the block whose handle is under the mouse
+-- fades, to see that one.
+local function box(f)
+    local left, right, top, bottom = f:GetLeft(), f:GetRight(), f:GetTop(), f:GetBottom()
+    if left and right and top and bottom then return { left, right, top, bottom } end
+    return nil
+end
+local function meet(a, b) return a and b and a[1] < b[2] and b[1] < a[2] and a[4] < b[3] and b[4] < a[3] end
+local STACKABLE = { "main", "util", "items", "poisons", "pvp" }
+function Edit.Spotlight(frame)
+    local mine = frame and box(frame)
+    for _, key in ipairs(STACKABLE) do
+        local f = ns.modules[key].frame
+        if f then f:SetAlpha(f ~= frame and mine and meet(mine, box(f)) and 0.2 or 1) end
+    end
+end
+
+-- No handle over another one: they go up until there is room.
+local STEP = 15
+local HANDLE_ORDER = { "main", "util", "items", "poisons", "castbar", "pvp" }
+local function spreadHandles()
+    local taken = { box(handle) }
+    for _, key in ipairs(HANDLE_ORDER) do
+        local h = rowHandles[key]
+        if h and h:IsShown() then
+            local owner, up = ns.modules[key].frame, 3
+            for _ = 1, #HANDLE_ORDER do
+                local mine, free = box(h), true
+                for _, other in ipairs(taken) do if meet(mine, other) then free = false end end
+                if free then break end
+                up = up + STEP
+                h:ClearAllPoints()
+                h:SetPoint("BOTTOMLEFT", owner, "TOPLEFT", 0, up)
+            end
+            taken[#taken + 1] = box(h)
+        end
     end
 end
 
@@ -640,6 +704,7 @@ function Edit.Sync()
     showHandle(want)
     showRowHandles(want)
     showBlocks(want)
+    if want then spreadHandles() else Edit.Spotlight(nil) end
 end
 
 function Edit.IsActive()
@@ -674,6 +739,7 @@ ns.Listen("COMBAT", function(inCombat)
         showHandle(false)
         showRowHandles(false)
         showBlocks(false)
+        Edit.Spotlight(nil)
     else
         Edit.Sync()
     end

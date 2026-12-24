@@ -233,6 +233,35 @@ local _, lower = M.rect(block)
 check("the PvP block comes down in its place", lower < low)
 run(bar, "OnMouseUp", "RightButton")
 check("back above the HUD", ns.BlockPlace("castbar") == nil and select(2, M.rect(block)) == low)
+
+-- The reminders at the same place: a handle each, none over the other
+do
+    local before = ns.db.rowLayout
+    ns.db.rowLayout = { castbar = { mode = "column", x = -100, y = 427 }, pvp = { mode = "column", x = -128, y = 427 }, poisons = { mode = "row", x = -85, y = 427 } }
+    ns.RequestRebuild() M.advance(0.3)
+    local handles, boxes = ns.Edit.RowHandles, {}
+    for _, key in ipairs({ "poisons", "castbar", "pvp" }) do
+        check("a handle for " .. key, handles[key] and handles[key]:IsShown())
+        local x, y, w, h = M.rect(handles[key])
+        boxes[#boxes + 1] = { x, y, x + w, y + h }
+    end
+    local over = false
+    for i, a in ipairs(boxes) do for j, b in ipairs(boxes) do
+        if i < j and a[1] < b[3] and b[1] < a[3] and a[2] < b[4] and b[2] < a[4] then over = true end
+    end end
+    check("none over another", not over)
+    local others = ns.modules.poisons.frame
+    run(handles.pvp, "OnEnter")
+    check("over one: what covers its block fades", others.__alpha < 0.5 and block.__alpha == 1, others.__alpha)
+    run(handles.pvp, "OnLeave")
+    check("then comes back", others.__alpha == 1)
+    run(handles.pvp, "OnMouseWheel", 1)
+    check("the wheel on a handle too", ns.db.sizes.pvp == 18)
+    run(handles.pvp, "OnMouseUp", "RightButton")
+    check("a right click on it: back above the HUD, no handle any more", ns.BlockPlace("pvp") == nil and not handles.pvp:IsShown())
+    ns.db.rowLayout = before
+    ns.RequestRebuild() M.advance(0.3)
+end
 ns.db.modules.castbar = false ns.RequestRebuild() M.advance(0.3)
 check("switched off: nothing to take hold of", not bar.editEdge[1]:IsShown() and bar.__alpha == 0)
 ns.db.modules.castbar = true ns.RequestRebuild() M.advance(0.3)

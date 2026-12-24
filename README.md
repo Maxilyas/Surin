@@ -18,7 +18,7 @@ Client visé : WoW Forever 1.60.x (interface 16001).
 | `/surin layout` | Ouvre les options sur le rangement des icônes, en deux clics |
 | `/surin share` | Copier ses réglages, ou utiliser ceux de quelqu'un |
 | `/surin unlock` / `lock` | Mode édition à la souris : déplacer le HUD et chaque icône (voir plus bas) |
-| `/surin test` | Essai de 25 s sur le vrai HUD : au repos, camouflé, puis un combat simulé |
+| `/surin test` | Essai de 25 s sur le vrai HUD : camouflé, un combat simulé, puis les rappels. Un bandeau en haut de l'écran l'annonce et l'arrête |
 | `/surin scale 1.2` | Échelle (0.5 à 2.5) |
 | `/surin auras auto` / `native` / `model` | Source des timers de buffs et débuffs (voir plus bas) |
 | `/surin keys` | Liste, pour chaque sort, les emplacements de barre où il se trouve et le raccourci retenu |
@@ -59,7 +59,7 @@ Bijoux et consommables : l'icône est celle de l'objet, avec sa recharge. Si le 
 
 ### Le bloc PvP
 
-Éteint par défaut. Le bouton « PvP », en haut à gauche de `/surin`, ouvre ses réglages. Il se place au-dessus de l'incantation de la cible, et se déplace à la souris. De bas en haut :
+Éteint par défaut. « PvP », dans la liste sous le dessin de `/surin`, ouvre ses réglages. Il se place au-dessus de l'incantation de la cible, et se déplace à la souris. De bas en haut :
 
 - **le focus** (`/focus`, ou clic droit sur un portrait) : ce qu'il incante, en gris si on ne peut pas l'interrompre, et vos propres contrôles sur lui, dessinés par le jeu ;
 - **vos contrôles en cours sur un autre que votre cible** : Sap, Blind, Gouge, Cheap Shot, Kidney Shot, avec le temps restant. Aussi sur les monstres.
@@ -72,8 +72,8 @@ Le jeu cache ces informations aux addons : Surin compte à partir de vos propres
 
 `/surin` ouvre la fenêtre. Trois pages :
 
-- **Mon HUD** : votre HUD est dessiné à gauche. Cliquez sur une partie (énergie, rotation, incantation de la cible...) et tout ce qui la concerne s'ouvre à droite : affichée ou non, taille, place, icônes, alertes. Chaque alerte est une carte qui montre ce qu'elle change ; la souris dessus l'explique. Tout tient sans défiler. Sous le dessin, trois boutons le montrent au repos, en combat ou en camouflage. En combat, la partie choisie montre ses alertes ; la page Apparence les montre toutes. Le HUD est toujours au milieu du dessin. Une partie désactivée reste dessinée, en pâle, pour pouvoir la réactiver. Une rangée posée loin du HUD est dessinée du bon côté ; si elle est trop loin, seule la distance est raccourcie, et la fenêtre le dit. Le focus et les contrôles ne servent qu'en combat, les rappels qu'entre les combats : posés au même endroit, seuls ceux de l'état choisi sont dessinés. La molette zoome là où se trouve le curseur ; les boutons **+** et **−** au-dessus du dessin zooment sur la partie choisie.
-- **Apparence** : taille, largeur, couleurs, opacité, quand afficher le HUD, décompte et raccourcis sur les icônes.
+- **Mon HUD** : votre HUD est dessiné à gauche. Cliquez sur une partie (énergie, rotation, incantation de la cible...), sur le dessin ou dans la liste en dessous, et tout ce qui la concerne s'ouvre à droite : affichée ou non, taille, place, icônes, alertes. Chaque alerte est une carte qui montre ce qu'elle change ; la souris dessus l'explique. Tout tient sans défiler. Sous le dessin, trois boutons le montrent au repos, en combat ou en camouflage. En combat, la partie choisie montre ses alertes ; la page Apparence les montre toutes. Le HUD est toujours au milieu du dessin. Une partie désactivée reste dessinée, en pâle, pour pouvoir la réactiver. Une rangée posée loin du HUD est dessinée du bon côté ; si elle est trop loin, seule la distance est raccourcie, et la fenêtre le dit. Le focus et les contrôles ne servent qu'en combat, les rappels qu'entre les combats : posés au même endroit, seuls ceux de l'état choisi sont dessinés. La liste ouvre toutes les parties, même celle qui est cachée sous une autre ou éteinte ; son point dit si elle est allumée. La molette zoome là où se trouve le curseur ; les boutons **+** et **−** au-dessus du dessin zooment sur la partie choisie.
+- **Apparence** : taille, largeur, couleurs, opacité, quand afficher le HUD, sur une monture, décompte et raccourcis sur les icônes. Chaque réglage est montré sur un petit HUD à vos couleurs.
 - **Avancé** : suivre d'autres sorts, buffs ou objets par leur numéro, source des timers, langue, outils et réinitialisations.
 
 Au premier lancement sur un personnage, une page d'accueil propose trois modèles : **Essentiel** (énergie, points de combo, effets à maintenir), **Équilibré** (plus la rotation, l'incantation de la cible et le rappel de poison) et **Complet** (tout). Un modèle choisit seulement les parties affichées. Pour y revenir : Avancé, « Choisir un modèle ».
@@ -119,7 +119,7 @@ Les boutons **−** et **+** fixent le nombre d'icônes par ligne, ou par colonn
 - **Clic droit sur une icône** : retour à sa place automatique.
 - Les **tuiles d'entretien** se réordonnent et se détachent de la même façon.
 - En camouflage, la ligne des ouvertures se réordonne aussi.
-- **Incantation de la cible et bloc PvP** : glisser pour les poser où vous voulez, molette pour leur taille, clic droit pour les remettre au-dessus du HUD.
+- **Incantation de la cible et bloc PvP** : glisser pour les poser où vous voulez, molette pour leur taille, clic droit pour les remettre au-dessus du HUD. Posés à part, ils ont chacun une poignée à leur nom ; deux poignées ne se recouvrent jamais, et la souris sur l'une d'elles estompe ce qui se trouve au même endroit.
 - **Barre verte au-dessus d'une ligne détachée** : glisser pour déplacer la ligne, clic droit pour passer de ligne à colonne (et inversement), molette pour la taille de ses icônes, Maj + molette pour le nombre d'icônes par ligne ou par colonne. Pour la remettre dans le HUD : `/surin`, cliquez la rangée, « Dans le HUD ».
 
 Les places sont enregistrées par build. « Replacer les icônes », dans Avancé, remet tout par défaut.

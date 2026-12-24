@@ -494,7 +494,7 @@ function C.Slider(page, parent, width, labelWidth, key, minValue, maxValue, step
     row:SetSize(width, 22)
     local title = C.Label(row, 12, COLORS.text, key)
     title:SetPoint("LEFT", row, "LEFT", 0, 0)
-    title:SetWidth(labelWidth - 8)
+    title:SetWidth(math.max(1, labelWidth - 8))
     title:SetWordWrap(false)
     local value = C.Label(row, 12, COLORS.text)
     value:SetPoint("RIGHT", row, "RIGHT", 0, 0)
@@ -607,7 +607,9 @@ end
 -- Colour dots, with the name of the chosen one beside the title.
 -- choices: { { value, name = function, color = function }, ... }
 ---------------------------------------------------------------------------
-function C.Swatches(page, parent, width, key, choices, get, set)
+-- ground: what is behind it (the window, unless told).
+function C.Swatches(page, parent, width, key, choices, get, set, ground)
+    ground = ground or COLORS.ground
     local f = CreateFrame("Frame", nil, parent)
     f:SetSize(width, 52)
     local title = C.Label(f, 12, COLORS.text, key)
@@ -624,7 +626,7 @@ function C.Swatches(page, parent, width, key, choices, get, set)
         ring:SetVertexColor(1, 1, 1)
         local hole = C.Disc(b, 26, "BACKGROUND", 1)
         hole:SetPoint("CENTER", b, "CENTER", 0, 0)
-        hole:SetVertexColor(COLORS.ground[1], COLORS.ground[2], COLORS.ground[3])
+        hole:SetVertexColor(ground[1], ground[2], ground[3])
         local dot = C.Disc(b, 22, "ARTWORK")
         dot:SetPoint("CENTER", b, "CENTER", 0, 0)
         local mark
