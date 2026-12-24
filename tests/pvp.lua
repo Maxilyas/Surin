@@ -185,6 +185,25 @@ check("grey when it cannot be interrupted", M.visibleAlpha(pvp.lines[1].dull) > 
 HEALER.cast = nil
 M.fire("UNIT_SPELLCAST_STOP", "focus")
 check("its name again", shownLines() == "Carla:", shownLines())
+do                                               -- a cast whose times can be read, followed picture by picture
+    local info, duration, from = UnitCastingInfo, UnitCastingDuration, M.time
+    UnitCastingInfo = function(unit)
+        if unit ~= "focus" or M.time > from + 2 then return nil end
+        return "Heal", "Heal", 1, from * 1000, (from + 2) * 1000, false, "guid", false, 1
+    end
+    UnitCastingDuration = function() return nil end
+    M.fire("UNIT_SPELLCAST_START", "focus")
+    local before, back, most = 0, 0, 0
+    for _ = 1, 110 do
+        M.advance(1 / 60, 1 / 60)
+        local share = pvp.lines[1].bar.__value / pvp.lines[1].bar.__max
+        if share < before - 0.001 then back = back + 1 end
+        before, most = share, math.max(most, share)
+    end
+    check("its bar fills without ever going back", back == 0 and most > 0.8, back .. " " .. most)
+    UnitCastingInfo, UnitCastingDuration = info, duration
+    M.advance(1) M.fire("UNIT_SPELLCAST_STOP", "focus") M.advance(0.2)
+end
 check("with its portrait", pvp.lines[1].icon.__portrait == "focus" and pvp.lines[1].icon.__alpha ~= 0)
 use(BLIND, "Carla")
 check("Blind sent on the focus by a macro goes to the focus", pvp.running[#pvp.running].victim == "Player-C")

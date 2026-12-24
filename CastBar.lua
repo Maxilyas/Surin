@@ -116,6 +116,7 @@ function ns.PaintCast(f, unit, useful)
     end
     feed(f.bar, object, channel, f.manual)
     feed(f.dull, object, channel, f.manual)
+    ns.AdvanceCast(f)                -- at once: never the fill of the previous cast
     if useful ~= false then
         f:SetBarColor(1.0, 0.30, 0.24)
     else

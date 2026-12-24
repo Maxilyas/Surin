@@ -1,8 +1,12 @@
+![Surin](https://raw.githubusercontent.com/Maxilyas/Surin/main/publication/images/top.jpg)
+
 # Surin – HUD Voleur pour WoW Forever
 
 **Gardez les yeux sur le combat.** Surin met tout votre voleur juste sous votre personnage : énergie, points de combo, timers, recharges, et une lueur quand il y a quelque chose à presser.
 
 Installez, connectez-vous, jouez. Il lit vos talents et se règle tout seul. Rien à importer, rien à programmer.
+
+![Surin en action](https://raw.githubusercontent.com/Maxilyas/Surin/main/publication/images/combat.gif)
 
 ## 🎯 Il vous dit quand agir
 
@@ -18,7 +22,11 @@ Le reste du temps, il se fait discret.
 
 **Envie de plus ?** Allumez seulement ce qui vous sert : Kick quand la cible est à portée, Cold Blood quand vous avez les points, Feint quand vous allez prendre l'aggro, Thé de chardon quand l'énergie est vide, un poison à ses dernières charges, Ghostly Strike quand Garrote va finir, Mutilate sans poison durable.
 
+![Les alertes](https://raw.githubusercontent.com/Maxilyas/Surin/main/publication/images/alerts.jpg)
+
 ## 👀 Tout d'un coup d'œil
+
+![Ce que montre le HUD](https://raw.githubusercontent.com/Maxilyas/Surin/main/publication/images/look.jpg)
 
 - L'énergie, avec le coût de votre builder et de votre finisher repérés sur la barre
 - Les points de combo, et les timers de swing des deux mains
@@ -33,6 +41,8 @@ Le reste du temps, il se fait discret.
 
 Un interrupteur ajoute un bloc au-dessus de l'incantation de la cible :
 
+![Le bloc PvP](https://raw.githubusercontent.com/Maxilyas/Surin/main/publication/images/pvp.jpg)
+
 - **Votre focus** et ce qu'il incante, avec vos propres contrôles sur lui
 - **Vos Sap, Blind, Gouge et étourdissements sur quelqu'un d'autre**, avec le temps restant, même après un changement de cible
 - **1/2, 1/4 ou 0** sur vos contrôles : combien durerait le prochain sur ce joueur
@@ -40,6 +50,8 @@ Un interrupteur ajoute un bloc au-dessus de l'incantation de la cible :
 ## 🖱️ Cliquez sur votre HUD pour le régler
 
 Tapez `/surin`. Votre HUD est dessiné dans la fenêtre : cliquez sur une partie, sur le dessin ou dans la liste en dessous, et tout ce qui la concerne s'ouvre à côté. Chaque alerte montre ce qu'elle change. Rien à faire défiler.
+
+![La fenêtre des options](https://raw.githubusercontent.com/Maxilyas/Surin/main/publication/images/click.jpg)
 
 - **Trois modèles pour commencer** : Essentiel, Équilibré ou Complet
 - **Un clic** sur une icône l'affiche ou la masque, deux clics la déplacent
@@ -50,6 +62,8 @@ Tapez `/surin`. Votre HUD est dessiné dans la fenêtre : cliquez sur une partie
 - En français et en anglais
 
 ## 🗡️ Il connaît votre build
+
+![Les six builds](https://raw.githubusercontent.com/Maxilyas/Surin/main/publication/images/builds.jpg)
 
 - **Combat** : Venom, Backstab, Sinister Strike
 - **Assassination** : Mutilate

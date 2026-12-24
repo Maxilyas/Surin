@@ -1,4 +1,4 @@
-![Surin](images/top.jpg)
+![Surin](https://raw.githubusercontent.com/Maxilyas/Surin/main/publication/images/top.jpg)
 
 # Surin – Rogue HUD for WoW Forever
 
@@ -6,7 +6,7 @@
 
 Install it, log in, play. It reads your talents and sets itself up. Nothing to import, nothing to script.
 
-![Surin in action](images/combat.gif)
+![Surin in action](https://raw.githubusercontent.com/Maxilyas/Surin/main/publication/images/combat.gif)
 
 ## 🎯 It tells you when to act
 
@@ -22,11 +22,11 @@ The rest of the time, it stays quiet.
 
 **Want more?** Switch on only what you need: Kick only within reach, Cold Blood once you have the points, Feint when you are about to pull, Thistle Tea when your energy runs dry, a poison down to its last charges, Ghostly Strike when Garrote is about to end, Mutilate without a lasting poison.
 
-![Alerts](images/alerts.jpg)
+![Alerts](https://raw.githubusercontent.com/Maxilyas/Surin/main/publication/images/alerts.jpg)
 
 ## 👀 Everything in one look
 
-![What the HUD shows](images/look.jpg)
+![What the HUD shows](https://raw.githubusercontent.com/Maxilyas/Surin/main/publication/images/look.jpg)
 
 - Energy, with the cost of your builder and of your finisher marked on the bar
 - Combo points, and swing timers for both hands
@@ -41,7 +41,7 @@ The rest of the time, it stays quiet.
 
 One switch adds a block above your target's cast:
 
-![The PvP block](images/pvp.jpg)
+![The PvP block](https://raw.githubusercontent.com/Maxilyas/Surin/main/publication/images/pvp.jpg)
 
 - **Your focus** and what it casts, with your own controls on it
 - **Your Sap, Blind, Gouge and stuns on someone else**, with the time left, even after you change target
@@ -51,7 +51,7 @@ One switch adds a block above your target's cast:
 
 Type `/surin`. Your HUD is drawn in the window: click a part of it, there or in the list below, and everything about it opens beside it. Every alert shows what it changes. Nothing to scroll.
 
-![The options window](images/click.jpg)
+![The options window](https://raw.githubusercontent.com/Maxilyas/Surin/main/publication/images/click.jpg)
 
 - **Three models to start from**: Essential, Balanced or Complete
 - **One click** on an icon shows it or hides it, two clicks move it
@@ -63,7 +63,7 @@ Type `/surin`. Your HUD is drawn in the window: click a part of it, there or in 
 
 ## 🗡️ It knows your build
 
-![The six builds](images/builds.jpg)
+![The six builds](https://raw.githubusercontent.com/Maxilyas/Surin/main/publication/images/builds.jpg)
 
 - **Combat**: Venom, Backstab, Sinister Strike
 - **Assassination**: Mutilate

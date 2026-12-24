@@ -205,20 +205,21 @@ local function focusLive()
     return Bool(Call(UnitCanAttack, "player", "focus")) == true and Bool(Call(UnitIsDeadOrGhost, "focus")) ~= true
 end
 
-local function paintFocus(f)
+-- name, face: whose, "focus" itself except in the trial of the HUD. The bar is
+-- never emptied while it fills: it would blink.
+local function paintFocus(f, name, face)
     f.time:SetText("")
     f.icon:SetAlpha(1)
     if not ns.PaintCast(f, "focus") then
         f.dull:SetAlpha(0)
         f.bar:SetMinMaxValues(0, 1)
         f.bar:SetValue(0)
-        local name = Call(UnitName, "focus")
         if not (Present(name) and pcall(f.text.SetText, f.text, name)) then f.text:SetText(L.PVP_FOCUS_NAME) end
         -- Drawn again now and then: a face may come late.
         local now = GetTime()
         if f.portrait ~= turns.focus or now - f.portraitAt > 2 then
             f.portrait, f.portraitAt = turns.focus, now
-            f.faceless = not (SetPortraitTexture and pcall(SetPortraitTexture, f.icon, "focus", true))
+            f.faceless = not (SetPortraitTexture and pcall(SetPortraitTexture, f.icon, face, true))
         end
         if f.faceless then f.icon:SetAlpha(0) end
     else
@@ -253,11 +254,8 @@ local function paintDemo(demo)
     if demo.phase ~= "fight" then return 0 end
     local used, now = 0, GetTime()
     if ns.db.pvpFocus then
-        local f = lines[1]
         used = 1
-        paintControl(f, nil, L.PVP_FOCUS_NAME, 0, 1)
-        f.time:SetText("")
-        if not ns.PaintCast(f, "focus") and SetPortraitTexture then pcall(SetPortraitTexture, f.icon, "player", true) end
+        paintFocus(lines[1], L.PVP_FOCUS_NAME, "player")
     end
     for _, one in ipairs(ns.db.pvpTimers and demo.controls or {}) do
         local left, ids = one.start + one.dur - now, ns.SPELLS[one.key].ids
@@ -287,7 +285,7 @@ function pvp:Refresh()
         self.focused = focusLive()
         if self.focused then
             used = 1
-            paintFocus(lines[1])
+            paintFocus(lines[1], Call(UnitName, "focus"), "focus")
         end
         if ns.db.pvpTimers then
             -- Those the game already draws are left out: on the target, beside

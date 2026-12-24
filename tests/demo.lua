@@ -62,8 +62,19 @@ local seen = { energy = {}, points = {}, names = {}, phases = {}, times = {} }
 local function count(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
 local kick, protected, focusCast, cooling, mark, openers, wrong = false, false, false, 0, false, false, nil
 local function anyReminder() for _, byKind in pairs(reminders.marks) do for _, m in pairs(byKind) do if m:IsShown() then return true end end end return false end
+local backwards, before = 0, {}
+local function follow(unit, f, casting)
+    local share = casting and f.bar.__value / (f.bar.__max or 1) or nil
+    if share and before[unit] and share < before[unit] - 0.001 then backwards = backwards + 1 end
+    before[unit] = share
+end
 for _ = 1, 260 do
-    M.advance(0.1)
+    for _ = 1, 6 do                              -- as many pictures as the game draws
+        M.advance(1 / 60, 1 / 60)
+        local casts = ns.demo and ns.demo.casts or {}
+        follow("target", castbar.frame, casts.target ~= nil and castbar.frame.__alpha == 1)
+        follow("focus", pvp.lines[1], casts.focus ~= nil)
+    end
     if not ns.demo then break end
     local phase = ns.demo.phase
     seen.phases[phase] = true
@@ -94,6 +105,7 @@ check("the target casts, and Kick lights up", count(seen.names) >= 1 and kick)
 check("Kick is then on cooldown", cooling > 20, cooling)
 check("a cast that cannot be interrupted: grey", protected)
 check("the focus casts", focusCast)
+check("no bar goes back while it fills", backwards == 0, backwards)
 check("the time of the controls runs", count(seen.times) > 30, count(seen.times))
 check("the next Gouge would be shorter", mark == "1/2", mark)
 

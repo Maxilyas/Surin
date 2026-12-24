@@ -19,17 +19,7 @@
 
 **Galerie** (onglet Images) : `gallery/`, dans l'ordre des numéros, 1920 × 1080. Carrousel activé en haut de la page.
 
-**Description** : `images/`, à insérer là où le texte anglais les appelle (l'éditeur de CurseForge ne peut pas les prendre dans ce dépôt, qui est privé). 840 px de large au plus : l'éditeur refuse à partir de 850.
-
-| Où | Fichier |
-|---|---|
-| Tout en haut | `top.jpg` |
-| Après « Nothing to import, nothing to script. » | `combat.gif` (1,2 Mo) |
-| À la fin de « It tells you when to act » | `alerts.jpg` |
-| Sous « Everything in one look » | `look.jpg` |
-| Dans « Made for PvP too » | `pvp.jpg` |
-| Dans « Click your HUD to set it up » | `click.jpg` |
-| Sous « It knows your build » | `builds.jpg` |
+**Description** : rien à envoyer. Les deux textes appellent les images de `images/` par leur adresse complète sur GitHub (branche `main`) : elles suivent chaque version publiée. Cela demande que ce dépôt soit public. Coller les textes en mode Markdown.
 
 Pour tout refaire : `source/build.py` (images et galerie) et `source/film.py` (animation) ; le début de chaque fichier dit comment.
 
