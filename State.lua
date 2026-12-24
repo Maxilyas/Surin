@@ -39,7 +39,9 @@ local function readComboPoints()
     return raw
 end
 
+-- While the HUD is being tried (Demo.lua), the state is not the game's.
 local function updateComboPoints()
+    if ns.demo then return end
     local raw = readComboPoints()
     state.cpRaw = raw
     local value = Num(raw)
@@ -83,10 +85,21 @@ function ns.RecentComboPoints(window)
     return best
 end
 
+-- Did the count go up within the last `window` seconds?
+function ns.GainedComboPoints(window)
+    local since = GetTime() - window
+    for i = #cpHistory, 1, -1 do
+        if cpHistory[i][1] < since then return false end
+        if cpHistory[i][2] > (i > 1 and cpHistory[i - 1][2] or 0) then return true end
+    end
+    return false
+end
+
 ---------------------------------------------------------------------------
 -- Stealth, target, mount
 ---------------------------------------------------------------------------
 local function updateStealth()
+    if ns.demo then return end
     local now = Bool(Call(IsStealthed)) == true
     if now ~= state.stealth then
         state.stealth = now
@@ -95,6 +108,7 @@ local function updateStealth()
 end
 
 local function updateTarget()
+    if ns.demo then return end
     local exists = Bool(Call(UnitExists, "target")) == true
     local hostile = false
     if exists then
@@ -109,6 +123,7 @@ local function updateTarget()
 end
 
 local function updateMounted()
+    if ns.demo then return end
     local mounted = (IsMounted and Bool(Call(IsMounted)) == true) or false
     if mounted ~= state.mounted then
         state.mounted = mounted
@@ -177,7 +192,7 @@ local function onCast(key, spellID)
         if def.cast == key and def.dur and (not def.talent or (T[def.talent] or 0) > 0) then
             local duration = def.dur
             if type(duration) == "function" then
-                duration = duration(def.finisher and math.max(1, cpSpent) or cpSpent, T)
+                duration = duration(def.finisher and math.max(1, cpSpent) or cpSpent, T, spellID)
             end
             startTimer(auraKey, duration)
             if def.finisher and cpSpent >= 2 and C_Timer and C_Timer.After then
@@ -241,13 +256,15 @@ ns.Listen("COMBAT", function(inCombat)
     ns.Fire("VISIBILITY")
 end)
 
-ns.Listen("REBUILD", function()
+function ns.ReadState()
+    if ns.demo then return end
     state.combat = ns.InCombat() or (Bool(Call(UnitAffectingCombat, "player")) == true)
     updateComboPoints()
     updateStealth()
     updateTarget()
     updateMounted()
-end)
+end
+ns.Listen("REBUILD", ns.ReadState)
 
 ns.Every(0.1, "state", function()
     updateComboPoints()

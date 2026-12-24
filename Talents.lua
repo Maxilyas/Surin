@@ -289,10 +289,14 @@ local function refreshItems()
     ns.items = list
 end
 
--- Is this item's icon shown? Unticked in the Spells tab = never.
+-- Is this item's icon shown? Unticked in the options = never; some kinds only
+-- once ticked.
 function ns.ItemShown(key)
-    if not ns.items[key] then return false end
-    return ns.BuildDB().spells[key] ~= false
+    local item = ns.items[key]
+    if not item then return false end
+    local choice = ns.BuildDB().spells[key]
+    if choice == nil then return not (item.def and item.def.show == "off") end
+    return choice ~= false
 end
 
 ---------------------------------------------------------------------------

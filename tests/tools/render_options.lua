@@ -2,12 +2,15 @@
 -- client, then writes every visible piece (place, colour, picture, text) as
 -- JSON. render_options.py turns it into an image.
 -- Usage: lua5.1 tests/tools/render_options.lua tests . <scene> > scene.json
+-- The scene "film" is "Try the real HUD" from beginning to end, a line of JSON for
+-- each twentieth of a second (publication/source/film.py makes an animation of it).
 TESTDIR = arg[1]
 local ADDONDIR, scene = arg[2], arg[3] or "hud"
 dofile(TESTDIR .. "/mock.lua")
 local M = MOCK
 UIParent.__w, UIParent.__h = 1366, 768
 M.locale = os.getenv("SURIN_LOCALE") or "frFR"
+local film = scene:find("^film") ~= nil
 
 -- Records what the mock leaves out ------------------------------------------
 local impl = M.impl
@@ -46,6 +49,9 @@ function impl:GetStringHeight()
     return lines * (self.__size or 12) * 1.22
 end
 
+function impl:SetReverse(on) self.__reverse = on end
+function impl:SetHideCountdownNumbers(on) self.__noNumbers = on end
+
 local function know(ids) for _, id in ipairs(ids) do M.player.known[id] = true end end
 know({ 11294, 25300, 31016, 6774, 11275, 11290, 1833, 8643, 1769, 11286, 11305, 5277, 1857, 1787, 2094, 25302, 11198,
     11269, 11297, 1725, 1329549, 438040, 13877, 14177, 14251 })
@@ -68,10 +74,28 @@ local NAMES = { [6774] = "Débiter", [1329328] = "Venin", [11275] = "Rupture", [
     [25300] = "Attaque sournoise", [31016] = "Éviscération", [11198] = "Exposer l'armure", [11269] = "Embuscade", [1833] = "Coup bas",
     [11297] = "Assommer", [133] = "Boule de feu", [25349] = "Poison mortel" }
 local plainName = C_Spell.GetSpellName
+if M.locale == "enUS" then
+    NAMES = { [6774] = "Slice and Dice", [1329328] = "Venom", [11275] = "Rupture", [11290] = "Garrote", [1769] = "Kick", [11286] = "Gouge",
+        [8643] = "Kidney Shot", [2094] = "Blind", [5277] = "Evasion", [11305] = "Sprint", [25302] = "Feint", [438040] = "Redirect", [1725] = "Distract",
+        [1787] = "Stealth", [1329549] = "Shank", [14251] = "Riposte", [14177] = "Cold Blood", [13877] = "Blade Flurry", [1857] = "Vanish",
+        [11294] = "Sinister Strike", [25300] = "Backstab", [31016] = "Eviscerate", [11198] = "Expose Armor", [11269] = "Ambush", [1833] = "Cheap Shot",
+        [11297] = "Sap", [133] = "Fireball", [686] = "Shadow Bolt", [25349] = "Deadly Poison" }
+    M.items[19024].name = "Trinket"
+    M.tocVersion = io.open(ADDONDIR .. "/VERSION"):read("*l")
+end
 C_Spell.GetSpellName = function(id) return NAMES[id] or plainName(id) end
 C_Spell.GetSpellTexture = function(id) return "spell:" .. id end
 C_Item.GetItemIconByID = function(id) return "item:" .. id end
 GetInventoryItemTexture = function() return "item:16" end
+SetPortraitTexture = function(texture) texture:SetTexture("icon:portrait") end
+if film then                      -- keys on the icons, and poisons to remind of
+    for slot, id in pairs({ [1] = 1329549, [2] = 14251, [3] = 14177, [4] = 13877, [5] = 1857, [6] = 1769, [7] = 11286, [8] = 8643, [9] = 2094 }) do
+        M.actions[slot] = { "spell", id }
+        M.bindings["ACTIONBUTTON" .. slot] = ({ "E", "R", "C", "T", "G", "F", "1", "2", "3" })[slot]
+    end
+    M.bags[8928], M.bags[20844], M.bags[12404] = 3, 3, 4
+    M.items[8928], M.items[20844], M.items[12404] = { name = "Instant Poison VI", spell = 1 }, { name = "Deadly Poison V", spell = 2 }, { name = "Dense Sharpening Stone", spell = 3 }
+end
 
 if not scene:find("welcome") then SurinCharDB = { welcomed = true, language = "auto" } end
 local ns = {}
@@ -127,6 +151,30 @@ else
         ns.RequestRebuild() clickPart("poisons") clickValue("rest")
     elseif scene == "weapons" then ns.trinkets.Skip(18820) clickPart("poisons") clickValue("rest")
     elseif scene == "combo" then clickPart("combo")
+    elseif scene:find("^page") then          -- for publication/source: every alert there is, on
+        for key in pairs(ns.db.glow) do ns.db.glow[key] = key ~= "interruptNear" and key ~= "coldBlood" end
+        ns.db.modules.pvp = scene ~= "page-main" and scene ~= "page-items"
+        M.bags[19013], M.bags[7676], M.bags[250943] = 1, 5, 3
+        M.items[19013], M.items[7676], M.items[250943] = { name = "Major Healthstone", spell = 1 }, { name = "Thistle Tea", spell = 2 }, { name = "Frenzy Potion", spell = 3 }
+        M.fire("BAG_UPDATE_DELAYED") ns.RequestRebuild() M.advance(1)
+        if scene == "page-look" then clickValue("look") else
+            for _, f in ipairs(M.frames) do if rawget(f, "opens") == scene:match("%-(%a+)$") then M.click(f) M.advance(0.1) end end
+        end
+    elseif scene == "swing" or scene == "trinket" or scene == "castbar" or scene == "poisons" or scene == "buffs" then clickPart(scene) clickValue(scene == "castbar" and "combat" or "rest")
+    elseif scene:find("^real") then      -- a player's real screen: focus and reminders at the same place, over the HUD
+        ns.db.modules.pvp = true
+        ns.db.rowLayout.pvp = { mode = "column", x = -128, y = 427 }
+        ns.db.rowLayout.poisons = { mode = "row", x = -85, y = 427 }
+        ns.db.rowLayout.util = { mode = "row", perLine = 2, x = -240, y = 335 }
+        ns.db.rowLayout.items = { mode = "row", x = -209, y = 43 }
+        ns.SetPlace("reminder:trinket", { row = "free", x = -138, y = 350, size = 36 })
+        ns.RequestRebuild() M.advance(0.1)
+        clickPart(scene == "real-util" and "util" or "main")
+        if scene == "real-rest" then clickValue("rest") end
+    elseif scene == "pvp" or scene == "pvp-off" then
+        ns.db.modules.pvp = scene == "pvp"
+        ns.RequestRebuild() M.advance(0.1)
+        for _, f in ipairs(M.frames) do if rawget(f, "opens") == "pvp" then M.click(f) end end
     elseif scene == "energy" then clickPart("energy") clickValue("rest")
     elseif scene == "stealth" then clickPart("util") clickValue("stealth")
     elseif scene == "look" then clickValue("look")
@@ -223,6 +271,45 @@ end
 
 -- Pieces, from the back to the front ---------------------------------------------
 local LAYER = { BACKGROUND = 1, BORDER = 2, ARTWORK = 3, OVERLAY = 4, HIGHLIGHT = 5 }
+if scene == "pvp-hud" then                    -- a fight: a focus who casts, a sapped enemy, a target already gouged
+    SurinOptions:Hide()
+    ns.db.modules.pvp = true
+    ns.RequestRebuild() M.advance(0.3)
+    local function on(unit) M.target = unit M.fire("PLAYER_TARGET_CHANGED") M.advance(0.2) end
+    local function use(id) M.cast(id) M.player.cp = M.player.cp + 1 M.fire("UNIT_POWER_UPDATE", "player", "COMBO_POINTS") M.advance(0.7) end
+    M.focus = { hostile = true, player = true, guid = "Player-3", name = "Carla" }
+    M.fire("PLAYER_FOCUS_CHANGED")
+    M.setCombat(true) M.advance(0.5)
+    on({ hostile = true, player = true, guid = "Player-1", name = "Anna" }) use(11297)
+    on({ hostile = true, player = true, guid = "Player-2", name = "Bruno" }) use(2094)
+    on({ hostile = true, player = true, guid = "Player-4", name = "Denis" }) use(11286) use(1833)
+    M.advance(2)
+    M.combat = false                         -- only for this tool to read the game's own icons
+end
+local banner
+if scene == "banner" then
+    SurinOptions:Hide()
+    SlashCmdList["SURIN"]("test")
+    M.advance(9)
+    for _, f in ipairs(M.frames) do if f.__kind == "FontString" and f.__text == ns.L.DEMO_title then banner = f.__parent end end
+elseif scene == "handles" then               -- moving with the mouse, three blocks at the same place
+    SurinOptions:Hide()
+    ns.db.modules.pvp = true
+    ns.db.rowLayout.pvp = { mode = "column", x = -128, y = 180 }
+    ns.db.rowLayout.poisons = { mode = "row", x = -85, y = 180 }
+    ns.db.rowLayout.castbar = { mode = "column", x = -100, y = 90 }
+    ns.db.locked = false
+    ns.Fire("LOCK", false)
+    ns.RequestRebuild() M.advance(0.5)
+end
+if scene:find("^demo") then                   -- a moment of "Try the real HUD": demo-9 is 9 seconds after its start
+    SurinOptions:Hide()
+    ns.db.modules.pvp = true
+    ns.RequestRebuild() M.advance(0.3)
+    SlashCmdList["SURIN"]("test")
+    M.advance(tonumber(scene:match("%d+")))
+end
+local function snapshot()
 local children = {}
 for index, f in ipairs(M.frames) do
     f.__index = index
@@ -236,7 +323,21 @@ local function json(v)
     return tostring(v)
 end
 local function visit(f, level, alpha, clip)
-    if not f.__shown then return end
+    if not f.__shown or film and f.__kind == "AuraContainer" then return end        -- the game's own icons are not simulated
+    if f.__kind == "Cooldown" and f.__cd and film then          -- its dark sweep, and the seconds left
+        local l, b, w, h = M.rect(f)
+        local left, share = f.__cd[1] + f.__cd[2] - M.time, (M.time - f.__cd[1]) / f.__cd[2]
+        if left > 0 then
+            local head = string.format('{"x":%.2f,"y":%.2f,"w":%.2f,"h":%.2f,"scale":1,"alpha":%.3f,', l, b, w, h, alpha)
+            pieces[#pieces + 1] = { level = level, layer = 1, sub = 0, index = f.__index,
+                out = head .. string.format('"sweep":%.4f,"reverse":%s,"color":[0,0,0,1],"texture":"","text":null}', share, tostring(f.__reverse and true or false)) }
+            if not f.__noNumbers then
+                local text = left >= 60 and math.floor(left / 60 + 0.5) .. "m" or tostring(math.ceil(left))
+                pieces[#pieces + 1] = { level = level, layer = 2, sub = 0, index = f.__index,
+                    out = head .. string.format('"color":[1,0.93,0.72,1],"texture":"","coord":[0,1,0,1],"gray":false,"text":%s,"size":%.1f,"outline":true,"justify":"CENTER","wrap":false,"clip":null,"fixed":true}', json(text), h * 0.42) }
+            end
+        end
+    end
     alpha = (f.__ownAlpha and 1 or alpha) * (type(f.__alpha) == "number" and f.__alpha or 1)
     local isRegion = f.__kind == "Texture" or f.__kind == "FontString"
     if f.__kind == "EditBox" and (f.__text or "") ~= "" then      -- its text, letter by letter over the width
@@ -248,6 +349,15 @@ local function visit(f, level, alpha, clip)
         pieces[#pieces + 1] = { level = level + 1, layer = 4, sub = 0, index = f.__index,
             out = string.format('{"x":%.2f,"y":%.2f,"w":%.2f,"h":%.2f,"scale":1,"alpha":%.3f,"color":%s,"texture":"","coord":[0,1,0,1],"gray":false,"text":%s,"size":%s,"outline":false,"justify":"LEFT","wrap":true,"clip":%s,"fixed":true}',
                 l, b + h - height, w, height, alpha, json(f.__textColor or { 1, 1, 1, 1 }), json(table.concat(out, " ")), tostring(f.__size or 12), clip and json(clip) or "null") }
+    end
+    if f.__kind == "StatusBar" and type(f.__value) == "number" and type(f.__max) == "number" and f.__max > 0 then      -- its fill
+        local l, b, w, h = M.rect(f)
+        local share = math.max(0, math.min(1, f.__value / f.__max))
+        if share > 0 then
+            pieces[#pieces + 1] = { level = level, layer = 3, sub = -8, index = f.__index,
+                out = string.format('{"x":%.2f,"y":%.2f,"w":%.2f,"h":%.2f,"scale":1,"alpha":%.3f,"color":%s,"texture":%s,"coord":[0,1,0,1],"gray":false,"text":null,"size":12,"outline":false,"justify":"CENTER","wrap":false,"clip":null,"fixed":true}',
+                    l, b, w * share, h, alpha, json(f.__barcolor or { 1, 1, 1, 1 }), json(tostring(f.__bartex or ""))) }
+        end
     end
     if isRegion then
         local l, b, w, h = M.rect(f)
@@ -274,6 +384,10 @@ if scene == "list" then                      -- the HUD itself, the mouse over a
     point[4] = point[4] + (UIParent.__w - 1024) / 2
     visit(ns.root, 1, 1, nil)
     visit(ns.modules.poisons.holder, 60, 1, nil)
+elseif banner then
+    visit(banner, 1, 1, nil)
+elseif scene == "pvp-hud" or scene == "handles" or film or scene:find("^demo") then
+    visit(ns.root, 1, 1, nil)
 else
     visit(SurinOptions, 1, 1, nil)
 end
@@ -284,9 +398,34 @@ table.sort(pieces, function(a, b)
     return a.index < b.index
 end)
 local l, b, w, h = M.rect(SurinOptions)
+if banner then l, b, w, h = M.rect(banner) l, b, w, h = l - 20, b - 20, w + 40, h + 40 end
+if scene == "handles" then l, b, w, h = M.rect(ns.root) l, b, w, h = l - 60, b - 50, w + 140, h + 330 end
+if scene == "pvp-hud" or scene:find("^demo") then l, b, w, h = M.rect(ns.root) l, b, w, h = l - 40, b - 20, w + 80, h + 130 end
 if scene == "list" then l, b, w, h = M.rect(ns.root) l, b, w, h = l - 140, b - 40, w + 180, h + 160 end
-io.write(string.format('{"window":[%.2f,%.2f,%.2f,%.2f],"pieces":[\n', l, b, w, h))
-for i, p in ipairs(pieces) do io.write(p.out, i < #pieces and ",\n" or "\n") end
+if film then l, b, w, h = M.rect(ns.root) l, b, w, h = l - 58, b - 8, w + 116, h + 104 end
+local feed = film and "" or "\n"
+io.write(string.format('{"window":[%.2f,%.2f,%.2f,%.2f],"phase":%s,"pieces":[' .. feed, l, b, w, h, json(ns.demo and ns.demo.phase or "")))
+for i, p in ipairs(pieces) do io.write(p.out, i < #pieces and "," .. feed or feed) end
 io.write("]}\n")
+end
+if film then
+    SurinOptions:Hide()
+    ns.db.modules.pvp = true
+    ns.RequestRebuild() M.advance(0.3)
+    SlashCmdList["SURIN"]("test")
+    if scene == "film-pvp" then              -- one picture: the focus casts, two controls run, the next ones would be shorter
+        M.advance(9.6)
+        ns.demo.used.gouge, ns.demo.shorter = nil, { gouge = 1, kidneyShot = 2 }
+        M.advance(0.2)
+        snapshot()
+        ns.demo = nil
+    end
+    while ns.demo do
+        snapshot()
+        M.advance(0.05)
+    end
+else
+    snapshot()
+end
 for tag, err in pairs(ns.errors) do io.stderr:write("ERROR " .. tag .. ": " .. err .. "\n") end
 for _, msg in ipairs(M.swallowed) do io.stderr:write("SWALLOWED " .. msg .. "\n") end

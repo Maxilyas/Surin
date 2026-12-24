@@ -275,6 +275,24 @@ function C.ConfirmButton(parent, width, height, key, kind, onConfirm)
     return b
 end
 
+-- A few words to click, in the accent colour, as wide as they are.
+function C.Link(page, parent, key, onClick)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(10, 16)
+    local text = C.Label(b, 11, COLORS.text, key)
+    text:SetPoint("RIGHT", b, "RIGHT", 0, 0)
+    text:SetJustifyH("RIGHT")
+    b.Refresh = function()
+        text:SetTextColor(C.Accent())
+        b:SetWidth(C.TextWidth(text, 11) + 2)
+    end
+    b:SetScript("OnEnter", function() text:SetTextColor(1, 1, 1) end)
+    b:SetScript("OnLeave", b.Refresh)
+    b:SetScript("OnClick", onClick)
+    page:Add(b.Refresh)
+    return b
+end
+
 ---------------------------------------------------------------------------
 -- Switch, alone or with its text (the whole line is clickable).
 ---------------------------------------------------------------------------
@@ -337,6 +355,138 @@ function C.SwitchLine(page, parent, width, key, get, set)
 end
 
 ---------------------------------------------------------------------------
+-- Cards: a setting shown by what it changes on screen. A drawing (`art`), a
+-- name, and below them what sets it (`control`). In a block, the cards that
+-- have something to offer share the width; wide ones lie flat, with their name
+-- on two lines if they have to.
+--   spec.key or spec.name()   its name
+--   spec.tip or spec.tip()    text key of the line in its tooltip
+--   spec.art(card)            its drawing: a frame with Draw(on); stretches = true and Resize(width)
+--                             when it follows the width
+--   spec.offered()            false: not shown
+---------------------------------------------------------------------------
+local CardMixin = {}
+local CARD_ROOM = 50                       -- what goes under the drawing
+function CardMixin:Tall() return self.art:GetHeight() + CARD_ROOM end
+function CardMixin:Flat() return self.art:GetHeight() + 18 end
+-- height: of its line, when it stands.
+function CardMixin:Fit(width, flat, height)
+    local art, name, control = self.art, self.name, self.control
+    self:SetSize(width, height)
+    if art.stretches then art:Resize(flat and 120 or math.min(150, width - 24)) end
+    art:ClearAllPoints()
+    name:ClearAllPoints()
+    control:ClearAllPoints()
+    if flat then
+        art:SetPoint("LEFT", self, "LEFT", 12, 0)
+        control:SetPoint("RIGHT", self, "RIGHT", -14, 0)
+        name:SetPoint("LEFT", art, "RIGHT", 14, 0)
+        name:SetPoint("RIGHT", control, "LEFT", -8, 0)
+    else
+        art:SetPoint("CENTER", self, "TOP", 0, -8 - (height - CARD_ROOM) / 2)
+        control:SetPoint("CENTER", self, "BOTTOM", 0, 13)
+        name:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", 3, 23)
+        name:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -3, 23)
+    end
+    name:SetJustifyH(flat and "LEFT" or "CENTER")
+    name:SetWordWrap(flat and true or false)
+end
+-- Its ground and its name; returns the colour of the ground.
+function CardMixin:Ground(on)
+    local ground = self.over and COLORS.control or on and COLORS.card or COLORS.well
+    fill(self.back, ground)
+    local color = on and COLORS.text or COLORS.soft
+    self.name:SetTextColor(color[1], color[2], color[3])
+    if self.spec.name then self.name:SetText(self.spec.name()) end
+    return ground
+end
+function CardMixin:Hover(on, title, line)
+    self.over = on
+    self.Refresh()
+    if not on then return C.HideTip() end
+    local tip = self.spec.tip
+    if type(tip) == "function" then tip = tip() end
+    C.Tip(self, title or self.name:GetText(), line or tip and L[tip])
+end
+function C.Card(parent, spec)
+    local b = CreateFrame("Button", nil, parent)
+    for k, v in pairs(CardMixin) do b[k] = v end
+    b.spec = spec
+    b.back = C.Round(b, 7)
+    b.name = C.Label(b, 11, COLORS.text, spec.key)
+    b.name:SetWordWrap(false)
+    b.art = spec.art(b)
+    b:SetScript("OnEnter", function() b:Hover(true) end)
+    b:SetScript("OnLeave", function() b:Hover(false) end)
+    return b
+end
+
+-- On or off, by a click anywhere on it.
+function C.SwitchCard(parent, spec, get, set)
+    local b = C.Card(parent, spec)
+    local look = switchLook(b, 26, 14)
+    b.control = look
+    b.Refresh = function()
+        local on = get() and true or false
+        b:Ground(on)
+        b.art:Draw(on)
+        look:Draw(on)
+    end
+    b:SetScript("OnClick", function()
+        set(not get())
+        b.Refresh()
+    end)
+    return b
+end
+
+-- A block of cards under its title. make(block): the list of its cards.
+-- columns: how many on a line, at most (else all of them).
+-- block.Any(): is there a card to show?
+local CARD_GAP, CARD_TOP, CARD_WIDE = 8, 26, 200       -- wide enough to lie flat
+function C.Cards(page, parent, width, key, make, columns)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(width, CARD_TOP)
+    C.Label(f, 14, COLORS.text, key):SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+    f.cards = make(f)
+    f.Any = function()
+        for _, card in ipairs(f.cards) do if not card.spec.offered or card.spec.offered() then return true end end
+        return false
+    end
+    f.Refresh = function()
+        local list = {}
+        for _, card in ipairs(f.cards) do
+            local offered = not card.spec.offered or (card.spec.offered() and true or false)
+            card:SetShown(offered)
+            if offered then list[#list + 1] = card end
+        end
+        if #list == 0 then return end
+        local perLine = math.min(columns or #list, #list)
+        local each = (width - (perLine - 1) * CARD_GAP) / perLine
+        local y, tallest = CARD_TOP, 0
+        -- All standing or all lying.
+        local flat = #list == 1 or each >= CARD_WIDE
+        for _, card in ipairs(list) do if #list > 1 and card.art.stretches then flat = false end end
+        for i, card in ipairs(list) do
+            local column = (i - 1) % perLine
+            if column == 0 then
+                if i > 1 then y = y + tallest + CARD_GAP end
+                tallest = 0
+                for n = i, math.min(#list, i + perLine - 1) do
+                    tallest = math.max(tallest, flat and list[n]:Flat() or list[n]:Tall())
+                end
+            end
+            card:Fit(each, flat, tallest)
+            card:ClearAllPoints()
+            card:SetPoint("TOPLEFT", f, "TOPLEFT", column * (each + CARD_GAP), -y)
+            card.Refresh()
+        end
+        f:SetHeight(y + tallest)
+    end
+    page:Add(f.Refresh)
+    return f
+end
+
+---------------------------------------------------------------------------
 -- Slider on one line: name, track, value.
 ---------------------------------------------------------------------------
 function C.Slider(page, parent, width, labelWidth, key, minValue, maxValue, step, get, set, format)
@@ -344,7 +494,7 @@ function C.Slider(page, parent, width, labelWidth, key, minValue, maxValue, step
     row:SetSize(width, 22)
     local title = C.Label(row, 12, COLORS.text, key)
     title:SetPoint("LEFT", row, "LEFT", 0, 0)
-    title:SetWidth(labelWidth - 8)
+    title:SetWidth(math.max(1, labelWidth - 8))
     title:SetWordWrap(false)
     local value = C.Label(row, 12, COLORS.text)
     value:SetPoint("RIGHT", row, "RIGHT", 0, 0)
@@ -365,8 +515,13 @@ function C.Slider(page, parent, width, labelWidth, key, minValue, maxValue, step
     rail:SetHeight(6)
     rail:SetFrameLevel(math.max(0, s:GetFrameLevel() - 1))      -- under the knob
     fill(C.Round(rail, 3), COLORS.track)
+    -- The game only moves its own thumb, which it may leave undrawn the first
+    -- time a page is opened: the knob is a picture that follows it.
     local thumb = C.Disc(s, 14, "OVERLAY")
     s:SetThumbTexture(thumb)
+    thumb:SetAlpha(0)
+    local knob = C.Disc(s, 14, "OVERLAY", 2)
+    knob:SetPoint("CENTER", thumb, "CENTER", 0, 0)
     -- The part already travelled, from the left end to the knob.
     local done = s:CreateTexture(nil, "ARTWORK")
     done:SetTexture(UI.WHITE)
@@ -390,7 +545,7 @@ function C.Slider(page, parent, width, labelWidth, key, minValue, maxValue, step
         s:SetValue(v)
         show(v)
         local r, g, b = C.Accent()
-        thumb:SetVertexColor(r, g, b)
+        knob:SetVertexColor(r, g, b)
         done:SetVertexColor(r, g, b, 0.75)
         value:SetTextColor(r, g, b)
         updating = false
@@ -452,7 +607,9 @@ end
 -- Colour dots, with the name of the chosen one beside the title.
 -- choices: { { value, name = function, color = function }, ... }
 ---------------------------------------------------------------------------
-function C.Swatches(page, parent, width, key, choices, get, set)
+-- ground: what is behind it (the window, unless told).
+function C.Swatches(page, parent, width, key, choices, get, set, ground)
+    ground = ground or COLORS.ground
     local f = CreateFrame("Frame", nil, parent)
     f:SetSize(width, 52)
     local title = C.Label(f, 12, COLORS.text, key)
@@ -469,7 +626,7 @@ function C.Swatches(page, parent, width, key, choices, get, set)
         ring:SetVertexColor(1, 1, 1)
         local hole = C.Disc(b, 26, "BACKGROUND", 1)
         hole:SetPoint("CENTER", b, "CENTER", 0, 0)
-        hole:SetVertexColor(COLORS.ground[1], COLORS.ground[2], COLORS.ground[3])
+        hole:SetVertexColor(ground[1], ground[2], ground[3])
         local dot = C.Disc(b, 22, "ARTWORK")
         dot:SetPoint("CENTER", b, "CENTER", 0, 0)
         local mark

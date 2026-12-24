@@ -17,7 +17,7 @@ local C = ns.Controls
 local COLORS = C.COLORS
 local Preview = ns.Preview
 
-local WIDTH, HEIGHT = 820, 610
+local WIDTH, HEIGHT = 960, 720           -- every page of "My HUD" fits without scrolling (tests/pages.lua)
 local HEAD = 50
 local STAGE = 372                       -- width of the preview side
 local SIDE = WIDTH - STAGE - 28 - 34    -- width of the settings side
@@ -33,11 +33,13 @@ local shown = {
     page = "hud",                       -- "hud" | "look" | "more" | "share" | "welcome"
     part = "main",                      -- part of the HUD whose settings are open
     state = "combat",                   -- state drawn in the preview
+    back = nil,                         -- the one chosen by the player, while a part asks for another
     order = false,                      -- sorting icons instead of choosing them
     picked = nil,                       -- { itemID, extra }: the icon being moved
     bad = false,                        -- the last place clicked was refused
     magnify = 1,                        -- zoom of the preview
     moving = false,                     -- closed by "Move with the mouse": back once done
+    trying = false,                     -- closed by "Try the real HUD": back at the end
 }
 local MAX_MAGNIFY = 3
 
@@ -148,21 +150,20 @@ local function candidates(rowName)
                     spellID = id, name = Preview.SpellName(id) })
             end
         end
-        local function addItem(key, itemID, spellID, order, label, item)
+        local function addItem(key, itemID, spellID, order, def, item)
             if home(key, "items") ~= rowName then return end
-            local name = label and L[label]
+            local name = def and def.label and L[def.label]
             if not name and C_Item and C_Item.GetItemNameByID then name = ns.Plain(ns.Call(C_Item.GetItemNameByID, itemID)) end
             local texture = C_Item and C_Item.GetItemIconByID and ns.Plain(ns.Call(C_Item.GetItemIconByID, itemID))
-            add({ itemID = key, key = key, store = build.spells, auto = true, order = order, spellID = spellID,
+            add({ itemID = key, key = key, store = build.spells, auto = not (def and def.show == "off"), order = order, spellID = spellID,
                 name = name, texture = texture, item = item, missing = item == nil })
         end
         for key, item in pairs(ns.items) do
-            addItem(key, item.itemID, item.spellID, item.order, item.def and item.def.label, item)
+            addItem(key, item.itemID, item.spellID, item.order, item.def, item)
         end
-        -- Healing potion, healthstone, bandage and Thistle Tea are listed even
-        -- when none is carried.
+        -- The kinds with a name of their own are listed even when none is carried.
         for _, def in ipairs(ns.CONSUMABLES) do
-            if def.label and not ns.items[def.key] then addItem(def.key, def.ids[1], nil, def.order, def.label, nil) end
+            if def.label and not ns.items[def.key] then addItem(def.key, def.ids[1], nil, def.order, def, nil) end
         end
         for index, id in ipairs(ns.ParseIDs(ns.db.customSpells)) do
             local itemID = "custom" .. id
@@ -222,8 +223,17 @@ local function magnify(delta)
     touch()
 end
 
+-- The state in which a part is there: the drawing goes to it while its settings
+-- are open, then back to the one the player had chosen.
+local SEEN_IN = { poisons = "rest", trinket = "rest", castbar = "combat", pvp = "combat" }
+local function showState(key)
+    if shown.back then shown.state, shown.back = shown.back, nil end
+    local state = SEEN_IN[key]
+    if state and state ~= shown.state then shown.state, shown.back = state, shown.state end
+end
 local function selectPart(key)
     if key == shown.part and shown.page == "hud" then return end
+    showState(key)
     shown.part = key
     shown.page = "hud"
     if not ICON_PARTS[key] then setOrder(false) end
@@ -235,8 +245,8 @@ end
 ---------------------------------------------------------------------------
 -- Block: the icons of a part
 ---------------------------------------------------------------------------
-local COLUMNS = 6
-local CELL, CELL_ICON, CELL_HEIGHT = SIDE / COLUMNS, 36, 68
+local COLUMNS = 8
+local CELL, CELL_ICON, CELL_HEIGHT = SIDE / COLUMNS, 34, 64
 
 local function cellClick(self)
     if shown.order then
@@ -335,13 +345,13 @@ local function iconBlock(page, parent, partKey)
     end
     local help = C.Label(f, 11, COLORS.soft)
     help:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -34)
-    help:SetWidth(SIDE)
-    local auto = C.Button(f, 210, 24, "ICONS_AUTO", "plain", function()
+    local auto = C.Link(page, f, "ICONS_AUTO", function()
         for _, rowName in ipairs(GROUPS[partKey]) do
             for _, entry in ipairs(candidates(rowName)) do entry.store[entry.key] = nil end
         end
         apply()
     end)
+    auto:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, -32)
     local cells, titles = {}, {}
     f.Refresh = function()
         local color = COLORS.soft
@@ -351,6 +361,7 @@ local function iconBlock(page, parent, partKey)
             color = (shown.bad or shown.picked) and COLORS.warn or COLORS.text
         end
         help:SetText(text)
+        help:SetWidth(shown.order and SIDE or SIDE - auto:GetWidth() - 12)
         help:SetTextColor(color[1], color[2], color[3])
         for _, cell in ipairs(cells) do cell:Hide() end
         local used, y, chosen = 0, -34 - math.max(16, C.TextHeight(help, 11, SIDE) + 4), false
@@ -369,7 +380,7 @@ local function iconBlock(page, parent, partKey)
                     if entry.store[entry.key] ~= nil then chosen = true end
                 end
             end
-            if #groups > 1 then
+            if g > 1 then
                 titles[g] = titles[g] or C.Label(f, 11, COLORS.soft)
                 titles[g]:SetText(L["GROUP_" .. rowName])
                 titles[g]:ClearAllPoints()
@@ -377,7 +388,7 @@ local function iconBlock(page, parent, partKey)
                 titles[g]:SetShown(#list > 0 or shown.order)
                 if #list > 0 or shown.order then y = y - 20 end
             end
-            local count = #list
+            local count, tallest = #list, 0
             if shown.order and rowName ~= "free" then count = count + 1 end      -- "+"
             for i = 1, count do
                 used = used + 1
@@ -387,17 +398,15 @@ local function iconBlock(page, parent, partKey)
                 cell:ClearAllPoints()
                 cell:SetPoint("TOPLEFT", f, "TOPLEFT", column * CELL, y - line * CELL_HEIGHT)
                 paintCell(cell, rowName, list[i])
+                -- The last line is only as high as its names.
+                if i == 1 or column == 0 then tallest = 0 end
+                tallest = math.max(tallest, C.TextHeight(cell.name, 10, CELL - 4))
             end
             y = y - math.ceil(count / COLUMNS) * CELL_HEIGHT
+            if count > 0 then y = y + math.max(0, CELL_HEIGHT - CELL_ICON - 12 - tallest) end
         end
         if used == 0 then help:SetText(L.ICONS_NONE) end
         auto:SetShown(chosen)
-        if chosen then
-            auto:ClearAllPoints()
-            auto:SetPoint("TOPLEFT", f, "TOPLEFT", 0, y - 2)
-            y = y - 28
-        end
-        auto.Refresh()
         f:SetHeight(-y)
     end
     page:Add(f.Refresh)
@@ -405,61 +414,60 @@ local function iconBlock(page, parent, partKey)
 end
 
 ---------------------------------------------------------------------------
--- Block: where a row of icons goes (three small drawings)
+-- Block: where a part goes, small drawings. choices: { value, text key,
+-- pieces = { { x, y, width, height [, true: the part itself] }, ... } in a box of
+-- 68 x 40 }; a piece with a file is that picture, dull unless lit. tip: text key of how to move it, for all but the first choice.
 ---------------------------------------------------------------------------
-local PLACES = { "stack", "row", "column" }
--- The green piece of each drawing: x, y, width, height in a 68 x 38 box.
-local PLACE_SHAPES = { stack = { 17, 26, 34, 7 }, row = { 17, 31, 34, 7 }, column = { 58, 5, 7, 28 } }
-
-local function placeBlock(page, parent, rowName)
+local function pictures(page, parent, key, choices, get, set, tip)
     local f = CreateFrame("Frame", nil, parent)
-    f:SetSize(SIDE, 96)
-    local title = C.Label(f, 14, COLORS.text, "PLACE")
-    title:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
-    local cards = {}
-    local gap = 8
-    local width = (SIDE - 2 * gap) / 3
-    for i, mode in ipairs(PLACES) do
+    f:SetSize(SIDE, 88)
+    C.Label(f, 14, COLORS.text, key):SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+    local cards, gap = {}, 8
+    local width = (SIDE - (#choices - 1) * gap) / #choices
+    for i, choice in ipairs(choices) do
         local b = CreateFrame("Button", nil, f)
-        b:SetSize(width, 70)
+        b:SetSize(width, 64)
         b:SetPoint("TOPLEFT", f, "TOPLEFT", (i - 1) * (width + gap), -24)
         local ring = C.Round(b, 8, -2, 2)
         local back = C.Round(b, 6, -1)
         local box = CreateFrame("Frame", nil, b)
         box:SetSize(68, 40)
-        box:SetPoint("TOP", b, "TOP", 0, -7)
-        local function piece(x, y, w, h)
+        box:SetPoint("TOP", b, "TOP", 0, -5)
+        local own = {}
+        for _, at in ipairs(choice.pieces) do
             local t = box:CreateTexture(nil, "ARTWORK")
-            t:SetTexture(UI.WHITE)
-            t:SetSize(w, h)
-            t:SetPoint("TOPLEFT", box, "TOPLEFT", x, -y)
-            t:SetVertexColor(COLORS.track[1] * 1.4, COLORS.track[2] * 1.4, COLORS.track[3] * 1.4)
-            return t
+            t:SetTexture(at.file or UI.WHITE)
+            t:SetSize(at[3], at[4])
+            t:SetPoint("TOPLEFT", box, "TOPLEFT", at[1], -at[2])
+            if at.file then
+                if at.coords then t:SetTexCoord(at.coords[1], at.coords[2], at.coords[3], at.coords[4]) end
+                ns.Method(t, "SetDesaturated", not at.lit)
+                t:SetAlpha(at.lit and 1 or 0.25)
+            else
+                t:SetVertexColor(COLORS.track[1] * 1.4, COLORS.track[2] * 1.4, COLORS.track[3] * 1.4)
+            end
+            if at[5] then own[#own + 1] = t end
         end
-        piece(17, 8, 34, 7)
-        piece(17, 17, 34, 7)
-        local shape = PLACE_SHAPES[mode]
-        local own = piece(shape[1], shape[2], shape[3], shape[4])
-        local text = C.Label(b, 12, COLORS.text, "PLACE_" .. mode)
-        text:SetPoint("BOTTOM", b, "BOTTOM", 0, 6)
+        local text = C.Label(b, 12, COLORS.text, choice[2])
+        text:SetPoint("BOTTOM", b, "BOTTOM", 0, 5)
         text:SetWidth(width - 6)
         text:SetJustifyH("CENTER")
         text:SetWordWrap(false)
         local function paint(over)
-            local on = ns.RowLayout(rowName).mode == mode
+            local on = get() == choice[1]
             local r, g, bl = C.Accent()
             ring:SetShown(on)
             ring:SetColor(r, g, bl)
             C.Fill(back, over and not on and COLORS.control or COLORS.card)
-            own:SetVertexColor(r, g, bl)
+            for _, t in ipairs(own) do t:SetVertexColor(r, g, bl) end
         end
-        b:SetScript("OnEnter", function() paint(true) end)
-        b:SetScript("OnLeave", function() paint(false) end)
-        b:SetScript("OnClick", function()
-            ns.RowLayout(rowName).mode = mode
-            apply()
+        b:SetScript("OnEnter", function()
+            paint(true)
+            if tip and i > 1 then C.Tip(b, L[choice[2]], L[tip]) end
         end)
-        b.mode = mode
+        b:SetScript("OnLeave", function() paint(false) C.HideTip() end)
+        b:SetScript("OnClick", function() set(choice[1]) apply() end)
+        b.mode = choice[1]
         cards[i] = paint
     end
     page:Add(function()
@@ -468,41 +476,389 @@ local function placeBlock(page, parent, rowName)
     return f
 end
 
----------------------------------------------------------------------------
--- Page "My HUD": the settings of each part, built when first opened
----------------------------------------------------------------------------
 local SIZE_RANGE = {
     buffs = { 14, 40 }, tiles = { 20, 56 }, combo = { 6, 24 }, energy = { 8, 32 }, swing = { 3, 14 },
     main = { 20, 56 }, util = { 16, 48 }, items = { 16, 48 }, castbar = { 8, 24 }, poisons = { 16, 40 },
+    pvp = { 10, 24 },
 }
 local MAX_PER_LINE = 20
-local WEAPON_REMINDERS = { "poison", "stone" }
 
--- Switches of each part: { title key, { text key, table, setting [, spells
--- it is about] }, ... }
-local PART_SWITCHES = {
-    castbar = { { "ALERTS", { "GLOW_interrupt", glow, "interrupt" }, { "SOUND_interrupt", sound, "interrupt" } } },
-    tiles = { { "ALERTS", { "GLOW_expiring", glow, "expiring" }, { "GLOW_missing", glow, "missing" } } },
-    combo = { { "ALERTS", { "GLOW_finisher", glow, "finisher" }, { "SOUND_finisher", sound, "finisher" } } },
-    energy = {
-        { "ALERTS", { "ENERGY_CAP", db, "energyCapGlow" } },
-        { "DETAILS", { "ENERGY_TEXT", db, "energyText" }, { "ENERGY_TICKS", db, "energyTicks" } },
-    },
-    swing = { { "DETAILS", { "SWING_OH", db, "swingOffhand" } } },
-    main = { { "ALERTS", { "GLOW_shank", glow, "shank", { "shank" } }, { "GLOW_riposte", glow, "riposte", { "riposte" } },
-        { "GLOW_forgotten", glow, "forgotten", { "bladeFlurry", "adrenalineRush", "coldBlood" } } } },
-    util = { { "ALERTS", { "GLOW_interrupt", glow, "interrupt", { "kick" } },
-        { "GLOW_garroteWindow", glow, "garroteWindow", { "ghostlyStrike" } } } },
+-- A row of icons is under the bars, the reminders on their left; the target's
+-- cast and the PvP block are above, and have only one other place: their own.
+local BARS = { { 17, 8, 34, 7 }, { 17, 17, 34, 7 } }
+local UNDER = { stack = { 17, 26, 34, 7 }, row = { 5, 30, 34, 6 }, column = { 59, 4, 6, 30 } }
+local LEFT_OF = { stack = { 8, 8, 6, 16 }, row = { 17, 30, 34, 6 }, column = { 1, 2, 6, 32 } }
+local PLACE_SHAPES = { main = UNDER, util = UNDER, items = UNDER, poisons = LEFT_OF }
+local LOW = { { 17, 17, 34, 7 }, { 17, 26, 34, 7 } }
+local BLOCK_PLACES = {
+    { "stack", "PLACE_above", pieces = { LOW[1], LOW[2], { 17, 8, 34, 7, true } } },
+    { "column", "PLACE_alone", pieces = { LOW[1], LOW[2], { 38, 1, 30, 7, true } } },
 }
--- An alert about spells is only offered to who knows one of them.
-local function offered(entry)
-    if not entry[4] then return true end
-    for _, key in ipairs(entry[4]) do
-        if ns.KnownSpell(key) then return true end
+local function placeBlock(page, parent, rowName)
+    local choices = {}
+    for i, mode in ipairs({ "stack", "row", "column" }) do
+        local at = PLACE_SHAPES[rowName][mode]
+        choices[i] = { mode, "PLACE_" .. mode, pieces = { BARS[1], BARS[2], { at[1], at[2], at[3], at[4], true } } }
     end
-    return false
+    return pictures(page, parent, "PLACE", choices, function() return ns.RowLayout(rowName).mode end,
+        function(mode) ns.RowLayout(rowName).mode = mode end, rowName == "poisons" and "REMINDERS_MOVE" or "PLACE_HELP")
+end
+local function blockPlace(page, parent, key)
+    return pictures(page, parent, "PLACE", BLOCK_PLACES, function() return ns.RowLayout(key).mode == "stack" and "stack" or "column" end,
+        function(mode) ns.PutBlock(key, mode ~= "stack") end, "PLACE_HELP")
 end
 
+-- The size of a part and, for the rows, how many icons on a line. The reminders
+-- only have lines of their own once apart.
+local PER_LINE = 230
+local function sizeLine(page, parent, key)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(SIDE, 24)
+    local range = SIZE_RANGE[key]
+    local size = C.Slider(page, f, SIDE, 60, "SIZE", range[1], range[2], 1, getter(sizes, key), setter(sizes, key), "%d")
+    size:SetPoint("LEFT", f, "LEFT", 0, 0)
+    if not PLACE_SHAPES[key] then return f end
+    local per = C.Stepper(page, f, PER_LINE,
+        function() return ns.RowLayout(key).mode == "column" and L.PER_COLUMN or L.PER_LINE end,
+        function() return tonumber(ns.RowLayout(key).perLine) or 0 end,
+        function(v) ns.RowLayout(key).perLine = v apply() end, 0, MAX_PER_LINE,
+        function(v) return v > 0 and tostring(v) or L.AUTO end)
+    per:SetPoint("RIGHT", f, "RIGHT", 0, 0)
+    page:Add(function()
+        local lines = PLACE_SHAPES[key] == UNDER or ns.RowLayout(key).mode ~= "stack"
+        per:SetShown(lines)
+        size:SetWidth(lines and SIDE - PER_LINE - 28 or SIDE)
+    end)
+    return f
+end
+-- On which side icons are added, once apart.
+local function growLine(page, parent, key)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(SIDE, 28)
+    C.Label(f, 12, COLORS.text, "GROW"):SetPoint("LEFT", f, "LEFT", 0, 0)
+    C.Segments(page, f, 340, { { "auto", "AUTO" }, { "right", "GROW_right" }, { "left", "GROW_left" } },
+        function() return ns.RowLayout(key).grow or "auto" end,
+        function(side) ns.SetGrowth(key, side) apply() end):SetPoint("RIGHT", f, "RIGHT", 0, 0)
+    return f
+end
+
+-- The trinket among the other reminders, or away from them.
+local TRINKET_PLACES = {
+    { "first", "TRINKET_first", pieces = { { 26, 8, 34, 7 }, { 26, 17, 34, 7 }, { 13, 14, 8, 8 }, { 13, 25, 8, 8 }, { 13, 3, 8, 8, true } } },
+    { "last", "TRINKET_last", pieces = { { 26, 8, 34, 7 }, { 26, 17, 34, 7 }, { 13, 3, 8, 8 }, { 13, 14, 8, 8 }, { 13, 25, 8, 8, true } } },
+    { "free", "TRINKET_free", pieces = { { 20, 8, 34, 7 }, { 20, 17, 34, 7 }, { 7, 3, 8, 8 }, { 7, 14, 8, 8 }, { 58, 28, 9, 9, true } } },
+}
+
+---------------------------------------------------------------------------
+-- Page "My HUD": the settings of each part, built when first opened
+---------------------------------------------------------------------------
+local WEAPON_REMINDERS = { "poison", "stone" }
+
+---------------------------------------------------------------------------
+-- The drawings of the cards: what the setting changes on the HUD, as the HUD
+-- draws it, and dull once it is off.
+---------------------------------------------------------------------------
+local ART = 34
+local RED, ORANGE = { 1, 0.24, 0.18 }, { 1, 0.52, 0.10 }
+local GOLD, WHITE = { 1, 0.82, 0.25, 0.95 }, { 1, 1, 1, 0.65 }           -- the marks of the energy bar
+
+-- One of these spells, known if possible, for a picture.
+local function spellOf(...)
+    for _, key in ipairs({ ... }) do if ns.KnownSpell(key) then return ns.KnownSpell(key) end end
+    local ids = ns.SPELLS[(...)].ids
+    return ids[#ids]
+end
+local function spell(...)
+    local keys = { ... }
+    return function() return spellOf(unpack(keys)) end
+end
+local function knows(...)
+    local keys = { ... }
+    return function()
+        for _, key in ipairs(keys) do if ns.KnownSpell(key) then return true end end
+        return false
+    end
+end
+
+-- An icon. paint(icon): how the setting makes it look; without it, plain.
+local function iconArt(spell, paint)
+    return function(card)
+        local icon = UI.Icon(card, ART)
+        ns.Method(icon.cd, "Hide")
+        function icon:Draw(on)
+            local id = spell()
+            if id then self:SetSpell(id) end
+            local r, g, b = UI.ThemeAccent()
+            if on then self:SetBorderColor(r * 0.55, g * 0.55, b * 0.55, 1) else self:SetBorderColor(0, 0, 0, 1) end
+            ns.Method(self.icon, "SetDesaturated", not on)
+            local shade = on and 1 or 0.5
+            self.icon:SetVertexColor(shade, shade, shade)
+            self:SetAlpha(on and 1 or 0.6)
+            if self.light then self.light:Hide() end
+            self.label:SetText("")
+            if paint and on then paint(self) end
+        end
+        return icon
+    end
+end
+-- Lit up. color(): the red of an alert, or the player's highlight colour.
+local function lighten(icon, r, g, b)
+    if not icon.light then
+        icon.light = CreateFrame("Frame", nil, icon.over)
+        icon.light:SetAllPoints(icon)
+        icon.light:SetFrameLevel(icon.over:GetFrameLevel() + 2)
+        icon.halo = UI.Halo(icon.light, icon)
+        icon.halo:Layout(10, 2)
+    end
+    icon.halo:Paint(r, g, b)
+    icon.light:Show()
+end
+local function litArt(spell, color)
+    return iconArt(spell, function(icon) lighten(icon, color()) end)
+end
+local function red() return RED[1], RED[2], RED[3] end
+local function orange() return ORANGE[1], ORANGE[2], ORANGE[3] end
+-- Words over the icon. at: its corner, or the middle.
+local function wordArt(id, words, at, color)
+    return iconArt(id, function(icon)
+        icon.label:ClearAllPoints()
+        icon.label:SetPoint(at or "CENTER", icon, at or "CENTER", at and 2 or 0, at and 2 or 0)
+        UI.SetFont(icon.label, at and 12 or 15)
+        icon.label:SetTextColor(color[1], color[2], color[3])
+        icon.label:SetText(words)
+    end)
+end
+-- As a marker beside the HUD: a red edge.
+local function markArt(id)
+    return iconArt(id, function(icon)
+        icon:SetBorderColor(1, 0.2, 0.18, 1)
+        icon.icon:SetVertexColor(1, 0.72, 0.70)
+    end)
+end
+-- A picture of the game's own. extra: a second one on top, once on.
+local function pictureArt(file, coords, extra)
+    return function(card)
+        local f = CreateFrame("Frame", nil, card)
+        f:SetSize(ART, ART)
+        local function layer(name, sub)
+            local t = f:CreateTexture(nil, "ARTWORK", nil, sub)
+            t:SetTexture(name)
+            t:SetPoint("CENTER", f, "CENTER", 0, 0)
+            t:SetSize(30, 30)
+            if coords then t:SetTexCoord(coords[1], coords[2], coords[3], coords[4]) end
+            return t
+        end
+        local base, top = layer(file, 0), extra and layer(extra, 1)
+        function f:Draw(on)
+            ns.Method(base, "SetDesaturated", not on)
+            base:SetAlpha(on and 1 or 0.6)
+            if top then top:SetShown(on and true or false) end
+        end
+        return f
+    end
+end
+
+-- A small bar. look: { height, share, color, marks = { { at (0 to 1, or a function),
+-- color } }, text(), corner, edge }.
+local function barArt(look)
+    return function(card)
+        local f = CreateFrame("Frame", nil, card)
+        f:SetSize(100, look.height)
+        f.stretches = true
+        local back = f:CreateTexture(nil, "BACKGROUND")
+        back:SetAllPoints()
+        back:SetColorTexture(0.02, 0.025, 0.035, 1)
+        local fill = f:CreateTexture(nil, "ARTWORK")
+        fill:SetTexture(UI.TEX.bar)
+        fill:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -1)
+        fill:SetShown(look.share > 0)
+        local marks = {}
+        for i, mark in ipairs(look.marks or {}) do
+            marks[i] = f:CreateTexture(nil, "OVERLAY", nil, 3)
+            marks[i]:SetColorTexture(mark.color[1], mark.color[2], mark.color[3], mark.color[4])
+        end
+        local text = look.text and UI.Text(f, 11)
+        if text then text:SetPoint(look.corner or "CENTER", f, look.corner or "CENTER", look.corner == "LEFT" and 6 or look.corner == "RIGHT" and -5 or 0, 0) end
+        local edge = look.edge and CreateFrame("Frame", nil, f)
+        if edge then
+            edge:SetAllPoints()
+            local halo = UI.Halo(edge, f)
+            halo:Layout(6, 1)
+            halo:Paint(look.edge[1], look.edge[2], look.edge[3])
+        end
+        local inner = 98
+        local function lay()
+            local high = look.height - 2
+            fill:SetSize(math.max(1, inner * look.share), high)
+            for i, mark in ipairs(look.marks or {}) do
+                local at = type(mark.at) == "function" and mark.at() or mark.at
+                marks[i]:ClearAllPoints()
+                marks[i]:SetPoint("TOPLEFT", f, "TOPLEFT", 1 + inner * at, -1)
+                marks[i]:SetSize(2, high)
+            end
+        end
+        function f:Resize(width) self:SetWidth(width) inner = width - 2 lay() end
+        function f:Draw(on)
+            local c = look.color
+            if on then fill:SetVertexColor(c[1], c[2], c[3]) else fill:SetVertexColor(0.30, 0.34, 0.42) end
+            lay()
+            for _, mark in ipairs(marks) do mark:SetShown(on and true or false) end
+            if edge then edge:SetShown(on and true or false) end
+            if text then
+                text:SetText(look.text())
+                text:SetAlpha(on and 1 or look.keep and 0.45 or 0)
+            end
+        end
+        return f
+    end
+end
+-- Five points, the last one red, with their glow.
+local function pointsArt(card)
+    local f = CreateFrame("Frame", nil, card)
+    f:SetSize(100, 14)
+    f.stretches = true
+    local pips = {}
+    for i = 1, 5 do
+        local glow, fill = f:CreateTexture(nil, "BACKGROUND"), f:CreateTexture(nil, "ARTWORK")
+        glow:SetTexture(UI.TEX.pipGlow)
+        fill:SetTexture(UI.TEX.pip)
+        pips[i] = { glow = glow, fill = fill }
+    end
+    function f:Resize(width)
+        self:SetWidth(width)
+        local each = (width - 12) / 5
+        for i, pip in ipairs(pips) do
+            for name, pad in pairs({ fill = 0, glow = 9 }) do
+                pip[name]:ClearAllPoints()
+                pip[name]:SetPoint("TOPLEFT", f, "TOPLEFT", (i - 1) * (each + 3) - pad, pad)
+                pip[name]:SetSize(each + 2 * pad, 14 + 2 * pad)
+            end
+        end
+    end
+    function f:Draw(on)
+        for i, pip in ipairs(pips) do
+            local r, g, b = 1, i == 5 and 0.25 or 0.80, i == 5 and 0.22 or 0.28
+            if not on then r, g, b = 0.30, 0.34, 0.42 end
+            pip.fill:SetVertexColor(r, g, b)
+            pip.glow:SetVertexColor(r, g, b, 0.7)
+            pip.glow:SetShown(on and true or false)
+        end
+    end
+    return f
+end
+local function energyArt(look)
+    look.height, look.share, look.color = 14, look.share or 0.62, { 0.98, 0.86, 0.22 }
+    return barArt(look)
+end
+-- The two hands, one towards the other.
+local function handsArt(card)
+    local f = CreateFrame("Frame", nil, card)
+    f:SetSize(100, 8)
+    f.stretches = true
+    local parts = {}
+    for i = 1, 2 do
+        local back, fill = f:CreateTexture(nil, "BACKGROUND"), f:CreateTexture(nil, "ARTWORK")
+        back:SetColorTexture(0.02, 0.025, 0.035, 1)
+        fill:SetTexture(UI.TEX.bar)
+        parts[i] = { back = back, fill = fill }
+    end
+    local both = true
+    local function lay()
+        local width = f:GetWidth()
+        local each = both and (width - 3) / 2 or width
+        for i, part in ipairs(parts) do
+            local corner, x = i == 1 and "TOPLEFT" or "TOPRIGHT", 0
+            for name, share in pairs({ back = 1, fill = i == 1 and 0.6 or 0.4 }) do
+                part[name]:ClearAllPoints()
+                part[name]:SetPoint(corner, f, corner, x, 0)
+                part[name]:SetSize(math.max(1, each * share), 8)
+                part[name]:SetShown(i == 1 or both)
+            end
+        end
+    end
+    function f:Resize(width) self:SetWidth(width) lay() end
+    function f:Draw(on)
+        both = on and true or false
+        lay()
+        parts[1].fill:SetVertexColor(0.92, 0.94, 1)
+        parts[2].fill:SetVertexColor(UI.ThemeAccent())
+    end
+    return f
+end
+-- The picture of an item: a poison, a potion.
+local function itemArt(texture, paint)
+    local make = iconArt(function() return nil end, paint)
+    return function(card)
+        local icon = make(card)
+        local draw = icon.Draw
+        function icon:Draw(on)
+            draw(self, on)
+            local picture = texture()
+            if not (picture and pcall(self.icon.SetTexture, self.icon, picture)) then self.icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark") end
+        end
+        return icon
+    end
+end
+local function itemIcon(id)
+    return function() return C_Item and C_Item.GetItemIconByID and ns.Plain(ns.Call(C_Item.GetItemIconByID, id)) end
+end
+
+---------------------------------------------------------------------------
+-- The cards of each part: { title = text key, columns = most on a line,
+-- { spec (see C.Card), table, setting }, ... }
+---------------------------------------------------------------------------
+local KICK = { { key = "CARD_interrupt", tip = "GLOW_interrupt", art = litArt(spell("kick"), red), offered = knows("kick") }, glow, "interrupt" }
+local NEAR = { { key = "CARD_near", tip = "KICK_near", offered = knows("kick"), art = iconArt(spell("kick"), function(icon)
+    icon.icon:SetVertexColor(UI.COLORS.range[1], UI.COLORS.range[2], UI.COLORS.range[3])
+end) }, glow, "interruptNear" }
+local MUTILATE = { { key = "CARD_mutilate", tip = "GLOW_mutilatePoison", offered = knows("mutilate"), art = markArt(spell("mutilate")) }, glow, "mutilatePoison" }
+local SPEAKER = pictureArt("Interface\\Common\\VoiceChat-Speaker", nil, "Interface\\Common\\VoiceChat-On")
+local PART_CARDS = {
+    castbar = { title = "ALERTS", KICK, NEAR, { { key = "CARD_sound", tip = "SOUND_interrupt", art = SPEAKER }, sound, "interrupt" } },
+    tiles = { title = "ALERTS",
+        { { key = "CARD_expiring", tip = "GLOW_expiring", art = litArt(spell("sliceAndDice"), orange) }, glow, "expiring" },
+        { { key = "CARD_missing", tip = "GLOW_missing", art = markArt(spell("rupture")) }, glow, "missing" }, MUTILATE },
+    combo = { title = "ALERTS", { { key = "CARD_finisher", tip = "GLOW_finisher", art = pointsArt }, glow, "finisher" },
+        { { key = "CARD_sound", tip = "SOUND_finisher", art = SPEAKER }, sound, "finisher" } },
+    energy = { title = "ENERGY_SHOWS",
+        { { key = "CARD_cap", tip = "ENERGY_CAP", art = energyArt({ share = 0.95, edge = RED }) }, db, "energyCapGlow" },
+        { { key = "CARD_number", tip = "ENERGY_TEXT", art = energyArt({ text = function() return "62" end }) }, db, "energyText" },
+        { { key = "CARD_cost", tip = "ENERGY_TICKS", art = energyArt({ share = 0.8, marks = { { at = 0.35, color = GOLD }, { at = 0.45, color = WHITE } } }) }, db, "energyTicks" } },
+    swing = { title = "DETAILS", { { key = "SWING_OH", art = handsArt }, db, "swingOffhand" } },
+    main = { title = "ALERTS",
+        { { key = "CARD_shank", tip = "GLOW_shank", offered = knows("shank"), art = litArt(spell("shank"), UI.HighlightColor) }, glow, "shank" },
+        { { key = "CARD_riposte", tip = "GLOW_riposte", offered = knows("riposte"), art = litArt(spell("riposte"), UI.HighlightColor) }, glow, "riposte" },
+        { { key = "CARD_garroteSoon", tip = "GLOW_garroteSoon", offered = knows("ghostlyStrike"), art = litArt(spell("ghostlyStrike"), UI.HighlightColor) }, glow, "garroteSoon" },
+        { { key = "CARD_coldBlood", tip = "GLOW_coldBlood", offered = knows("coldBlood"), art = litArt(spell("coldBlood"), UI.HighlightColor) }, glow, "coldBlood" },
+        { { key = "CARD_forgotten", tip = "GLOW_forgotten", offered = knows("bladeFlurry", "adrenalineRush", "coldBlood"),
+            art = litArt(spell("bladeFlurry", "adrenalineRush", "coldBlood"), UI.ThemeAccent) }, glow, "forgotten" } },
+    util = { title = "ALERTS", KICK, NEAR,
+        { { key = "CARD_feint", tip = "GLOW_feint", offered = knows("feint"), art = litArt(spell("feint"), red) }, glow, "feint" },
+        { { key = "CARD_window", tip = "GLOW_garroteWindow", offered = knows("ghostlyStrike"), art = litArt(spell("garrote", "ambush"), UI.HighlightColor) }, glow, "garroteWindow" } },
+    items = { title = "ALERTS", { { key = "GLOW_tea", art = itemArt(itemIcon(7676), function(icon) lighten(icon, UI.HighlightColor()) end) }, glow, "tea" } },
+    poisons = { title = "ALERTS",
+        { { key = "CARD_charges", tip = "POISON_charges", art = itemArt(function() return ns.PoisonPicture() end, function(icon)
+            icon:SetBorderColor(1, 0.75, 0.2, 1)
+            icon.label:SetText("12")
+            UI.SetFont(icon.label, 12)
+        end) }, db, "poisonCharges" }, MUTILATE },
+    pvp = { title = "PVP_SHOWS",
+        { { key = "CARD_focus", tip = "PVP_focus", art = barArt({ height = 14, share = 0.6, color = { 0.92, 0.22, 0.18 }, text = function() return L.PVP_FOCUS_NAME end }) }, db, "pvpFocus" },
+        { { key = "CARD_timers", tip = "PVP_timers", art = wordArt(spell("sap"), "36", nil, { 1, 1, 1 }) }, db, "pvpTimers" },
+        { { key = "CARD_marks", tip = "PVP_marks", art = wordArt(spell("gouge"), "1/2", "BOTTOMLEFT", { 1, 0.84, 0.30 }) }, db, "pvpMarks" } },
+}
+local function partCards(page, parent, key)
+    local part = PART_CARDS[key]
+    return C.Cards(page, parent, SIDE, part.title, function(block)
+        local list = {}
+        for i, one in ipairs(part) do
+            list[i] = C.SwitchCard(block, one[1], getter(one[2], one[3]), setter(one[2], one[3]))
+        end
+        return list
+    end, part.columns)
+end
+
+local BLOCK = 16                        -- room above each block of a page
 local function buildPart(parent, key)
     local page = C.NewPage()
     local frame = CreateFrame("Frame", nil, parent)
@@ -525,27 +881,37 @@ local function buildPart(parent, key)
     end
     column:Add(head, 0, function() return 24 + C.TextHeight(about, 12, SIDE - 60) + 2 end)
 
-    local range = SIZE_RANGE[key]
-    if range then
-        column:Add(C.Slider(page, frame, SIDE, 96, "SIZE", range[1], range[2], 1, getter(sizes, key), setter(sizes, key), "%d"), 14)
+    -- First what is set first: the size and the place.
+    if SIZE_RANGE[key] then column:Add(sizeLine(page, frame, key), BLOCK) end
+    if PLACE_SHAPES[key] then
+        column:Add(placeBlock(page, frame, key), BLOCK)
+        column:Add(growLine(page, frame, key), 6, nil, function() return ns.RowLayout(key).mode ~= "stack" end)
+    elseif key == "castbar" or key == "pvp" then
+        column:Add(blockPlace(page, frame, key), BLOCK)
     end
 
     if key == "combo" then
         local finish = CreateFrame("Frame", nil, frame)
         finish:SetSize(SIDE, 50)
-        local text = C.Label(finish, 12, COLORS.text, "FINISHER_AT")
-        text:SetPoint("TOPLEFT", finish, "TOPLEFT", 0, 0)
+        C.Label(finish, 14, COLORS.text, "FINISHER_AT"):SetPoint("TOPLEFT", finish, "TOPLEFT", 0, 0)
         local now = C.Label(finish, 12, COLORS.soft)
-        now:SetPoint("TOPRIGHT", finish, "TOPRIGHT", 0, 0)
+        now:SetPoint("TOPRIGHT", finish, "TOPRIGHT", 0, -2)
         page:Add(function() now:SetText(string.format(L.FINISHER_NOW, ns.FinisherAt())) end)
         local choice = C.Segments(page, finish, SIDE, { { 0, "AUTO" }, { 3, nil, "3" }, { 4, nil, "4" }, { 5, nil, "5" } },
             getter(db, "finisherAt"), setter(db, "finisherAt"))
-        choice:SetPoint("BOTTOMLEFT", finish, "BOTTOMLEFT", 0, 0)
-        column:Add(finish, 14)
+        choice:SetPoint("TOPLEFT", finish, "TOPLEFT", 0, -22)
+        column:Add(finish, BLOCK)
     end
 
     if key == "poisons" then
-        column:Add(heading(frame, "STONES"), 16)
+        column:Add(C.Button(frame, 260, 28, "REMINDERS_GATHER", "plain", function()
+            for _, kind in ipairs(WEAPON_REMINDERS) do ns.SetPlace("reminder:" .. kind, nil) end
+            apply()
+        end), 10, nil, function()
+            for _, kind in ipairs(WEAPON_REMINDERS) do if ns.ReminderPlace(kind) then return true end end
+            return false
+        end)
+        column:Add(heading(frame, "STONES"), BLOCK)
         local when = { { "always", "WHEN_always" }, { "instance", "WHEN_instance" }, { "never", "WHEN_never" } }
         column:Add(C.Segments(page, frame, SIDE, when, getter(db, "stones"), setter(db, "stones")), 8)
         local help = note(frame, SIDE, "STONES_HELP")
@@ -553,15 +919,7 @@ local function buildPart(parent, key)
     end
 
     if key == "trinket" then
-        column:Add(heading(frame, "WHEN"), 16)
-        column:Add(C.Segments(page, frame, SIDE, { { "always", "WHEN_always" }, { "instance", "WHEN_instance" } },
-            getter(db, "trinkets"), setter(db, "trinkets")), 8)
-        column:Add(C.Button(frame, 260, 28, "TRINKETS_FORGET", "plain", function()
-            ns.trinkets.ForgetSkipped()
-            apply()
-        end), 10, nil, ns.trinkets.AnySkipped)
-        column:Add(heading(frame, "TRINKET_PLACE"), 18)
-        column:Add(C.Segments(page, frame, SIDE, { { "first", "TRINKET_first" }, { "last", "TRINKET_last" }, { "free", "TRINKET_free" } },
+        column:Add(pictures(page, frame, "PLACE", TRINKET_PLACES,
             function()
                 if ns.ReminderPlace("trinket") then return "free" end
                 return ns.ReminderOrder()[1] == "trinket" and "first" or "last"
@@ -574,11 +932,8 @@ local function buildPart(parent, key)
                     local front = order[1] == "trinket" and order[2] or order[1]
                     ns.PutReminder("trinket", where == "first" and front or nil)
                 end
-                apply()
-            end), 8)
-        local help = note(frame, SIDE, "TRINKET_MOVE")
-        column:Add(help, 8, help.Fit)
-        column:Add(C.Slider(page, frame, SIDE, 96, "SIZE", 16, 56, 1,
+            end, "TRINKET_MOVE"), BLOCK)
+        column:Add(C.Slider(page, frame, SIDE, 60, "SIZE", 16, 56, 1,
             function()
                 local place = ns.ReminderPlace("trinket")
                 return place and place.size or ns.db.sizes.poisons
@@ -587,36 +942,24 @@ local function buildPart(parent, key)
                 local place = ns.ReminderPlace("trinket")
                 if place then place.size = v apply() end
             end, "%d"), 14, nil, function() return ns.ReminderPlace("trinket") ~= nil end)
-    end
-
-    if key == "main" or key == "util" or key == "items" or key == "poisons" then
-        column:Add(placeBlock(page, frame, key), 16)
-        local help = note(frame, SIDE, key == "poisons" and "REMINDERS_MOVE" or "PLACE_HELP")
-        column:Add(help, 8, help.Fit, function() return key == "poisons" or ns.RowLayout(key).mode ~= "stack" end)
-        column:Add(C.Stepper(page, frame, SIDE,
-            function() return ns.RowLayout(key).mode == "column" and L.PER_COLUMN or L.PER_LINE end,
-            function() return tonumber(ns.RowLayout(key).perLine) or 0 end,
-            function(v) ns.RowLayout(key).perLine = v apply() end, 0, MAX_PER_LINE,
-            function(v) return v > 0 and tostring(v) or L.AUTO end), 10, nil,
-            function() return key ~= "poisons" or ns.RowLayout(key).mode ~= "stack" end)
-        local function apart() return ns.RowLayout(key).mode ~= "stack" end
-        column:Add(heading(frame, "GROW"), 14, nil, apart)
-        column:Add(C.Segments(page, frame, SIDE, { { "auto", "AUTO" }, { "right", "GROW_right" }, { "left", "GROW_left" } },
-            function() return ns.RowLayout(key).grow or "auto" end,
-            function(side) ns.SetGrowth(key, side) apply() end), 8, nil, apart)
-    end
-
-    if key == "poisons" then
-        column:Add(C.Button(frame, 260, 28, "REMINDERS_GATHER", "plain", function()
-            for _, kind in ipairs(WEAPON_REMINDERS) do ns.SetPlace("reminder:" .. kind, nil) end
+        column:Add(heading(frame, "WHEN"), BLOCK)
+        column:Add(C.Segments(page, frame, SIDE, { { "always", "WHEN_always" }, { "instance", "WHEN_instance" } },
+            getter(db, "trinkets"), setter(db, "trinkets")), 8)
+        column:Add(C.Button(frame, 260, 28, "TRINKETS_FORGET", "plain", function()
+            ns.trinkets.ForgetSkipped()
             apply()
-        end), 10, nil, function()
-            for _, kind in ipairs(WEAPON_REMINDERS) do if ns.ReminderPlace(kind) then return true end end
-            return false
-        end)
+        end), 10, nil, ns.trinkets.AnySkipped)
     end
 
-    if ICON_PARTS[key] then column:Add(iconBlock(page, frame, key), 16) end
+    if ICON_PARTS[key] then column:Add(iconBlock(page, frame, key), BLOCK) end
+    if PART_CARDS[key] then
+        local cards = partCards(page, frame, key)
+        column:Add(cards, BLOCK, nil, cards.Any)
+    end
+    if key == "pvp" then
+        local help = note(frame, SIDE, "PVP_HELP")
+        column:Add(help, 14, help.Fit)
+    end
 
     if key == "free" then
         column:Add(C.Button(frame, 220, 28, "FREE_RESET", "plain", function()
@@ -624,18 +967,6 @@ local function buildPart(parent, key)
             shown.picked = nil
             apply()
         end), 10)
-    end
-
-    for _, group in ipairs(PART_SWITCHES[key] or {}) do
-        column:Add(heading(frame, group[1]), 16, nil, function()
-            for i = 2, #group do if offered(group[i]) then return true end end
-            return false
-        end)
-        for i = 2, #group do
-            local entry = group[i]
-            column:Add(C.SwitchLine(page, frame, SIDE, entry[1], getter(entry[2], entry[3]), setter(entry[2], entry[3])),
-                i == 2 and 8 or 5, nil, function() return offered(entry) end)
-        end
     end
     return { frame = frame, page = page, column = column }
 end
@@ -689,18 +1020,87 @@ local function highlightChoices()
     return list
 end
 
+-- A little HUD in the player's colours: points, energy, a few icons.
+local function smallHud(parent)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(76, 38)
+    local pips, icons = {}, {}
+    for i = 1, 5 do
+        pips[i] = f:CreateTexture(nil, "ARTWORK")
+        pips[i]:SetTexture(UI.TEX.pip)
+        pips[i]:SetSize(14, 6)
+        pips[i]:SetPoint("TOPLEFT", f, "TOPLEFT", (i - 1) * 15.5, 0)
+    end
+    local back, fill = f:CreateTexture(nil, "BACKGROUND"), f:CreateTexture(nil, "ARTWORK")
+    back:SetColorTexture(0.02, 0.025, 0.035, 1)
+    back:SetSize(76, 9)
+    back:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -8)
+    fill:SetTexture(UI.TEX.bar)
+    fill:SetSize(54, 7)
+    fill:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -9)
+    for i, key in ipairs({ "sinisterStrike", "eviscerate", "kick", "sprint" }) do
+        icons[i] = f:CreateTexture(nil, "ARTWORK")
+        icons[i]:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        icons[i]:SetSize(17.5, 17.5)
+        icons[i]:SetPoint("TOPLEFT", f, "TOPLEFT", (i - 1) * 19.5, -20)
+        icons[i].spell = spell(key)
+    end
+    function f:Draw(alpha)
+        local r, g, b = UI.ThemeAccent()
+        local energy = ns.Theme().energy
+        for i, pip in ipairs(pips) do
+            if i <= 3 then pip:SetVertexColor(r, g, b) else pip:SetVertexColor(0.16, 0.17, 0.20) end
+        end
+        fill:SetVertexColor(energy[1], energy[2], energy[3])
+        for _, icon in ipairs(icons) do icon:SetTexture(Preview.SpellTexture(icon.spell()) or "Interface\\Icons\\INV_Misc_QuestionMark") end
+        self:SetAlpha(alpha or 1)
+    end
+    return f
+end
+
+-- A wide card: a drawing on the brown of the game's world, and beside it what
+-- changes it.
+local ART_WIDE = 92
+local function wideCard(page, parent, width, height, art, draw)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(width, height)
+    C.Fill(C.Round(f, 7), COLORS.card)
+    local ground = CreateFrame("Frame", nil, f)
+    ground:SetSize(ART_WIDE, height - 16)
+    ground:SetPoint("LEFT", f, "LEFT", 8, 0)
+    C.Fill(C.Round(ground, 5), COLORS.stage)
+    local picture = art(ground)
+    picture:SetPoint("CENTER", ground, "CENTER", 0, 0)
+    f.x, f.room = ART_WIDE + 22, width - ART_WIDE - 22 - 12
+    page:Add(function() draw(picture) end)
+    return f
+end
+
+-- The moments: resting, with an enemy as target, in a fight.
+local function moments(target, rest)
+    local states, skull = "Interface\\CharacterFrame\\UI-StateIcon", "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"
+    return { { 17, 1, 34, 5, true }, { 17, 8, 34, 5, true },
+        { 1, 16, 24, 24, file = states, coords = { 0, 0.5, 0, 0.42 }, lit = rest },
+        { 26, 20, 16, 16, file = skull, lit = target },
+        { 43, 16, 24, 24, file = states, coords = { 0.5, 1, 0, 0.49 }, lit = true } }
+end
+local WHEN = {
+    { "always", "VIS_ALWAYS", pieces = moments(true, true) },
+    { "target", "VIS_TARGET", pieces = moments(true, false) },
+    { "combat", "VIS_COMBAT", pieces = moments(false, false) },
+}
+
 local function buildLook(frame)
     local scroll = C.Scroll(frame, SIDE + 2 * EDGE, SIDE_HEIGHT)
     scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", STAGE + 28 - EDGE, -18 + EDGE)
     local body = scroll.child
     local page = C.NewPage()
     local column = C.NewColumn(body, EDGE)
-    local LABEL = 130
     -- The preview follows the opacity being set.
     local function opacity(key, state)
         return function(v)
             ns.db[key] = v
-            shown.state = state
+            shown.state, shown.back = state, nil
             ns.Fire("VISIBILITY")
             touch()
         end
@@ -712,32 +1112,81 @@ local function buildLook(frame)
             touch()
         end
     end
+    -- The highlights only show in a fight.
+    local function light(key)
+        return function(v)
+            shown.state, shown.back = "combat", nil
+            setter(db, key)(v)
+        end
+    end
 
-    column:Add(C.Slider(page, body, SIDE, LABEL, "SCALE", 0.5, 2.0, 0.05, getter(db, "scale"), setter(db, "scale"), percent), 0)
-    column:Add(C.Slider(page, body, SIDE, LABEL, "WIDTH", 160, 400, 2, getter(db, "width"), setter(db, "width"), "%d"), 6)
+    -- Size and width, side by side
+    local both = CreateFrame("Frame", nil, body)
+    both:SetSize(SIDE, 24)
+    local HALF = (SIDE - 28) / 2
+    C.Slider(page, both, HALF, 60, "SIZE", 0.5, 2.0, 0.05, getter(db, "scale"), setter(db, "scale"), percent):SetPoint("LEFT", both, "LEFT", 0, 0)
+    C.Slider(page, both, HALF, 60, "WIDTH", 160, 400, 2, getter(db, "width"), setter(db, "width"), "%d"):SetPoint("RIGHT", both, "RIGHT", 0, 0)
+    column:Add(both, 0)
 
-    column:Add(C.Swatches(page, body, SIDE, "THEME", themeChoices(), getter(db, "theme"), setter(db, "theme")), 16)
-    column:Add(C.Swatches(page, body, SIDE, "GLOW_COLOR", highlightChoices(), getter(db, "glowColor"), function(v)
-        shown.state = "combat"
-        setter(db, "glowColor")(v)
-    end), 10)
-    column:Add(C.Slider(page, body, SIDE, LABEL, "GLOW_SIZE", 0.5, 2.5, 0.1, getter(db, "glowSize"), function(v)
-        shown.state = "combat"
-        setter(db, "glowSize")(v)
-    end, percent), 10)
+    -- The two colours, each on what it paints
+    column:Add(heading(body, "SEC_COLORS"), 14)
+    local theme = wideCard(page, body, SIDE, 70, smallHud, function(hud) hud:Draw(1) end)
+    C.Swatches(page, theme, theme.room, "THEME", themeChoices(), getter(db, "theme"), setter(db, "theme"), COLORS.card)
+        :SetPoint("LEFT", theme, "LEFT", theme.x, 0)
+    column:Add(theme, 8)
+    local glowing = wideCard(page, body, SIDE, 96, function(parent)
+        local icon = UI.Icon(parent, 38)
+        ns.Method(icon.cd, "Hide")
+        local halo = CreateFrame("Frame", nil, icon.over)
+        halo:SetAllPoints(icon)
+        icon.halo = UI.Halo(halo, icon)
+        return icon
+    end, function(icon)
+        icon:SetSpell(spellOf("shank", "eviscerate"))
+        icon.halo:Layout(UI.HaloSize(38))
+        icon.halo:Paint(UI.HighlightColor())
+    end)
+    C.Swatches(page, glowing, glowing.room, "GLOW_COLOR", highlightChoices(), getter(db, "glowColor"), light("glowColor"), COLORS.card)
+        :SetPoint("TOPLEFT", glowing, "TOPLEFT", glowing.x, -9)
+    C.Slider(page, glowing, glowing.room, 110, "GLOW_SIZE", 0.5, 2.5, 0.1, getter(db, "glowSize"), light("glowSize"), percent)
+        :SetPoint("BOTTOMLEFT", glowing, "BOTTOMLEFT", glowing.x, 7)
+    column:Add(glowing, 8)
 
-    column:Add(heading(body, "SEC_VISIBLE"), 16)
-    column:Add(C.Slider(page, body, SIDE, LABEL, "ALPHA_COMBAT", 0.2, 1, 0.05, getter(db, "alphaCombat"), opacity("alphaCombat", "combat"), percent), 8)
-    column:Add(C.Slider(page, body, SIDE, LABEL, "ALPHA_IDLE", 0, 1, 0.05, getter(db, "alphaIdle"), opacity("alphaIdle", "rest"), percent), 6)
+    -- Its opacity, in a fight and at rest
+    column:Add(heading(body, "SEC_VISIBLE"), 14)
+    local pair = CreateFrame("Frame", nil, body)
+    pair:SetSize(SIDE, 62)
+    for i, one in ipairs({ { "ALPHA_COMBAT", "alphaCombat", 0.2, "combat" }, { "ALPHA_IDLE", "alphaIdle", 0, "rest" } }) do
+        local card = wideCard(page, pair, (SIDE - 8) / 2, 62, smallHud, function(hud) hud:Draw(ns.db[one[2]]) end)
+        card:SetPoint(i == 1 and "LEFT" or "RIGHT", pair, i == 1 and "LEFT" or "RIGHT", 0, 0)
+        C.Label(card, 12, COLORS.text, one[1]):SetPoint("TOPLEFT", card, "TOPLEFT", card.x, -11)
+        C.Slider(page, card, card.room, 0, nil, one[3], 1, 0.05, getter(db, one[2]), opacity(one[2], one[4]), percent)
+            :SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", card.x, 8)
+    end
+    column:Add(pair, 8)
 
-    column:Add(heading(body, "VISIBILITY"), 16)
-    column:Add(C.Segments(page, body, SIDE, { { "always", "VIS_ALWAYS" }, { "target", "VIS_TARGET" }, { "combat", "VIS_COMBAT" } },
-        getter(db, "visibility"), visibility("visibility")), 8)
-    column:Add(C.SwitchLine(page, body, SIDE, "HIDE_MOUNTED", getter(db, "hideMounted"), visibility("hideMounted")), 8)
+    column:Add(pictures(page, body, "VISIBILITY", WHEN, getter(db, "visibility"), visibility("visibility")), 14)
 
-    column:Add(heading(body, "SEC_ICONS"), 16)
-    column:Add(C.SwitchLine(page, body, SIDE, "COUNTDOWN", getter(db, "countdownNumbers"), setter(db, "countdownNumbers")), 8)
-    column:Add(C.SwitchLine(page, body, SIDE, "KEYBINDS", getter(db, "showKeybinds"), setter(db, "showKeybinds")), 5)
+    column:Add(C.Cards(page, body, SIDE, "DETAILS", function(block)
+        local function card(spec, key, set) return C.SwitchCard(block, spec, getter(db, key), set) end
+        return {
+            card({ key = "CARD_mounted", tip = "HIDE_MOUNTED", art = itemArt(function() return "Interface\\Icons\\Ability_Mount_RidingHorse" end) },
+                "hideMounted", visibility("hideMounted")),
+            card({ key = "CARD_countdown", tip = "COUNTDOWN", art = iconArt(spell("evasion"), function(icon)
+                icon.icon:SetVertexColor(0.45, 0.45, 0.48)
+                icon.label:ClearAllPoints()
+                icon.label:SetPoint("CENTER", icon, "CENTER", 0, 0)
+                UI.SetFont(icon.label, 15)
+                icon.label:SetText("12")
+            end) }, "countdownNumbers", setter(db, "countdownNumbers")),
+            card({ key = "CARD_keys", tip = "KEYBINDS", art = iconArt(spell("kick"), function(icon)
+                icon.label:ClearAllPoints()
+                icon.label:SetPoint("TOPRIGHT", icon, "TOPRIGHT", -2, -2)
+                UI.SetFont(icon.label, 12)
+                icon.label:SetText("F")
+            end) }, "showKeybinds", setter(db, "showKeybinds")),
+        }
+    end), 14)
     page:Add(function() scroll:SetContentHeight(column:Layout()) end)
     return page, scroll
 end
@@ -791,7 +1240,12 @@ local function buildMore(frame)
     b:Add(heading(right, "TOOLS"), 24)
     b:Add(C.Button(right, RIGHT, 30, "MODELS_OPEN", "plain", openWelcome), 8)
     b:Add(C.Button(right, RIGHT, 30, "SHARE_OPEN", "plain", openShare), 6)
-    b:Add(C.Button(right, RIGHT, 30, "TEST", "plain", function() ns.Fire("TEST_TOGGLE") end), 6)
+    b:Add(C.Button(right, RIGHT, 30, "TEST", "plain", function()
+        -- Out of the way while the HUD is tried, then back.
+        ns.Fire("TEST_TOGGLE")
+        shown.trying = ns.demo ~= nil
+        if ns.demo then window:Hide() end
+    end), 6)
     b:Add(C.Button(right, RIGHT, 30, "REPORT", "plain", function() SlashCmdList["SURIN"]("diag") end), 6)
     b:Add(C.ConfirmButton(right, RIGHT, 30, "RESET_POS", "plain", function()
         ns.db.x, ns.db.y = ns.defaults.x, ns.defaults.y
@@ -900,7 +1354,8 @@ local function buildShare(frame)
 end
 
 ---------------------------------------------------------------------------
--- Welcome page: three models. A model only says which parts are on.
+-- Welcome page: three models. A model only says which parts are on. The PvP
+-- block is a choice apart: they leave it as it is.
 ---------------------------------------------------------------------------
 local MODELS = {
     { key = "essential", on = { tiles = true, combo = true, energy = true } },
@@ -914,7 +1369,7 @@ local function currentModel()
     for _, model in ipairs(MODELS) do
         local same = true
         for key in pairs(ns.defaults.modules) do
-            if (model.on[key] or false) ~= (ns.db.modules[key] and true or false) then same = false break end
+            if key ~= "pvp" and (model.on[key] or false) ~= (ns.db.modules[key] and true or false) then same = false break end
         end
         if same then return model.key end
     end
@@ -966,7 +1421,9 @@ local function buildWelcome(frame)
         b:SetScript("OnEnter", function() over = true paint() end)
         b:SetScript("OnLeave", function() over = false paint() end)
         b:SetScript("OnClick", function()
-            for key in pairs(ns.defaults.modules) do ns.db.modules[key] = model.on[key] or false end
+            for key in pairs(ns.defaults.modules) do
+                if key ~= "pvp" then ns.db.modules[key] = model.on[key] or false end
+            end
             apply()
         end)
         b.model = model.key
@@ -1020,6 +1477,43 @@ end
 ---------------------------------------------------------------------------
 -- The preview side, shared by "My HUD" and "Appearance"
 ---------------------------------------------------------------------------
+-- Every part has its button under the drawing: it can be opened when it is off,
+-- or when another one stands at the same place.
+local PARTS = { "castbar", "buffs", "tiles", "combo", "energy", "swing", "main", "util", "items", "poisons", "trinket", "pvp", "free" }
+local CHIP_COLUMNS, CHIP_HEIGHT, CHIP_GAP = 3, 20, 4
+local LIST_HEIGHT = math.ceil(#PARTS / CHIP_COLUMNS) * (CHIP_HEIGHT + CHIP_GAP)
+local function partList(page, parent, bottom)
+    local width = (STAGE - 32 - (CHIP_COLUMNS - 1) * CHIP_GAP) / CHIP_COLUMNS
+    local chips = {}
+    for i, key in ipairs(PARTS) do
+        local b = C.Button(parent, width, CHIP_HEIGHT, "CHIP_" .. key, "stage", function() selectPart(key) end)
+        b.opens, b.tip, b.tipLine = key, "PART_" .. key, "DESC_" .. key
+        b.text:SetPoint("LEFT", b, "LEFT", 16, 0)
+        b.dot = C.Disc(b, 6, "OVERLAY")
+        b.dot:SetPoint("LEFT", b, "LEFT", 7, 0)
+        chips[i] = b
+    end
+    page:Add(function()
+        local list = {}
+        for _, b in ipairs(chips) do
+            local there = b.opens ~= "free" or #ns.Edit.RowItems("free") > 0
+            b:SetShown(there)
+            if there then list[#list + 1] = b end
+        end
+        local lines = math.ceil(#list / CHIP_COLUMNS)
+        for i, b in ipairs(list) do
+            local column, line = (i - 1) % CHIP_COLUMNS, math.floor((i - 1) / CHIP_COLUMNS)
+            b:ClearAllPoints()
+            b:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 16 + column * (width + CHIP_GAP), bottom + (lines - 1 - line) * (CHIP_HEIGHT + CHIP_GAP))
+            local chosen, on = shown.page == "hud" and shown.part == b.opens, b.opens == "free" or ns.db.modules[b.opens]
+            b:SetOn(chosen)
+            local color = chosen and COLORS.dark or on and { C.Accent() } or COLORS.track
+            b.dot:SetVertexColor(color[1], color[2], color[3])
+            if not on and not chosen then b.text:SetTextColor(COLORS.soft[1], COLORS.soft[2], COLORS.soft[3]) end
+        end
+    end)
+end
+
 local function buildStage(parent)
     local FOOT = 88
     stage = CreateFrame("Frame", nil, parent)
@@ -1050,7 +1544,7 @@ local function buildStage(parent)
     hint:SetJustifyH("CENTER")
     local hovered
 
-    preview = Preview.New(stage, STAGE - 12, HEIGHT - HEAD - FOOT - 38 - 20, {
+    preview = Preview.New(stage, STAGE - 12, HEIGHT - HEAD - FOOT - 38 - 20 - LIST_HEIGHT, {
         onPart = selectPart,
         onWheel = magnify,
         onHover = function(key)
@@ -1069,7 +1563,7 @@ local function buildStage(parent)
     })
     preview.frame:SetPoint("TOP", stage, "TOP", 0, -38)
     local short = C.Label(stage, 10, { 0.66, 0.58, 0.52 }, "PREVIEW_SHORT")
-    short:SetPoint("BOTTOM", stage, "BOTTOM", 0, FOOT + 6)
+    short:SetPoint("BOTTOM", stage, "BOTTOM", 0, FOOT + LIST_HEIGHT + 8)
     short:SetWidth(STAGE - 16)
     short:SetJustifyH("CENTER")
     short:SetWordWrap(false)
@@ -1087,8 +1581,9 @@ local function buildStage(parent)
     further.tipLine = "ZOOM_TIP"
 
     local page = C.NewPage()
+    partList(page, stage, FOOT + 8)
     local states = C.Segments(page, foot, STAGE - 32, { { "rest", "STATE_rest" }, { "combat", "STATE_combat" }, { "stealth", "STATE_stealth" } },
-        function() return shown.state end, function(v) shown.state = v touch() end)
+        function() return shown.state end, function(v) shown.state, shown.back = v, nil touch() end)
     states:SetPoint("TOP", foot, "TOP", 0, -12)
     local move
     move = C.Button(foot, STAGE - 32, 30, nil, "stage", function()
@@ -1193,7 +1688,7 @@ local function createWindow()
     local tabs = C.Segments(page, head, 330, { { "hud", "TAB_HUD" }, { "look", "TAB_LOOK" }, { "more", "TAB_MORE" } },
         function() return shown.page == "share" and "more" or shown.page end, function(name)
             shown.page = name
-            if name ~= "hud" then setOrder(false) end
+            if name == "hud" then showState(shown.part) else setOrder(false) end
             touch()
         end, 32)
     tabs:SetPoint("LEFT", head, "LEFT", 86, 0)
@@ -1228,7 +1723,7 @@ end
 -- what: nil = open or close, "layout" = sort the icons, "welcome", "share".
 local function open(what)
     if not window then createWindow() end
-    shown.moving = false
+    shown.moving, shown.trying = false, false
     if what == "layout" then
         shown.page, shown.order, shown.picked = "hud", true, nil
         if not ICON_PARTS[shown.part] or shown.part == "free" then shown.part = "main" end
@@ -1244,6 +1739,9 @@ local function open(what)
     elseif shown.page == "welcome" then
         shown.page = "hud"
     end
+    -- Never higher than the screen.
+    local room = ns.Num(ns.Call(UIParent.GetHeight, UIParent))
+    if room and room > 0 then window:SetScale(math.min(1, (room - 20) / HEIGHT)) end
     window:Show()
     refreshNow()
 end
@@ -1255,6 +1753,14 @@ end
 ns.Listen("OPTIONS_REFRESH", follow)
 ns.Listen("LAYOUT_DONE", follow)
 ns.Listen("COMBAT", follow)
+ns.Listen("TEST", function(on)
+    if on or not shown.trying then return end
+    shown.trying = false
+    if window and not window:IsShown() and not ns.InCombat() then
+        window:Show()
+        refreshNow()
+    end
+end)
 -- "Move with the mouse" closes the window: it comes back once the player is
 -- done, where it was.
 ns.Listen("LOCK", function(locked)

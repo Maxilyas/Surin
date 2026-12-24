@@ -84,6 +84,19 @@ local function timeLeft(list, wanted)
     return best
 end
 
+-- Charges left on the poison, when they are few: it wears off with them, long
+-- before its time. Only for who asked.
+local LOW_CHARGES = 20
+local function fewCharges(list)
+    if not ns.db.poisonCharges then return nil end
+    for _, entry in ipairs(list) do
+        if (entry.kind == "poison" or entry.kind == "both") and entry.charges and entry.charges > 0 and entry.charges <= LOW_CHARGES then
+            return entry.charges
+        end
+    end
+    return nil
+end
+
 ---------------------------------------------------------------------------
 -- What could go on it. ns.db.coatingMemory[hand] = { poison = kind, stone =
 -- enchantment }: what the player last put there or chose, offered again.
@@ -158,10 +171,16 @@ local function choices(kind, subclass)
 end
 
 -- The one to offer on that hand: the usual one, else the first carried. Then
--- the next one, when there is a choice, and everything there is.
-local function pick(kind, hand, subclass)
+-- the next one, when there is a choice, and everything there is. lasting: only
+-- the poisons that leave something on the target.
+local function pick(kind, hand, subclass, lasting)
     local list, usual = choices(kind, subclass), memoryOf(hand)[kind]
+    if lasting then
+        for i = #list, 1, -1 do if ns.FLEETING_POISONS[list[i].value] then table.remove(list, i) end end
+    end
     local at = 1
+    -- Nothing learnt yet: Instant on the main hand, Deadly on the other one.
+    if kind == "poison" and hand == 17 and usual == nil then usual = "deadly" end
     for i, choice in ipairs(list) do if choice.value == usual then at = i end end
     return list[at] and list[at].item, #list > 1 and list[at % #list + 1] or nil, list
 end
@@ -221,7 +240,7 @@ local function paint(mark, want)
         mark.label:SetText(L.TRINKET_MARK)
         mark.icon:SetVertexColor(1, 1, 1)
     else
-        mark.label:SetText(mark.slot == 16 and L.MH or L.OH)
+        mark.label:SetText((mark.slot == 16 and L.MH or L.OH) .. (want.charges and " " .. want.charges or ""))
         if want.low then mark.icon:SetVertexColor(1, 0.9, 0.6) else mark.icon:SetVertexColor(1, 0.72, 0.70) end
     end
     paintEdge(mark)
@@ -682,16 +701,22 @@ local function missing()
     if ns.state.combat then return wanted end
     local level = Num(Call(UnitLevel, "player")) or 0
     local stones = wantedHere(ns.db.stones)
+    local fleeting, last = ns.WatchPoison(), nil           -- nothing lasting on any weapon, as far as is known
     for _, hand in ipairs(ns.db.modules.poisons and HANDS or {}) do
         local subclass = weaponType(hand)
         local list = subclass and coatings(hand)
         if list then
             learn(hand, list)
             local poison, stone = timeLeft(list, "poison"), timeLeft(list, "stone")
-            if level >= MIN_LEVEL and (not poison or (poison ~= true and poison < LOW_MS)) then
+            for _, entry in ipairs(list) do
+                if entry.kind ~= "stone" and not (entry.id and ns.FLEETING_POISONS[ns.POISON_OF[entry.id] or ""]) then fleeting = false end
+            end
+            last = hand
+            local charges = fewCharges(list)
+            if level >= MIN_LEVEL and (not poison or (poison ~= true and poison < LOW_MS) or charges) then
                 local item, following, list = pick("poison", hand)
                 wanted.poison[hand] = { picture = ns.PoisonPicture(hand), item = item, next = following, choices = list,
-                    low = poison ~= nil }
+                    low = poison ~= nil, charges = charges }
             end
             if stones and (not stone or (stone ~= true and stone < LOW_MS)) then
                 local item, following, all = pick("stone", hand, subclass)
@@ -699,6 +724,14 @@ local function missing()
                     wanted.stone[hand] = { picture = itemPicture(item), item = item, next = following, choices = all, low = stone ~= nil }
                 end
             end
+        end
+    end
+    -- Mutilate wants a lasting poison on the target: on the off hand, if there
+    -- is one to put.
+    if fleeting and last and level >= MIN_LEVEL then
+        local item, following, all = pick("poison", last, nil, true)
+        if item then
+            wanted.poison[last] = { picture = itemPicture(item), item = item, next = following, choices = all }
         end
     end
     -- Never where the HUD cannot be seen: this one takes the mouse.
@@ -725,7 +758,12 @@ function update()
     if not reminders.frame then return end
     local moving = not ns.db.locked and not ns.InCombat() and not ns.state.combat
     if moving and ns.Edit.IsDragging() then return end
-    local wanted = moving and examples() or missing()
+    local wanted
+    if ns.demo then
+        wanted = ns.demo.phase == "rest" and examples() or { poison = {}, stone = {}, trinket = {} }
+    else
+        wanted = moving and examples() or missing()
+    end
     local shown = {}
     for _, kind in ipairs(ns.ReminderOrder()) do
         for _, slot in ipairs(SLOTS_OF[kind]) do
@@ -780,6 +818,7 @@ ns.Listen("INIT", function()
 end)
 -- Before Edit.lua, which puts its handle on top of the block.
 ns.Listen("LOCK", reminders.Update)
+ns.Listen("TEST", reminders.Update)
 
 -- At the saved place; never moved: left of the HUD, level with the energy bar.
 function reminders:Place(_, anchor)

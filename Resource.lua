@@ -35,6 +35,33 @@ local function getCapCurve(threshold)
     return capCurve
 end
 
+-- 1 when the energy is almost empty, else 0: the comparison is the game's, and
+-- the answer may be a hidden value. nil when it cannot be told.
+local LOW_SHARE = 0.16           -- 15 energy out of 100, 16 out of 110
+local lowCurve
+function ns.EnergyLowAlpha()
+    if ns.demo then return ns.demo.energy / ns.demo.most < LOW_SHARE and 1 or 0 end
+    if lowCurve == nil then
+        lowCurve = false
+        if C_CurveUtil and C_CurveUtil.CreateCurve and UnitPowerPercent then
+            local ok, curve = pcall(C_CurveUtil.CreateCurve)
+            if ok and curve and pcall(function()
+                if Enum and Enum.LuaCurveType and Enum.LuaCurveType.Step ~= nil then curve:SetType(Enum.LuaCurveType.Step) end
+                curve:AddPoint(0, 1)
+                curve:AddPoint(LOW_SHARE, 0)
+                curve:AddPoint(1, 0)
+            end) then lowCurve = curve end
+        end
+    end
+    if lowCurve then
+        local ok, alpha = pcall(UnitPowerPercent, "player", ENERGY, false, lowCurve)
+        if ok and ns.Present(alpha) then return alpha end
+    end
+    local current, most = Num(UnitPower("player", ENERGY)), Num(UnitPowerMax("player", ENERGY))
+    if current and most and most > 0 then return current / most < LOW_SHARE and 1 or 0 end
+    return nil
+end
+
 -- Opacity of the light at the tip of the bar: none when the bar is empty or
 -- full, where it would stay stuck on the edge. Energy is secret in combat, so
 -- the game does the comparison here too.
@@ -169,9 +196,20 @@ local function gateCapGlow(inCombat)
     end
 end
 
+-- The energy of a fight that does not exist (Demo.lua): plain numbers.
+local function drawDemo(f, demo)
+    local share = demo.energy / demo.most
+    f.bar:SetMinMaxValues(0, demo.most)
+    f.bar:SetValue(demo.energy)
+    if energy.showText then f.text:SetFormattedText("%d", math.floor(demo.energy)) end
+    f.spark.mount:SetAlpha(share > 0 and share < 1 and 1 or 0)
+    setCapAlpha(f, capGlowWanted() and share >= (ns.db.capThreshold or 0.9) and 1 or 0)
+end
+
 local function updateEnergy()
     local f = energy.frame
     if not f or not energy.enabled then return end
+    if ns.demo then return drawDemo(f, ns.demo) end
     local current = UnitPower("player", ENERGY)
     local maxPower = UnitPowerMax("player", ENERGY)
     -- Both calls accept secrets; no arithmetic is done on them here.
@@ -452,9 +490,3 @@ function combo:Place(width)
     return height
 end
 
-ns.Listen("TEST_TICK", function(points)
-    if combo.frame and combo.enabled then
-        ns.state.cp, ns.state.cpReadable = points, true
-        updateCombo()
-    end
-end)

@@ -65,7 +65,7 @@ end
 
 -- Rotation / burst row
 spell("shank", { ids = { 1329283, 1329549 }, cd = 10, row = "main", order = 1, show = "known", range = true,
-    cdMod = function(cd, T) return cd - 0.5 * (T.flashOfSteel or 0) end })
+    cdMod = function(cd, T) return cd - 0.4 * (T.flashOfSteel or 0) end })
 spell("ghostlyStrike", { ids = { 14278 }, cd = 20, row = "main", order = 2, show = "known", range = true })
 spell("deathMark", { ids = { 1316709, 1325756, 1325757, 1325758 }, cd = 10, row = "main", order = 3, show = "known" })
 spell("riposte", { ids = { 14251 }, cd = 6, row = "main", order = 4, show = "known", range = true })
@@ -148,6 +148,9 @@ ns.BIG_COOLDOWNS = { bladeFlurry = true, adrenalineRush = true, coldBlood = true
 
 -- Spells that also appear in the opener set (key -> order there).
 ns.OPENER_EXTRA = { premeditation = 1, distract = 6, sprint = 7 }
+-- The openers that Ghostly Strike allows without stealth: shown after the
+-- utilities during its window.
+ns.WINDOW_OPENERS = { garrote = true, ambush = true }
 
 -- On-use trinkets: one icon per trinket slot, shown while the item worn
 -- there has a "Use:" effect, whatever the item. Keyed by slot ("trinket13",
@@ -163,15 +166,19 @@ ns.TRINKET_SLOTS = {
 -- (best first; battleground-only versions last). group: kinds that share
 -- one cooldown (every potion shares the potion cooldown). label: text key
 -- of the kinds that the options window always lists, carried or not; the
--- others show there with the item's own name while they are carried.
+-- others show there with the item's own name while they are carried. show
+-- "off": only once the player ticks it. locks: seconds during which using
+-- one blocks the other kinds that have it (client tables: item category 1153).
 ns.CONSUMABLES = {
     { key = "healingPotion", order = 3, group = "potion", label = "HEALING_POTION",
         ids = { 13446, 3928, 1710, 929, 858, 118, 18839, 17348, 17349 } },
-    { key = "healthstone", order = 4, group = "healthstone", label = "HEALTHSTONE",
+    { key = "healthstone", order = 4, group = "healthstone", label = "HEALTHSTONE", locks = 120,
         ids = { 19013, 19012, 9421, 19011, 19010, 5510, 19009, 19008, 5509, 19007, 19006, 5511, 19005, 19004, 5512 } },
     { key = "bandage", order = 5, group = "bandage", label = "BANDAGE",
         ids = { 14530, 14529, 8545, 8544, 6451, 6450, 3531, 3530, 2581, 1251, 19307, 19066, 19067, 19068 } },
-    { key = "thistleTea", order = 6, group = "thistleTea", label = "THISTLE_TEA", ids = { 7676 } },
+    { key = "thistleTea", order = 6, group = "thistleTea", label = "THISTLE_TEA", ids = { 7676 }, locks = 120 },
+    { key = "attackPotion", order = 11, group = "potion", label = "ATTACK_POTION", show = "off",
+        ids = { 250943, 250942, 250941, 250940, 250939, 250938 } },          -- Frenzy, Major to Minor
     { key = "freeAction", order = 7, group = "potion", ids = { 5634 } },
     { key = "invulnerability", order = 8, group = "potion", ids = { 3387 } },
     { key = "swiftness", order = 9, group = "potion", ids = { 2459 } },
@@ -252,9 +259,9 @@ aura("snd", { unit = "player", ids = { 5171, 6774 }, cast = "sliceAndDice", fini
     dur = function(cp, T) return (6 + 3 * cp) * (1 + 0.15 * (T.improvedSliceAndDice or 0)) end })
 aura("venom", { unit = "player", ids = { 1310703 }, cast = "shank", tile = 2, dur = 6, icon = 1329328, talent = "venom" })
 aura("rupture", { unit = "target", ids = { 1943, 8639, 8640, 11273, 11274, 11275 }, cast = "rupture", finisher = true, tile = 3,
-    dur = function(cp, T) return 6 + 2 * cp + 4 * (T.bloodSplatter or 0) end })
+    dur = function(cp, T) return 6 + 2 * cp + 6 * (T.bloodSplatter or 0) end })
 aura("garrote", { unit = "target", ids = { 703, 8631, 8632, 8633, 11289, 11290 }, cast = "garrote", tile = 4,
-    dur = function(_, T) return 18 + 6 * (T.bloodSplatter or 0) end })
+    dur = function(_, T) return 18 + 9 * (T.bloodSplatter or 0) end })
 aura("hemorrhage", { unit = "target", ids = { 16511 }, cast = "hemorrhage", tile = 5, dur = 15 })
 aura("deathMark", { unit = "target", ids = { 1316709, 1325756, 1325757, 1325758 }, cast = "deathMark", finisher = true, tile = 6, dur = 6 })
 aura("exposeArmor", { unit = "target", ids = { 8647, 8649, 8650, 11197, 11198 }, cast = "exposeArmor", finisher = true, tile = 7, dur = 30 })
@@ -287,7 +294,8 @@ aura("cheapShot", { unit = "target", ids = { 1833 }, cast = "cheapShot", dur = 4
 aura("gouge", { unit = "target", ids = { 1776, 1777, 8629, 11285, 11286 }, cast = "gouge", flow = "cc",
     dur = function(_, T) return 4 + 0.5 * (T.improvedGouge or 0) end })
 aura("blind", { unit = "target", ids = { 2094 }, cast = "blind", dur = 10, flow = "cc" })
-aura("sap", { unit = "target", ids = { 6770, 2070, 11297 }, cast = "sap", dur = 45, flow = "cc" })
+local SAP = { [6770] = 25, [2070] = 35, [11297] = 45 }
+aura("sap", { unit = "target", ids = { 6770, 2070, 11297 }, cast = "sap", flow = "cc", dur = function(_, _, id) return SAP[id] or 45 end })
 aura("kickSilence", { unit = "target", ids = { 18425 }, flow = "cc" })
 aura("riposteDisarm", { unit = "target", ids = { 14251 }, cast = "riposte", dur = 6, flow = "cc" })
 
@@ -352,12 +360,20 @@ ns.BUILDS = {
         tiles = { snd = true, garrote = true, venom = "venom", rupture = "bleed", hemorrhage = "hemo" } },
 }
 
+-- Mutilate hits half as hard again on a poisoned target: asked for, the poison
+-- on the target is watched like an effect to maintain.
+function ns.WatchPoison()
+    return ns.db.glow.mutilatePoison and ns.KnownSpell("mutilate") ~= nil
+end
+-- Poisons that leave nothing on the target.
+ns.FLEETING_POISONS = { instant = true }
+
 -- Conditional tile rules used above.
 ns.TILE_RULES = {
     venom = function(T) return has(T, "venom") end,
     hemo = function(T) return has(T, "hemorrhage") end,
     -- Only with a poison that leaves something on the target.
-    poison = function() return ns.poisonLasts ~= false end,
+    poison = function() return ns.poisonLasts ~= false or ns.WatchPoison() end,
     -- Rupture is worth maintaining with Blood Splatter or Serrated Blades,
     -- unless Flawless Execution makes Eviscerate the better spender.
     bleed = function(T) return (has(T, "bloodSplatter") or has(T, "serratedBlades")) and not has(T, "flawlessExecution") end,

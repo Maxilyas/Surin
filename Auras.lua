@@ -242,12 +242,12 @@ local function addSlot(box, key, def, size)
     return native.slots[key]
 end
 
-local function addGroup(box, flow, unit, size)
+local function addGroup(box, flow, unit, size, name)
     local filter = unit == "player" and "HELPFUL|PLAYER" or "HARMFUL|PLAYER"
     local extra = (flow == "buffs") and ns.ParseIDs(ns.db.customBuffs) or nil
     local candidate = { includeSpellIDs = idMap(flowIDs(flow), extra) }
-    if unit == "target" then candidate.isFromPlayerOrPlayerPet = true end
-    local group = { box = box, key = "surin_" .. flow, parts = {}, size = size }
+    if unit ~= "player" then candidate.isFromPlayerOrPlayerPet = true end
+    local group = { box = box, key = "surin_" .. (name or flow), parts = {}, size = size }
     local ok, err = pcall(box.AddAuraGroup, box, group.key, filter, {
         maxFrameCount = 8,
         candidateFilters = candidate,
@@ -262,7 +262,7 @@ local function addGroup(box, flow, unit, size)
         note("group " .. flow, err)
         return nil
     end
-    native.groups[flow] = group
+    native.groups[name or flow] = group
     return group
 end
 
@@ -305,6 +305,38 @@ local function ensureNative()
     return native.ok
 end
 
+-- The player's controls on the focus, over the left end of `host`. Returns true
+-- when the game draws them.
+function ns.FocusControls(host, size, on)
+    local group = native.groups.focus
+    if on and not group and mode == "native" and native.ok and not native.noFocus then
+        if not canTouchNative() then
+            native.stale = true
+            return false
+        end
+        local box = newBox("focusFlow", "focus")
+        group = box and addGroup(box, "cc", "focus", size, "focus")
+        if not group then
+            native.noFocus = true
+            return false
+        end
+        enableBox("focusFlow")
+    end
+    if not group then return false end
+    local live = on and mode == "native" or false
+    Method(group.box, "SetAuraGroupEnabled", group.key, live)
+    if not live then return false end
+    if group.size ~= size then
+        group.size = size
+        Method(group.box, "SetAuraGroupLayout", group.key, { elementWidth = size, elementHeight = size, elementSpacing = 3 })
+    end
+    for _, entry in ipairs(group.parts) do resizeNative(entry.button, entry.parts, size) end
+    Method(group.box, "ClearAllPoints")
+    Method(group.box, "SetPoint", "TOPLEFT", host, "TOPLEFT", 2, 0)
+    Method(group.box, "UpdateAllAuras")
+    return true
+end
+
 local function setNativeVisible(visible)
     for _, box in pairs(native.boxes) do
         Method(box, "SetAlpha", visible and 1 or 0)
@@ -317,6 +349,7 @@ local function refreshTargetBoxes()
     if mode ~= "native" then return end
     Method(native.boxes.targetSlots, "UpdateAllAuras")
     Method(native.boxes.targetFlow, "UpdateAllAuras")
+    Method(native.boxes.focusFlow, "UpdateAllAuras")
     targetDirty = false
     lastRefresh = GetTime()
 end
@@ -325,7 +358,7 @@ end
 -- Tiles (placeholders + model visuals)
 ---------------------------------------------------------------------------
 local function usesModel(key)
-    return ns.testing or mode == "model" or native.slots[key] == nil
+    return ns.demo or mode == "model" or native.slots[key] == nil
 end
 
 local function formatLeft(text, left)
@@ -348,7 +381,7 @@ local EXPIRING = 3
 local function aboutToExpire(tile)
     local key, def, state = tile.key, tile.def, ns.state
     if not (def.finisher and ns.TILE_MAINTAIN[key] and ns.db.glow.expiring) then return false end
-    if ns.testing or not state.combat then return false end
+    if not state.combat then return false end
     if def.unit == "target" and not state.hostile then return false end
     if state.cpReadable and state.cp < 1 then return false end
     local left = ns.TimerLeft(key)
@@ -381,8 +414,10 @@ local function updateTile(tile)
     -- native button (opaque, on top) hides it while the effect is up.
     local state = ns.state
     local alert = false
-    if left <= 0 and ns.db.glow.missing and ns.TILE_MAINTAIN[key] and state.combat and not ns.testing then
+    if left <= 0 and ns.db.glow.missing and ns.TILE_MAINTAIN[key] and state.combat then
         alert = (tile.def.unit == "player") or state.hostile
+    elseif key == "poison" and ns.WatchPoison() and (ns.demo or not model) and state.combat and state.hostile then
+        alert = true
     end
 
     if left > 0 then
@@ -522,7 +557,7 @@ local flowKeys = { buffs = {}, cc = {} }
 local function updateFlowModel()
     local f = flowModule.frame
     if not f or not flowModule.enabled then return end
-    local useModel = ns.testing or mode == "model"
+    local useModel = ns.demo or mode == "model"
     local size = ns.db.sizes.buffs
     for flow, icons in pairs(flowIcons) do
         local used = 0
@@ -582,9 +617,10 @@ function flowModule:Place(width)
     table.sort(flowKeys.buffs)
     table.sort(flowKeys.cc)
 
-    for flow, group in pairs(native.groups) do
-        local live = self.enabled and mode == "native"
-        Method(group.box, "SetAuraGroupEnabled", group.key, live and true or false)
+    for _, flow in ipairs({ "buffs", "cc" }) do
+        local group = native.groups[flow]
+        local live = group and self.enabled and mode == "native"
+        if group then Method(group.box, "SetAuraGroupEnabled", group.key, live and true or false) end
         if live then
             if group.size ~= size then
                 group.size = size
@@ -657,7 +693,9 @@ ns.Listen("INIT", function()
     flowModule.frame = CreateFrame("Frame", nil, ns.root)
 
     ns.OnUnit("UNIT_AURA", "target", function() targetDirty = true end)
+    ns.OnUnit("UNIT_AURA", "focus", function() targetDirty = true end)
     ns.Listen("TARGET", refreshTargetBoxes)
+    ns.Listen("FOCUS", refreshTargetBoxes)
     ns.Listen("COMBAT", function(inCombat)
         refreshTargetBoxes()
         if mode == "native" then
@@ -684,20 +722,6 @@ ns.Listen("INIT", function()
             for _, tile in ipairs(tilesModule.shown) do updateTile(tile) end
         end
         updateFlowModel()
-    end)
-
-    -- Preview: every tile and a few buffs with running timers.
-    ns.Listen("TEST", function(on)
-        local now = GetTime()
-        local durations = { snd = 21, venom = 6, rupture = 16, garrote = 18, hemorrhage = 15, deathMark = 6,
-            exposeArmor = 30, bladeFlurry = 15, adrenalineRush = 15, kidneyShot = 5, ghostly = 7 }
-        for key, duration in pairs(durations) do
-            if on then
-                ns.timers[key] = { start = now - duration * 0.25, dur = duration }
-            else
-                ns.timers[key] = nil
-            end
-        end
     end)
 end)
 

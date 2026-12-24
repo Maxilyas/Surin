@@ -221,7 +221,7 @@ end
 function impl:SetColorTexture(r, g, b, a) assert(type(r) == "number" and type(g) == "number" and type(b) == "number", "SetColorTexture rgb") end
 function impl:SetVertexColor(r, g, b, a) assert(r ~= nil and g ~= nil and b ~= nil, "SetVertexColor rgb") end
 function impl:SetTextColor(r, g, b, a) assert(type(r) == "number" and type(g) == "number" and type(b) == "number", "SetTextColor rgb") end
-function impl:SetStatusBarColor(r, g, b, a) assert(type(r) == "number" and type(g) == "number" and type(b) == "number", "SetStatusBarColor rgb") end
+function impl:SetStatusBarColor(r, g, b, a) assert(type(r) == "number" and type(g) == "number" and type(b) == "number", "SetStatusBarColor rgb") self.__barcolor = { r, g, b, a or 1 } end
 function impl:StartMoving() assert(not M.combat, "StartMoving in combat") self.__moving = true end
 function impl:StopMovingOrSizing()
     if self.__moving then
@@ -335,7 +335,7 @@ local function newAuraContainer(parent)
     function box:SetAuraGroupEnabled(key, enabled) assert(self.groups[key]) assert(type(enabled) == "boolean") end
     function box:SetAuraGroupLayout(key, layout) assert(self.groups[key] and type(layout) == "table") end
     function box:SetAuraGroupCandidateFilters(key, c) assert(self.groups[key]) validateFilters(c) end
-    function box:SetUnit(unit) assert(unit == "player" or unit == "target") self.unit = unit end
+    function box:SetUnit(unit) assert(unit == "player" or unit == "target" or unit == "focus") self.unit = unit end
     function box:SetEnabled(e) self.enabled = e end
     function box:UpdateAllAuras() M.log[#M.log + 1] = "aura.UpdateAllAuras" end
     return box
@@ -472,13 +472,33 @@ function InCombatLockdown() return M.combat end
 function UnitAffectingCombat() return M.combat end
 function UnitClass() return "Rogue", M.player.class, 4 end
 function UnitLevel() return M.player.level end
-function UnitExists(unit) return unit == "player" or (unit == "target" and M.target ~= nil) end
-function UnitCanAttack(_, unit) return unit == "target" and M.target ~= nil and M.target.hostile or false end
-function UnitIsDeadOrGhost() return M.player.dead or false end
+function UnitExists(unit) return unit == "player" or (unit == "target" and M.target ~= nil) or (unit == "focus" and M.focus ~= nil) or (unit == "party1" and M.grouped == true) end
+-- M.target, M.focus = { hostile, guid, cast, player, name, dead }; M.hideNames: the game keeps the names.
+local function unitOf(unit) if unit == "target" then return M.target elseif unit == "focus" then return M.focus end end
+function UnitName(unit)
+    local u = unitOf(unit)
+    if not u then return nil end
+    local name = u.name or "Nobody"
+    return M.hideNames and M.secret(name) or name, nil
+end
+function SetPortraitTexture(texture, unit) texture.__portrait = unit end
+function UnitIsPlayer(unit) local u = unitOf(unit) return unit == "player" or (u ~= nil and u.player == true) end
+-- M.threat = { status, percent }; M.hideThreat: the game keeps the percentage (true) or everything ("all").
+function UnitThreatSituation() local t = M.threat return t and (M.hideThreat == "all" and M.secret(t[1]) or t[1]) or nil end
+function UnitDetailedThreatSituation()
+    local t = M.threat
+    if not t then return nil end
+    local all = M.hideThreat == "all"
+    return t[1] >= 2, all and M.secret(t[1]) or t[1], M.hideThreat and M.secret(t[2]) or t[2], t[2], 1000
+end
+function IsInRaid() return false end
+function UnitCanAttack(_, unit) local u = unitOf(unit) return u ~= nil and u.hostile or false end
+function UnitIsDeadOrGhost(unit) local u = unitOf(unit) return M.player.dead or u ~= nil and u.dead or false end
 function UnitGUID(unit)
-    if unit == "target" and M.target then
-        if M.instance then return M.secret(M.target.guid) end
-        return M.target.guid
+    local u = unitOf(unit)
+    if u then
+        if M.instance then return M.secret(u.guid) end
+        return u.guid
     end
     return "Player-1"
 end
@@ -509,13 +529,14 @@ function GetWeaponEnchantInfo()
     return M.player.poisons[1], 1500000, 0, 7, M.player.poisons[2], 100000, 0, 7
 end
 function UnitCastingInfo(unit)
-    local t = unit == "target" and M.target
+    local t = unitOf(unit)
     if not t or not t.cast then return nil end
     return S("Fireball"), S("Fireball"), S(135812), S(M.time * 1000 - 500), S(M.time * 1000 + 2000), false, S("guid"), S(t.cast == "protected"), S(133)
 end
 function UnitChannelInfo() return nil end
 function UnitCastingDuration(unit)
-    if unit == "target" and M.target and M.target.cast then return { __duration = true } end
+    local t = unitOf(unit)
+    if t and t.cast then return { __duration = true } end
 end
 function UnitChannelDuration() end
 

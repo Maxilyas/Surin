@@ -36,6 +36,11 @@ end
 -- Returns "ready" | "cooling" | "hold", plus readable start / duration.
 local function cooldownState(key, id, def)
     local now = GetTime()
+    if ns.demo then                                      -- a fight that does not exist: Demo.lua
+        local at, length = ns.demo.used[key], modelLength(def)
+        if at and length and now < at + length then return "cooling", at, length end
+        return "ready"
+    end
     local cast = castAt[key]
     local length = modelLength(def)
     local justCast = cast and length and (now - cast) < 0.4
@@ -99,8 +104,17 @@ local function readItemCooldown(item)
 end
 ns.ReadItemCooldown = readItemCooldown
 
+-- A kind of item that blocks others for a while (def.locks): the last use of
+-- one of them, whichever.
+local lockedBy
+
 local function itemState(item)
     local now = GetTime()
+    if ns.demo then
+        local at = ns.demo.used[item.key]
+        if at then return "cooling", at, 120 end
+        return "ready"
+    end
     local use = groupUse[item.group]
     local cast = use and use.at
     -- A trinket's use only counts for the trinket worn then (not after a swap).
@@ -119,6 +133,8 @@ local function itemState(item)
     end
     local length = lengths[item.itemID] or (use and lengths[use.itemID])
     if cast and length and now < cast + length then return "cooling", cast, length end
+    local locks = item.def and item.def.locks
+    if locks and lockedBy and lockedBy.key ~= item.key and now < lockedBy.at + locks then return "cooling", lockedBy.at, locks end
     if cast and not length and ns.state.combat then
         -- Used in this fight, length still unknown: cooling until the game
         -- shows the real value again.
@@ -140,6 +156,30 @@ local function setItemTexture(icon, item)
     icon.iconTexture = nil
     local texture = itemTexture(item)
     if texture and pcall(icon.icon.SetTexture, icon.icon, texture) then icon.iconTexture = texture end
+end
+
+-- Thistle Tea when the energy is almost empty. The energy is hidden in combat:
+-- the game compares it itself and gives the opacity of the halo, which is why
+-- it is steady and not the usual pulsing highlight.
+local function updateTea(icon, cdState, look)
+    local state, halo = ns.state, icon.teaHalo
+    local alpha = nil
+    if ns.db.glow.tea and cdState == "ready" and look == "ready" and state.combat and state.hostile then alpha = ns.EnergyLowAlpha() end
+    if alpha == nil then
+        if halo then halo:Hide() end
+        return
+    end
+    if not halo then
+        halo = CreateFrame("Frame", nil, icon.over)
+        halo:SetAllPoints(icon)
+        halo:SetFrameLevel(icon.over:GetFrameLevel() + 2)
+        halo.halo = UI.Halo(halo, icon)
+        icon.teaHalo = halo
+    end
+    halo.halo:Layout(UI.HaloSize(icon.iconSize or 32))
+    halo.halo:Paint(UI.HighlightColor())
+    if not pcall(halo.SetAlpha, halo, alpha) then halo:SetAlpha(0) end
+    halo:Show()
 end
 
 local function updateItem(icon, force)
@@ -186,6 +226,7 @@ local function updateItem(icon, force)
         icon:SetBorderColor(0, 0, 0, 1)
     end
     icon:SetGlow(false)
+    if icon.key == "thistleTea" then updateTea(icon, cdState, look) end
 end
 
 -- Is this spell off cooldown right now? (used by the alerts)
@@ -195,13 +236,22 @@ function ns.SpellReady(key)
     return cooldownState(key, id, ns.SPELLS[key]) == "ready"
 end
 
+-- Is Kick worth lighting up for the target's cast: ready, and close enough if
+-- the player asked for that. A range that the game hides counts as close.
+function ns.CanInterrupt()
+    if not ns.SpellReady("kick") then return false end
+    if ns.demo or not ns.db.glow.interruptNear or not (C_Spell and C_Spell.IsSpellInRange) then return true end
+    local reach = Call(C_Spell.IsSpellInRange, ns.KnownSpell("kick"), "target")
+    return ns.IsSecret(reach) or reach ~= false
+end
+
 local function feedSweep(icon, id, state, start, duration)
     local cd = icon.cd
     if state ~= "cooling" then
         ns.Method(cd, "Clear")
         return
     end
-    if C_Spell and C_Spell.GetSpellCooldownDuration and cd.SetCooldownFromDurationObject then
+    if not ns.demo and C_Spell and C_Spell.GetSpellCooldownDuration and cd.SetCooldownFromDurationObject then
         local object = Call(C_Spell.GetSpellCooldownDuration, id, true)
         if Present(object) and pcall(cd.SetCooldownFromDurationObject, cd, object) then return end
     end
@@ -214,6 +264,20 @@ end
 -- One icon's state
 ---------------------------------------------------------------------------
 -- look: the icon's state ("ready", "nopower", "range"...).
+-- In a group, is the player about to take the target from whoever holds it (or
+-- has just taken it)? The percentage may be hidden, on a boss for instance:
+-- then only once ahead. False when the game tells nothing.
+local PULL_SOON = 90
+local GARROTE_SOON = 4           -- seconds: time for Ghostly Strike, then Garrote
+local function pullingSoon()
+    if Bool(Call(UnitExists, "party1")) ~= true and not (IsInRaid and Bool(Call(IsInRaid)) == true) then return false end
+    if Bool(Call(UnitIsPlayer, "target")) == true then return false end
+    local _, status, percent = Call(UnitDetailedThreatSituation, "player", "target")
+    if status == nil and percent == nil then status = Call(UnitThreatSituation, "player", "target") end
+    status, percent = Num(status), Num(percent)
+    return (status ~= nil and status >= 1) or (percent ~= nil and percent >= PULL_SOON)
+end
+
 local function glowFor(key, cdState, usable, look)
     local db, state = ns.db, ns.state
     local glow = db.glow
@@ -223,6 +287,14 @@ local function glowFor(key, cdState, usable, look)
         return glow.shank and look == "ready" and state.combat and state.hostile and not state.stealth
     elseif key == "riposte" then
         return glow.riposte and usable == true and state.hostile, 1, 0.16, 0.12
+    elseif key == "coldBlood" then
+        return glow.coldBlood and state.combat and state.hostile and not state.stealth and ns.TimerLeft("coldBlood") <= 0
+            and state.cpReadable and state.cp >= ns.FinisherAt()
+    elseif key == "ghostlyStrike" then
+        return glow.garroteSoon and look == "ready" and state.combat and state.hostile and not state.stealth
+            and ns.KnownSpell("garrote") ~= nil and ns.TimerLeft("ghostly") <= 0 and ns.TimerLeft("garrote") <= GARROTE_SOON
+    elseif key == "feint" then
+        return glow.feint and look == "ready" and state.combat and state.hostile and pullingSoon(), 1, 0.24, 0.18
     elseif key == "deathMark" then
         return glow.finisher and state.hostile and state.cpReadable and state.cp >= ns.FinisherAt()
     elseif key == "garrote" or key == "ambush" then
@@ -289,6 +361,28 @@ local function updateInterrupt(icon, on)
     halo:Show()
 end
 
+-- How long the next one would last on this player, in the corner (Pvp.lua). Not
+-- over the time left before it can be used at all.
+local function updateShorter(icon, key, cdState)
+    local text, r, g, b, fading = nil, nil, nil, nil, nil
+    if cdState ~= "cooling" or not ns.db.countdownNumbers then text, r, g, b, fading = ns.ShorterNext(key) end
+    local mark = icon.shorterText
+    if not text then
+        if mark then mark:Hide() end
+        return
+    end
+    if not mark then
+        mark = UI.Text(icon.over, 10)
+        mark:SetPoint("BOTTOMLEFT", icon, "BOTTOMLEFT", 2, 2)
+        icon.shorterText = mark
+    end
+    UI.SetFont(mark, math.max(8, math.floor((icon.iconSize or 32) * 0.40)))
+    mark:SetText(text)
+    mark:SetTextColor(r, g, b)
+    mark:SetAlpha(fading and 0.45 or 1)
+    mark:Show()
+end
+
 local function updateIcon(icon, force)
     if icon.item then return updateItem(icon, force) end
     local key, id, def = icon.key, icon.spellID, icon.def
@@ -300,7 +394,9 @@ local function updateIcon(icon, force)
     end
 
     local usable, noPower
-    if C_Spell and C_Spell.IsSpellUsable then
+    if ns.demo then
+        usable = key ~= "riposte" or ns.demo.parried == true
+    elseif C_Spell and C_Spell.IsSpellUsable then
         local u, n = Call(C_Spell.IsSpellUsable, id)
         usable, noPower = Bool(u), Bool(n)
     end
@@ -314,7 +410,7 @@ local function updateIcon(icon, force)
         look = "nopower"
     elseif usable == false then
         look = "unusable"
-    elseif def and def.range and ns.state.hostile and C_Spell and C_Spell.IsSpellInRange then
+    elseif def and def.range and ns.state.hostile and not ns.demo and C_Spell and C_Spell.IsSpellInRange then
         local inRange = Call(C_Spell.IsSpellInRange, id, "target")
         if not ns.IsSecret(inRange) and inRange == false then look = "range" end
     end
@@ -331,9 +427,10 @@ local function updateIcon(icon, force)
 
     if key == "kick" then
         local state = ns.state
-        updateInterrupt(icon, ns.db.glow.interrupt and cdState == "ready" and state.targetCasting and state.hostile)
+        updateInterrupt(icon, ns.db.glow.interrupt and state.targetCasting and state.hostile and ns.CanInterrupt())
     end
     if ns.BIG_COOLDOWNS[key] then updateForgotten(icon, key, cdState) end
+    if ns.CONTROLS[key] then updateShorter(icon, key, cdState) end
     local on, gr, gg, gb = glowFor(key, cdState, usable, look)
     if on then
         icon:SetGlow(true, gr, gg, gb)
@@ -343,7 +440,6 @@ local function updateIcon(icon, force)
 end
 
 local function updateAll(force)
-    if ns.testing then return end
     for _, row in pairs(rows) do
         if row.enabled then
             local set = row.sets[row.activeSet]
@@ -401,6 +497,8 @@ local function buildSet(row, rowName, setName)
         if home == rowName and ns.SpellShown(key) then
             entries[#entries + 1] = { itemID = key, key = key, id = ns.KnownSpell(key), def = def, place = place,
                 order = (place and place.order) or def.order }
+        elseif setName == "window" and home == "opener" and ns.WINDOW_OPENERS[key] and ns.SpellShown(key) then
+            entries[#entries + 1] = { itemID = key, key = key, id = ns.KnownSpell(key), def = def, place = place, order = 1000 + def.order }
         elseif setName == "opener" and ns.OPENER_EXTRA[key] and home ~= "opener" and ns.KnownSpell(key)
             and overrides[key] ~= false then
             -- A copy shown with the openers; it can only be reordered there.
@@ -527,6 +625,7 @@ local function makeRow(name, spellRow, free)
         -- Also built while the row is off: the options window draws it.
         self.sets.normal = buildSet(self, spellRow, "normal")
         self.sets.opener = (name == "util") and buildSet(self, "opener", "opener") or nil
+        self.sets.window = (name == "util") and buildSet(self, "util", "window") or nil
         if not self.enabled then
             self.frame:Hide()
             return 0
@@ -575,13 +674,14 @@ local function makeRow(name, spellRow, free)
         self.frame:SetPoint(self.toLeft and "TOPRIGHT" or "TOPLEFT", ns.root, "TOP", x, y)
     end
 
-    -- The utility row shows the openers while stealthed, or while Ghostly
-    -- Strike's "next Garrote / Ambush needs no stealth" window is open.
+    -- The utility row shows the openers while stealthed. While Ghostly Strike's
+    -- "next Garrote / Ambush needs no stealth" window is open, these two come
+    -- after the utilities: Kick and the others stay at hand.
     function row:PickSet()
         if not self.enabled or not self.sets.opener then return end
         local want = "normal"
-        if ns.state.stealth or ns.TimerLeft("ghostly") > 0 then want = "opener" end
-        if #self.sets.opener == 0 then want = "normal" end
+        if ns.state.stealth then want = "opener" elseif ns.TimerLeft("ghostly") > 0 then want = "window" end
+        if #(self.sets[want] or {}) == 0 then want = "normal" end
         if want ~= self.activeSet then showSet(self, want) end
     end
     return row
@@ -612,6 +712,7 @@ ns.Listen("INIT", function()
         local item = itemKey and ns.items[itemKey]
         if item then
             groupUse[item.group] = { at = GetTime(), itemID = item.itemID }
+            if item.def and item.def.locks then lockedBy = { at = GetTime(), key = item.key } end
             updateAll(true)
         elseif not ns.SPELL_BY_ID[id] then
             castAt["custom" .. id] = GetTime()
@@ -647,23 +748,9 @@ ns.Listen("INIT", function()
         updateAll(false)
     end)
 
-    -- Preview: a few icons cooling.
-    ns.Listen("TEST", function(on)
-        local now = GetTime()
-        for _, row in pairs(rows) do
-            local set = row.sets[row.activeSet]
-            if set and row.enabled then
-                for i, icon in ipairs(set) do
-                    if on and i % 2 == 0 then
-                        castAt[icon.key] = nil
-                        icon:SetCooldownNumbers(now - i, 6 + i * 4)
-                        icon:SetLook("cooling")
-                    elseif not on then
-                        updateIcon(icon, true)
-                    end
-                end
-            end
-        end
+    ns.Listen("TEST", function()
+        rows.util:PickSet()
+        updateAll(true)
     end)
 end)
 

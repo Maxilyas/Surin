@@ -27,12 +27,22 @@ for scenario in combatVenom subDeathMark asnMutilate lowLevel noNative instance 
 done
 run "behaviour (native auras)" "$T/behaviour.lua" "$T" "$A" native
 run "behaviour (estimated timers)" "$T/behaviour.lua" "$T" "$A" model
+run "alerts to ask for" "$T/alerts.lua" "$T" "$A"
+run "PvP block (native auras)" "$T/pvp.lua" "$T" "$A" native
+run "PvP block (estimated timers)" "$T/pvp.lua" "$T" "$A" model
+run "trial of the HUD (native auras)" "$T/demo.lua" "$T" "$A" native
+run "trial of the HUD (estimated timers)" "$T/demo.lua" "$T" "$A" model
+run "Kick within reach" "$T/kick.lua" "$T" "$A"
 run "login in combat" "$T/combatlogin.lua" "$T" "$A"
 run "aura fallback" "$T/fallback.lua" "$T" "$A"
 run "edit mode, key labels, costs" "$T/edit.lua" "$T" "$A"
 run "key labels (game buttons)" "$T/keys.lua" "$T" "$A" buttons
 run "key labels (slot numbers)" "$T/keys.lua" "$T" "$A" slots
 run "options window" "$T/options.lua" "$T" "$A"
+for build in combat subtlety mutilate new; do
+    run "pages without scrolling, $build" "$T/pages.lua" "$T" "$A" "$build"
+done
+run "pages without scrolling, subtlety in French" "$T/pages.lua" "$T" "$A" subtlety frFR
 run "level 1 rogue" "$T/newcomer.lua" "$T" "$A"
 run "settings as a text" "$T/share.lua" "$T" "$A"
 run "poisons and stones" "$T/weapons.lua" "$T" "$A"
