@@ -196,15 +196,38 @@ end
 ---------------------------------------------------------------------------
 -- Tooltip helper
 ---------------------------------------------------------------------------
+-- The game's tooltip lets what is under it show through: unreadable over a page
+-- full of text. A plain sheet of ours goes between the two.
+local sheet
+function C.BackTip()
+    if not sheet then
+        sheet = CreateFrame("Frame", nil, UIParent)
+        sheet:SetFrameStrata("FULLSCREEN_DIALOG")
+        local fill = sheet:CreateTexture(nil, "BACKGROUND")
+        fill:SetAllPoints()
+        fill:SetColorTexture(COLORS.well[1], COLORS.well[2], COLORS.well[3], 1)
+        -- The game also hides its tooltip by itself, when what it is about goes.
+        sheet:SetScript("OnUpdate", function(self)
+            if not GameTooltip:IsShown() then self:Hide() end
+        end)
+    end
+    sheet:ClearAllPoints()
+    local ok = pcall(sheet.SetPoint, sheet, "TOPLEFT", GameTooltip, "TOPLEFT", 3, -3)
+        and pcall(sheet.SetPoint, sheet, "BOTTOMRIGHT", GameTooltip, "BOTTOMRIGHT", -3, 3)
+    sheet:SetShown(ok)
+end
+
 function C.Tip(frame, title, line)
     if not GameTooltip or not title then return end
     GameTooltip:SetOwner(frame, "ANCHOR_TOP")
     GameTooltip:SetText(title)
     if line then GameTooltip:AddLine(line, COLORS.soft[1], COLORS.soft[2], COLORS.soft[3], true) end
     GameTooltip:Show()
+    C.BackTip()
 end
 function C.HideTip()
     if GameTooltip then GameTooltip:Hide() end
+    if sheet then sheet:Hide() end
 end
 
 ---------------------------------------------------------------------------
