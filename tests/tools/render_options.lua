@@ -162,9 +162,11 @@ else
         if scene == "page-add" then
             clickPart("main")
             for _, f in ipairs(M.frames) do if rawget(f, "adds") == "main" and f.__shown then M.click(f) M.advance(0.1) break end end
-        elseif scene == "page-over" then
+        elseif scene == "page-over" then       -- the mouse over an icon: its "x"
             clickPart("util")
-            for _, f in ipairs(M.frames) do if rawget(f, "adds") == "util" and f.__shown then M.click(f, "OnEnter") break end end
+            for _, f in ipairs(M.frames) do
+                if rawget(f, "rowName") == "util" and f.entry and f.entry.itemID == "feint" and f.__shown then M.click(f, "OnEnter") break end
+            end
         elseif scene == "page-look" then clickValue("look") else
             for _, f in ipairs(M.frames) do if rawget(f, "opens") == scene:match("%-(%a+)$") then M.click(f) M.advance(0.1) end end
         end
@@ -366,6 +368,14 @@ local function visit(f, level, alpha, clip)
                 out = string.format('{"x":%.2f,"y":%.2f,"w":%.2f,"h":%.2f,"scale":1,"alpha":%.3f,"color":%s,"texture":%s,"coord":[0,1,0,1],"gray":false,"text":null,"size":12,"outline":false,"justify":"CENTER","wrap":false,"clip":null,"fixed":true}',
                     l, b, w * share, h, alpha, json(f.__barcolor or { 1, 1, 1, 1 }), json(tostring(f.__bartex or ""))) }
         end
+    end
+    if f.__kind == "Line" then                   -- both ends from the middle of a frame
+        local l, b, w, h = M.rect(f.__to[2])
+        local x, y, s = l + w / 2, b + h / 2, scaleOf(f.__parent)
+        pieces[#pieces + 1] = { level = level, layer = 4, sub = 0, index = f.__index,
+            out = string.format('{"line":[%.2f,%.2f,%.2f,%.2f,%.2f],"alpha":%.3f,"color":%s,"clip":null}', x + f.__from[3] * s, y + f.__from[4] * s,
+                x + f.__to[3] * s, y + f.__to[4] * s, f.__thick * s, alpha, json(f.__color)) }
+        return
     end
     if isRegion then
         local l, b, w, h = M.rect(f)

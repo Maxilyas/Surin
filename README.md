@@ -84,9 +84,12 @@ Avancé, « Copier ou partager mes réglages » (ou `/surin share`). Tous vos r�
 
 ### Choisir les icônes d'une rangée
 
-Cliquez sur la rangée. Les icônes en couleur sont affichées, les grises sont masquées : un clic change. Tant que vous n'y touchez pas, Surin décide d'après vos talents ; « Revenir au choix automatique » efface vos choix pour cette rangée.
+Cliquez sur la rangée. Sa page montre les icônes qui s'y trouvent, et rien d'autre.
 
-La case **+**, à la fin des icônes, fait venir n'importe quel sort dans la rangée. Elle montre tout ce qui se trouve ailleurs : les icônes des autres rangées, puis le reste de votre grimoire. Un clic, et le sort quitte sa rangée pour la fin de celle-ci. « Terminé » revient aux réglages. Pour l'annuler, ouvrez la rangée d'origine et reprenez-le avec son **+**. Les tuiles d'entretien n'ont pas de **+** : elles sont déjà toutes là.
+- **Retirer** : la souris sur une icône montre un **×**, un clic la retire du HUD.
+- **Ajouter** : la case **+**, après la dernière icône, propose d'abord ce qui n'est pas sur votre HUD, puis les icônes des autres rangées, puis le reste de votre grimoire. Un clic l'ajoute. Un sort n'est que dans une rangée à la fois : ajouté ici, il quitte l'autre. « Terminé » revient aux réglages.
+
+Une icône retirée puis remise dans sa rangée d'origine reprend sa place ; venue d'ailleurs, elle se met à la fin. Tant que vous n'y touchez pas, Surin décide d'après vos talents ; « Revenir au choix automatique » efface vos choix pour cette rangée. Les effets à maintenir n'ont un **+** que si l'un d'eux est retiré.
 
 ### Ranger les icônes
 

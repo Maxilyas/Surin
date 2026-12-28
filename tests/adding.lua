@@ -1,5 +1,5 @@
--- "+" at the end of the icons of a row: any ability can be brought there, from
--- another row or from the spellbook.
+-- A row in the settings: an "x" takes an icon out, "+" adds any ability, from
+-- what is off, another row or the spellbook.
 TESTDIR = arg[1]
 local ADDONDIR = arg[2]
 local mode = arg[3] or "native"
@@ -37,7 +37,7 @@ M.advance(1)
 SlashCmdList["SURIN"]("") M.advance(0.1)
 local function visible(f) while f and f ~= UIParent do if not f.__shown then return false end f = f.__parent end return true end
 local function find(test) for _, f in ipairs(M.frames) do if f.__kind == "Button" and visible(f) and test(f) then return f end end end
-local function press(f) if f then M.click(f) M.advance(0.1) end return f ~= nil end
+local function press(f) if f then M.click(f) M.advance(0.3) end return f ~= nil end
 local function open(key) return press(find(function(f) return rawget(f, "opens") == key end)) end
 local function plus(row) return find(function(f) return rawget(f, "adds") == row end) end
 local function offered(id) return find(function(f) return rawget(f, "action") and f.entry and f.entry.itemID == id end) end
@@ -55,7 +55,26 @@ end
 open("util")
 check("one for the openers too", plus("opener") ~= nil)
 open("tiles")
-check("none for the effects: they are all there already", find(function(f) return rawget(f, "adds") end) == nil)
+local effects = keys("tiles")
+do
+    for key in pairs(ns.AURAS) do ns.BuildDB().tiles[key] = true end
+    ns.RequestRebuild() M.advance(0.3) open("energy") open("tiles")
+    check("effects: no + while they are all there", plus("tiles") == nil)
+    ns.BuildDB().tiles.rupture = false
+    ns.RequestRebuild() M.advance(0.3) open("energy") open("tiles")
+    press(plus("tiles"))
+    check("one is off: the + offers it", offered("tile:rupture") ~= nil)
+    local only = true
+    for _, f in ipairs(M.frames) do
+        if rawget(f, "action") and visible(f) and f.entry.itemID:sub(1, 5) ~= "tile:" then only = false end
+    end
+    check("the effects: only those that are off", only and offered("custom921") == nil and not text(ns.L.ADD_BOOK))
+    press(offered("tile:rupture"))
+    check("added: at its place among the effects", keys("tiles"):find("tile:rupture ") ~= nil, keys("tiles"))
+    ns.BuildDB().tiles = {}
+    ns.RequestRebuild() M.advance(0.3)
+    check("back to the effects of the build", keys("tiles") == effects, keys("tiles"))
+end
 open("energy")
 check("none for a bar", find(function(f) return rawget(f, "adds") end) == nil)
 
@@ -72,6 +91,7 @@ check("Blind joins the end of the rotation", keys("main") == before .. " blind",
 check("and leaves the utilities", not keys("util"):find("blind"), keys("util"))
 check("still choosing, without it", offered("blind") == nil and offered("gouge") ~= nil)
 check("a hidden one was not on the HUD", not keys("util"):find("distract"))
+check("it is offered first, as not on the HUD", text(ns.L.ADD_OFF) and offered("distract") ~= nil)
 press(offered("distract"))
 check("brought here, it shows", keys("main") == before .. " blind distract", keys("main"))
 press(offered("custom921"))
@@ -79,6 +99,33 @@ check("an ability of the spellbook", keys("main") == before .. " blind distract 
 check("offered no more", offered("custom921") == nil and offered("custom2550") ~= nil)
 press(find(function(f) return rawget(f, "closes") end))
 check("Done: back to the rotation", plus("main") ~= nil and text(ns.L.DESC_main))
+
+-- The "x": out of the HUD, back behind every "+"
+local function inRow(id) return find(function(f) return rawget(f, "rowName") and not rawget(f, "action") and f.entry and f.entry.itemID == id end) end
+local distract = inRow("distract")
+M.click(distract, "OnEnter")
+check("an x under the mouse", distract.cross:IsShown())
+M.click(distract)
+M.click(distract)
+M.advance(0.3)
+check("a double click takes out only one", keys("main") == before .. " blind custom921", keys("main"))
+check("the x follows what is under the mouse", inRow("custom921").cross:IsShown() and inRow("custom921") == distract)
+M.click(distract, "OnLeave")
+check("and leaves with it", not distract.cross:IsShown())
+check("no place kept in a row that is not its own", ns.GetPlace("distract") == nil)
+press(plus("main"))
+check("it waits behind the +", offered("distract") ~= nil)
+press(offered("distract"))
+check("and comes back, at the end", keys("main") == before .. " blind custom921 distract", keys("main"))
+open("main")
+local first = before:match("^%S+")
+press(inRow(first)) press(plus("main")) press(offered(first))
+check("one of this row takes its place again", keys("main") == before .. " blind custom921 distract", keys("main"))
+open("main") press(inRow("custom921"))
+check("an ability of the spellbook taken out", not keys("main"):find("custom921"), keys("main"))
+press(plus("main"))
+check("it waits there too, once", offered("custom921") ~= nil)
+press(offered("custom921"))
 
 -- The other way, and among the openers
 open("util") press(plus("util")) press(offered("blind"))

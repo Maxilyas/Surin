@@ -86,6 +86,16 @@ def draw(scene, target):
     size = (int((width + 2 * margin) * SCALE), int((height + 2 * margin) * SCALE))
     canvas = Image.new("RGBA", size, (92, 74, 58, 255))
     for p in data["pieces"]:
+        if "line" in p:                        # drawn four times as large, for soft edges
+            x1, y1, x2, y2, thick = p["line"]
+            ends = [((x - left + margin) * SCALE * 4, (bottom + height - y + margin) * SCALE * 4) for x, y in ((x1, y1), (x2, y2))]
+            x, y = min(ends[0][0], ends[1][0]) // 4 - 8, min(ends[0][1], ends[1][1]) // 4 - 8
+            side = int(max(abs(ends[0][0] - ends[1][0]), abs(ends[0][1] - ends[1][1])) // 4 + 16)
+            layer = Image.new("L", (side * 4, side * 4), 0)
+            ImageDraw.Draw(layer).line([(a - x * 4, b - y * 4) for a, b in ends], fill=round(255 * p["alpha"]), width=round(thick * SCALE * 4))
+            color = tuple(round(c * 255) for c in p["color"][:3])
+            canvas.paste(Image.new("RGBA", (side, side), color + (255,)), (int(x), int(y)), layer.resize((side, side), Image.BOX))
+            continue
         x0 = (p["x"] - left + margin) * SCALE
         y0 = (bottom + height - p["y"] - p["h"] + margin) * SCALE
         w, h = p["w"] * SCALE, p["h"] * SCALE

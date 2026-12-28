@@ -2,7 +2,10 @@
 
 ## 1.9.5
 
-- A "+" at the end of the icons of a row (rotation, utilities, while stealthed, trinkets and consumables). It opens every ability that is somewhere else: those of the other rows, then the rest of your spellbook. A click brings it into the row. Until now this took the mouse mode, or the number of the spell.
+- The page of a row (rotation, utilities, while stealthed, trinkets and consumables, effects) now shows what is in it, and nothing else: no more grey icons.
+  - The mouse over an icon shows an "x": a click removes it from the HUD.
+  - "+", after the last icon, adds one: what is not on your HUD comes first, then the other rows, then the rest of your spellbook. An ability is in one row at a time: added here, it leaves the other one. Until now this took the mouse mode, or the number of the spell.
+  - Your HUD itself does not change until you click.
 
 Fixed:
 

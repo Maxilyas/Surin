@@ -54,6 +54,10 @@ local impl = {}
 M.impl = impl                -- tests/tools/render_options.lua completes it
 function impl:CreateTexture() return newWidget("Texture", self) end
 function impl:CreateFontString() return newWidget("FontString", self) end
+function impl:CreateLine() return newWidget("Line", self) end
+function impl:SetStartPoint(point, to, x, y) self.__from = { point, to, x or 0, y or 0 } end
+function impl:SetEndPoint(point, to, x, y) self.__to = { point, to, x or 0, y or 0 } end
+function impl:SetThickness(size) self.__thick = size end
 function impl:CreateAnimationGroup()
     local group = newWidget("AnimationGroup", self)
     self.__groups = self.__groups or {}
