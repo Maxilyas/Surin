@@ -93,10 +93,17 @@ do
     M.player.energy = 100 tick()
     check("full energy in front of an enemy: the bar glows", cap:IsShown())
     check("Slice and Dice missing: its tile calls", tile("snd").alertOn == true)
-    M.target = nil M.fire("PLAYER_TARGET_CHANGED") M.advance(0.3)
-    check("still in combat, no enemy: neither does", not cap:IsShown() and tile("snd").alertOn == false)
-    M.target = was M.fire("PLAYER_TARGET_CHANGED") M.advance(0.3)
-    check("the next enemy: both again", cap:IsShown() and tile("snd").alertOn == true)
+    M.target = nil M.fire("PLAYER_TARGET_CHANGED")
+    check("still in combat, no enemy: neither does, from the same frame", not cap:IsShown() and tile("snd").alertOn == false)
+    M.advance(0.3)
+    check("and later", not cap:IsShown() and tile("snd").alertOn == false)
+    M.target = was M.fire("PLAYER_TARGET_CHANGED")
+    check("the next enemy: not before its own effects are there", tile("snd").alertOn == false)
+    M.advance(0.3)
+    check("then both again", cap:IsShown() and tile("snd").alertOn == true)
+    was.dead = true M.fire("UNIT_AURA", "target", {})
+    check("it dies, still targeted: off in the same frame", not cap:IsShown() and tile("snd").alertOn == false)
+    was.dead = nil M.advance(0.3)
 end
 
 -- Items: the attack potion only once ticked
