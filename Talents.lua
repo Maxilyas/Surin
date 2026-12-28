@@ -118,6 +118,37 @@ local function refreshKnown()
     end
 end
 
+-- What the player can cast and Surin does not follow by itself: the rest of the
+-- spellbook, one entry for each name (its last rank). { id, name, texture }, in
+-- its order.
+local AUTO_ATTACK = 6603
+function ns.OtherSpells()
+    local book, out, had = C_SpellBook, {}, {}
+    if not (book and book.GetNumSpellBookSkillLines and book.GetSpellBookSkillLineInfo and book.GetSpellBookItemInfo) then return out end
+    local bank = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player or 0
+    local spellType = Enum and Enum.SpellBookItemType and Enum.SpellBookItemType.Spell or 1
+    for line = 1, Num(Call(book.GetNumSpellBookSkillLines)) or 0 do
+        local info = Call(book.GetSpellBookSkillLineInfo, line)
+        local first, count = info and Num(info.itemIndexOffset), info and Num(info.numSpellBookItems)
+        if first and count and not info.shouldHide and not info.offSpecID then
+            for slot = first + 1, first + count do
+                local spell = Call(book.GetSpellBookItemInfo, slot, bank)
+                local id = spell and Num(spell.spellID)
+                local name = spell and ns.Plain(spell.name)
+                if id and name and spell.itemType == spellType and not spell.isPassive and not spell.isOffSpec and id ~= AUTO_ATTACK
+                    and not ns.SPELL_BY_ID[id] then
+                    if not had[name] then
+                        had[name] = { name = name, texture = ns.Plain(spell.iconID) }
+                        out[#out + 1] = had[name]
+                    end
+                    had[name].id = id
+                end
+            end
+        end
+    end
+    return out
+end
+
 function ns.KnownSpell(key)
     return ns.known[key]
 end

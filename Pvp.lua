@@ -28,10 +28,10 @@ local ABOVE = 4                  -- between the target's cast and the block
 -- What each control is. group: those that shorten each other (client tables
 -- 1.60.1, SpellCategories.DiminishType: Gouge and Sap together, each stun on
 -- its own, Blind never gets shorter). points: gives combo points when it
--- lands. fragile: ends with the next hit. single: one victim at a time.
+-- lands. fragile: ends with the next hit. most(): how many victims at a time.
 ---------------------------------------------------------------------------
 local CONTROLS = {
-    sap = { group = "daze", fragile = true, single = true },
+    sap = { group = "daze", fragile = true, most = function() return (ns.talents.quickGetaway or 0) > 0 and 2 or 1 end },
     gouge = { group = "daze", fragile = true, points = true, hits = true },
     blind = { fragile = true },
     cheapShot = { group = "stun", points = true },
@@ -114,10 +114,19 @@ local function onControl(key, spellID)
         all[def.group] = { count = count + 1, ends = now + length }
         undo = function() all[def.group] = before end
     end
-    drop(function(one)
-        if one.key == key and (one.victim == victim or def.single) then return true end
-        return def.hits and one.victim == victim and CONTROLS[one.key].fragile
-    end)
+    -- The oldest ones end when there may not be more; the list is in order.
+    local others = 0
+    for _, one in ipairs(running) do if one.key == key and one.victim ~= victim then others = others + 1 end end
+    local tooMany = def.most and math.max(0, others + 1 - def.most()) or 0
+    for i = #running, 1, -1 do
+        local one = running[i]
+        if one.victim == victim and (one.key == key or def.hits and CONTROLS[one.key].fragile) then table.remove(running, i) end
+    end
+    for i = 1, #running do
+        if tooMany == 0 then break end
+        if running[i].key == key then running[i].over, tooMany = true, tooMany - 1 end
+    end
+    drop(function(one) return one.over end)
     local entry = { key = key, spellID = spellID, victim = victim, name = Call(UnitName, unit), start = now, dur = length }
     running[#running + 1] = entry
 

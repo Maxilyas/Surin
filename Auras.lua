@@ -415,7 +415,7 @@ local function updateTile(tile)
     local state = ns.state
     local alert = false
     if left <= 0 and ns.db.glow.missing and ns.TILE_MAINTAIN[key] and state.combat then
-        alert = (tile.def.unit == "player") or state.hostile
+        alert = state.hostile                    -- without an enemy there is nothing to do about it
     elseif key == "poison" and ns.WatchPoison() and (ns.demo or not model) and state.combat and state.hostile then
         alert = true
     end

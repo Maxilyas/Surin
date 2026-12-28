@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.9.5
+
+- A "+" at the end of the icons of a row (rotation, utilities, while stealthed, trinkets and consumables). It opens every ability that is somewhere else: those of the other rows, then the rest of your spellbook. A click brings it into the row. Until now this took the mouse mode, or the number of the spell.
+
+Fixed:
+
+- With Quick Getaway, two targets can be sapped at once: the second Sap no longer removes the line of the first one (PvP block).
+- In combat with no enemy targeted, on the way to the next one, the energy bar and Slice and Dice no longer light up in red.
+- Death Mark lights up once you have the energy for it, like Shank. It used to light up while its icon was still blue.
+
 ## 1.9.4
 
 New, all off until you ask for them in `/surin`:

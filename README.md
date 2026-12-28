@@ -86,6 +86,8 @@ Avancé, « Copier ou partager mes réglages » (ou `/surin share`). Tous vos r�
 
 Cliquez sur la rangée. Les icônes en couleur sont affichées, les grises sont masquées : un clic change. Tant que vous n'y touchez pas, Surin décide d'après vos talents ; « Revenir au choix automatique » efface vos choix pour cette rangée.
 
+La case **+**, à la fin des icônes, fait venir n'importe quel sort dans la rangée. Elle montre tout ce qui se trouve ailleurs : les icônes des autres rangées, puis le reste de votre grimoire. Un clic, et le sort quitte sa rangée pour la fin de celle-ci. « Terminé » revient aux réglages. Pour l'annuler, ouvrez la rangée d'origine et reprenez-le avec son **+**. Les tuiles d'entretien n'ont pas de **+** : elles sont déjà toutes là.
+
 ### Ranger les icônes
 
 Dans une rangée, passez de « Choisir » à « Ranger » (ou `/surin layout`) :

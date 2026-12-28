@@ -87,6 +87,18 @@ M.grouped, M.target.player = true, true M.advance(0.3)
 check("against a player: never", not feint.glowOn)
 M.target.player = nil
 
+-- Without an enemy, nothing calls: there is nothing to do about it
+do
+    local cap, was = ns.modules.energy.frame.capFrame, M.target
+    M.player.energy = 100 tick()
+    check("full energy in front of an enemy: the bar glows", cap:IsShown())
+    check("Slice and Dice missing: its tile calls", tile("snd").alertOn == true)
+    M.target = nil M.fire("PLAYER_TARGET_CHANGED") M.advance(0.3)
+    check("still in combat, no enemy: neither does", not cap:IsShown() and tile("snd").alertOn == false)
+    M.target = was M.fire("PLAYER_TARGET_CHANGED") M.advance(0.3)
+    check("the next enemy: both again", cap:IsShown() and tile("snd").alertOn == true)
+end
+
 -- Items: the attack potion only once ticked
 check("the attack potion is not shown by itself", ns.items.attackPotion ~= nil and icon("items", "attackPotion") == nil)
 M.setCombat(false) M.advance(0.5)

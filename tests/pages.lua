@@ -77,6 +77,13 @@ for key in pairs(ns.SPELLS) do ns.BuildDB().spells[key] = true end
 ns.db.modules.pvp = true
 ns.RequestRebuild() M.advance(0.2)
 look(", all apart")
+-- The choice behind "+", for the row that offers the most.
+M.click(opener("items")) M.advance(0.1)
+for _, f in ipairs(M.frames) do if rawget(f, "adds") == "items" and visible(f) then M.click(f) M.advance(0.1) break end end
+do
+    local _, room, height = area()
+    check("the choice of an ability: nothing to scroll", height <= room, math.ceil(height) .. " for " .. room)
+end
 for _, f in ipairs(M.frames) do if rawget(f, "value") == "look" and visible(f) then M.click(f) break end end
 M.advance(0.1)
 do

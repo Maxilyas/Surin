@@ -659,7 +659,14 @@ function M.wear(id, slot)
     M.fire("PLAYER_EQUIPMENT_CHANGED", slot, false)
     M.fire("BAG_UPDATE_DELAYED")
 end
+-- M.book = { { id, name [, passive] }, ... }: the player's spellbook, in one tab.
 C_SpellBook = { IsSpellKnown = function(id) return M.player.known[id] or false end,
+    GetNumSpellBookSkillLines = function() return M.book and 1 or 0 end,
+    GetSpellBookSkillLineInfo = function() return { name = "Rogue", itemIndexOffset = 0, numSpellBookItems = #(M.book or {}), isGuild = false, shouldHide = false } end,
+    GetSpellBookItemInfo = function(slot)
+        local one = M.book and M.book[slot]
+        return one and { actionID = one[1], spellID = one[1], itemType = 1, name = one[2], subName = "", iconID = one[4] or C_Spell.GetSpellTexture(one[1]), isPassive = one[3] or false, isOffSpec = false } or nil
+    end,
     IsSpellInSpellBook = function(id) return M.player.racials and M.player.racials[id] or false end }
 C_ClassTalents = { GetActiveConfigID = function() if M.noTraits then return nil end return 268209 end }
 C_Traits = {

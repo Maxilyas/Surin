@@ -176,12 +176,13 @@ local function setCapAlpha(f, alpha)
     return (pcall(f.capFrame.SetAlpha, f.capFrame, alpha))
 end
 
--- The "about to cap" glow is only shown in combat and on foot. At rest the
+-- The "about to cap" glow is only shown in combat, with an enemy to spend it
+-- on, and on foot. Between two enemies nothing can be done about it; at rest the
 -- bar is always full, and on a mount energy fills while riding and cannot
 -- be spent: the glow would warn for nothing.
 local function capGlowWanted(inCombat)
     if inCombat == nil then inCombat = ns.state.combat end
-    return (energy.enabled and energy.capGlow and inCombat and not ns.state.mounted) and true or false
+    return (energy.enabled and energy.capGlow and inCombat and ns.state.hostile and not ns.state.mounted) and true or false
 end
 
 local function gateCapGlow(inCombat)
@@ -271,6 +272,7 @@ ns.Listen("INIT", function()
     ns.Listen("COMBAT", gateCapGlow)
     -- Mounting or dismounting fires VISIBILITY.
     ns.Listen("VISIBILITY", function() gateCapGlow() end)
+    ns.Listen("TARGET_STATE", function() gateCapGlow() end)
 
     ns.Listen("POWER", updateEnergy)
     ns.Listen("MAXPOWER", function() ns.QueueLoadoutCheck() updateEnergy() end)

@@ -296,7 +296,7 @@ local function glowFor(key, cdState, usable, look)
     elseif key == "feint" then
         return glow.feint and look == "ready" and state.combat and state.hostile and pullingSoon(), 1, 0.24, 0.18
     elseif key == "deathMark" then
-        return glow.finisher and state.hostile and state.cpReadable and state.cp >= ns.FinisherAt()
+        return glow.finisher and look == "ready" and state.hostile and state.cpReadable and state.cp >= ns.FinisherAt()
     elseif key == "garrote" or key == "ambush" then
         return glow.garroteWindow and not state.stealth and ns.TimerLeft("ghostly") > 0 and usable ~= false
     end
