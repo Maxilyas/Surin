@@ -150,6 +150,29 @@ check("after a reset, as at first", keys("main") == before, keys("main"))
 ns.ImportSettings(shared) ns.RequestRebuild() M.advance(0.3)
 check("back with the text", keys("main"):find("custom921") ~= nil and keys("items"):find("kick$") ~= nil, keys("main"))
 
+-- The game writes the tooltip of a spell again once it knows it: our words come back
+do
+    local words, was = {}, GameTooltip
+    GameTooltip = setmetatable({ shown = false,
+        SetOwner = function() words = {} end, SetSpellByID = function() words = { "Kick" } end,
+        AddLine = function(_, text) words[#words + 1] = text end, NumLines = function() return #words end,
+        Show = function(self) self.shown = true end, Hide = function(self) self.shown = false end, IsShown = function(self) return self.shown end,
+    }, { __index = function() return function() end end })
+    for i = 1, 6 do _G["GameTooltipTextLeft" .. i] = { GetText = function() return words[i] end } end
+    open("util")
+    local cell = inRow("gouge")
+    M.click(cell, "OnEnter")
+    check("our words at the end of the tooltip", words[#words] == ns.L.TIP_HIDE)
+    M.advance(0.2)
+    check("once", #words == 2, #words)
+    words = { "Gouge", "30 Energy", "Spell ID" }
+    M.advance(0.2)
+    check("lost, they come back", #words == 4 and words[4] == ns.L.TIP_HIDE, table.concat(words, " | "))
+    M.click(cell, "OnLeave")
+    check("and the tooltip goes", not GameTooltip:IsShown())
+    GameTooltip = was
+end
+
 -- A client without that spellbook
 M.book = nil
 C_SpellBook.GetNumSpellBookSkillLines = nil

@@ -4,7 +4,7 @@
 
 - The page of a row (rotation, utilities, while stealthed, trinkets and consumables, effects) now shows what is in it, and nothing else: no more grey icons.
   - The mouse over an icon shows an "x": a click removes it from the HUD.
-  - "+", after the last icon, adds one: what is not on your HUD comes first, then the other rows, then the rest of your spellbook. An ability is in one row at a time: added here, it leaves the other one. Until now this took the mouse mode, or the number of the spell.
+  - "+", after the last icon, adds one: what is in no row comes first, then the other rows, then the rest of your spellbook. An ability is in one row at a time: added here, it leaves the other one. Until now this took the mouse mode, or the number of the spell.
   - Your HUD itself does not change until you click.
 
 Fixed:
