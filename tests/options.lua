@@ -182,42 +182,52 @@ press(find(function(f) return rawget(f, "mode") == "stack" end), "stack card")
 check("row back in the HUD", not ns.modules.util.detached)
 ns.RowLayout("util").perLine = 0
 
--- Icons shown or hidden ----------------------------------------------------------------
+-- Icons taken out, icons added ---------------------------------------------------------
 local spells = function() return ns.BuildDB().spells end
+local function add(rowName, itemID)          -- "+", the icon, "Done"
+    M.advance(0.3)                           -- not a double click
+    press(find(function(f) return rawget(f, "adds") == rowName end), "+ of " .. rowName)
+    press(find(function(f) return rawget(f, "action") and f.entry and f.entry.itemID == itemID end), itemID .. " behind the +")
+    press(find(function(f) return rawget(f, "closes") end), "done")
+    M.advance(0.3)
+end
+local before = keys("util")
+check("only what is on the HUD", cell("util", "distract") == nil and count("util") == 8, count("util"))
 press(cell("util", "feint"), "feint")
-check("icon hidden with one click", spells().feint == false and not onHud("util", "feint") and drawn("util", "feint") == nil)
-check("a hidden icon stays in the list", cell("util", "feint") ~= nil)
-press(cell("util", "feint"), "feint")
-check("a second click goes back to automatic", spells().feint == nil and onHud("util", "feint"))
-press(cell("util", "distract"), "distract")
-check("an icon hidden by default can be shown", spells().distract == true and onHud("util", "distract"))
+check("icon taken out with one click", spells().feint == false and not onHud("util", "feint") and drawn("util", "feint") == nil)
+check("and gone from the page", cell("util", "feint") == nil)
+add("util", "feint")
+check("added again: automatic, at its place", spells().feint == nil and keys("util") == before, keys("util"))
+add("util", "distract")
+check("an icon that is off by default can be added", spells().distract == true and onHud("util", "distract"))
 pressText("ICONS_AUTO")
 check("back to the automatic choice", spells().distract == nil and not onHud("util", "distract") and byText(ns.L.ICONS_AUTO) == nil)
 check("the openers are listed with the utilities", cell("opener", "garrote") ~= nil)
 pressPart("tiles")
 press(cell("tiles", "tile:garrote"), "garrote tile")
-check("effect hidden", ns.BuildDB().tiles.garrote == false and not onHud("tiles", "garrote"))
-press(cell("tiles", "tile:garrote"), "garrote tile")
+check("effect taken out", ns.BuildDB().tiles.garrote == false and not onHud("tiles", "garrote"))
+add("tiles", "tile:garrote")
+check("and added again", ns.BuildDB().tiles.garrote == nil and onHud("tiles", "garrote"))
 
 -- Thistle Tea: listed even when none is carried
 pressPart("items")
 check("Thistle Tea is listed without carrying any", cell("items", "thistleTea") ~= nil and not onHud("items", "thistleTea"))
 press(cell("items", "thistleTea"), "thistle tea")
-check("and can be hidden in advance", spells().thistleTea == false)
+check("and can be taken out in advance", spells().thistleTea == false)
 M.bags[7676] = 3
 M.fire("BAG_UPDATE_DELAYED") M.advance(1)
-check("hidden Thistle Tea stays hidden", not onHud("items", "thistleTea"))
-press(cell("items", "thistleTea"), "thistle tea")
-check("shown again, it is on the HUD", onHud("items", "thistleTea"), keys("items"))
+check("Thistle Tea taken out stays out", not onHud("items", "thistleTea"))
+add("items", "thistleTea")
+check("added again, it is on the HUD", onHud("items", "thistleTea"), keys("items"))
 check("with a cooldown of its own", ns.items.thistleTea.group == "thistleTea")
 
--- An extra spell can be hidden without losing its number
+-- An extra spell can be taken out without losing its number
 ns.db.customSpells = "5019"
 ns.RequestRebuild() M.advance(0.1)
 pressPart("util")
 check("extra spell on the HUD", onHud("util", "custom5019"))
 press(cell("util", "custom5019"), "extra spell")
-check("extra spell hidden", not onHud("util", "custom5019") and ns.db.customSpells == "5019")
+check("extra spell taken out", not onHud("util", "custom5019") and ns.db.customSpells == "5019")
 ns.db.customSpells = ""
 ns.BuildDB().spells = {}
 ns.RequestRebuild() M.advance(0.1)

@@ -415,7 +415,7 @@ local function updateTile(tile)
     local state = ns.state
     local alert = false
     if left <= 0 and ns.db.glow.missing and ns.TILE_MAINTAIN[key] and state.combat then
-        alert = (tile.def.unit == "player") or state.hostile
+        alert = state.hostile                    -- without an enemy there is nothing to do about it
     elseif key == "poison" and ns.WatchPoison() and (ns.demo or not model) and state.combat and state.hostile then
         alert = true
     end
@@ -716,11 +716,19 @@ ns.Listen("INIT", function()
         if (native.waiting or native.stale) and canTouchNative() then ns.RequestRebuild() end
     end)
 
+    local function updateTiles()
+        if not (tilesModule.enabled and tilesModule.shown) then return end
+        for _, tile in ipairs(tilesModule.shown) do updateTile(tile) end
+    end
+    -- Off at once: the game's buttons leave with the target, and the alert they
+    -- cover would flash until the next turn. On at the next turn, once the
+    -- buttons of a new target are there.
+    ns.Listen("TARGET_STATE", function(_, hostile)
+        if not hostile then updateTiles() end
+    end)
     ns.Every(0.1, "auras", function()
         if targetDirty and GetTime() - lastRefresh > 0.2 then refreshTargetBoxes() end
-        if tilesModule.enabled and tilesModule.shown then
-            for _, tile in ipairs(tilesModule.shown) do updateTile(tile) end
-        end
+        updateTiles()
         updateFlowModel()
     end)
 end)

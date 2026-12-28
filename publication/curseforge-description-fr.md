@@ -54,7 +54,7 @@ Tapez `/surin`. Votre HUD est dessiné dans la fenêtre : cliquez sur une partie
 ![La fenêtre des options](https://raw.githubusercontent.com/Maxilyas/Surin/main/publication/images/click.jpg)
 
 - **Trois modèles pour commencer** : Essentiel, Équilibré ou Complet
-- **Un clic** sur une icône l'affiche ou la masque, deux clics la déplacent
+- **« × » retire** une icône, **« + » ajoute** n'importe quel sort à n'importe quelle rangée, même venu du reste de votre grimoire. Deux clics les rangent
 - **Tout où vous voulez** : rangées, colonnes, icônes seules, incantation de la cible, bloc PvP. Glissez-les où vous regardez
 - **Essayez sans ennemi** : un combat entier se joue sur votre propre HUD pendant 25 secondes
 - **À votre goût** : taille, largeur, opacité, couleurs, surbrillances, moment où il s'affiche

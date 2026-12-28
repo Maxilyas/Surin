@@ -42,6 +42,24 @@ local function area()
     end
 end
 local highest, which = 0, nil
+-- The page behind each "+": as high as it gets, with a full spellbook.
+M.book = { { 921, "Pick Pocket" }, { 1804, "Pick Lock" }, { 1842, "Disarm Trap" }, { 2764, "Throw" }, { 3018, "Shoot" },
+    { 7919, "Shoot Crossbow" }, { 2480, "Shoot Bow" }, { 10846, "First Aid" } }
+local function lookBehind(what)
+    for _, at in ipairs({ { "main", "main" }, { "util", "util" }, { "util", "opener" }, { "items", "items" } }) do
+        M.click(opener("energy")) M.advance(0.1)
+        M.click(opener(at[1])) M.advance(0.1)
+        local plus
+        for _, f in ipairs(M.frames) do if rawget(f, "adds") == at[2] and visible(f) then plus = f end end
+        check("+ of " .. at[2] .. what .. ": there", plus ~= nil)
+        if plus then
+            M.click(plus) M.advance(0.1)
+            local _, room, height = area()
+            check("+ of " .. at[2] .. what .. ": nothing to scroll", height <= room, math.ceil(height) .. " for " .. room)
+            if height > highest then highest, which = height, "+ of " .. at[2] .. what end
+        end
+    end
+end
 local function look(what)
     for _, key in ipairs({ "castbar", "pvp", "buffs", "tiles", "combo", "energy", "swing", "main", "util", "items", "poisons", "trinket" }) do
         local button = opener(key)
@@ -68,6 +86,7 @@ local function look(what)
     end
 end
 look("")
+lookBehind("")
 -- As someone who changed everything: rows apart, every icon shown.
 for i, key in ipairs({ "main", "util", "items", "poisons", "castbar", "pvp" }) do
     local layout = ns.RowLayout(key)
@@ -77,6 +96,9 @@ for key in pairs(ns.SPELLS) do ns.BuildDB().spells[key] = true end
 ns.db.modules.pvp = true
 ns.RequestRebuild() M.advance(0.2)
 look(", all apart")
+for key in pairs(ns.SPELLS) do ns.BuildDB().spells[key] = false end
+ns.RequestRebuild() M.advance(0.2)
+lookBehind(", all off")
 for _, f in ipairs(M.frames) do if rawget(f, "value") == "look" and visible(f) then M.click(f) break end end
 M.advance(0.1)
 do

@@ -196,15 +196,54 @@ end
 ---------------------------------------------------------------------------
 -- Tooltip helper
 ---------------------------------------------------------------------------
+-- The game's tooltip lets what is under it show through: unreadable over a page
+-- full of text. A plain sheet of ours goes between the two.
+-- line: our own words at the end. The game writes its tooltip again when a spell
+-- it did not know yet arrives, and they are lost: they are put back.
+local sheet
+local function keepLine(self)
+    local count = ns.Num(ns.Call(GameTooltip.NumLines, GameTooltip))
+    if not self.line or not count or self.tries >= 3 then return end
+    for i = count, 1, -1 do
+        local left = _G["GameTooltipTextLeft" .. i]
+        local text = left and ns.Method(left, "GetText")
+        if ns.IsSecret(text) or text == nil or text == self.line then return end
+    end
+    self.tries = self.tries + 1
+    GameTooltip:AddLine(self.line, 0.6, 1, 0.75, true)
+    GameTooltip:Show()
+end
+function C.BackTip(line)
+    if not sheet then
+        sheet = CreateFrame("Frame", nil, UIParent)
+        sheet:SetFrameStrata("FULLSCREEN_DIALOG")
+        local fill = sheet:CreateTexture(nil, "BACKGROUND")
+        fill:SetAllPoints()
+        fill:SetColorTexture(COLORS.well[1], COLORS.well[2], COLORS.well[3], 1)
+        -- The game also hides its tooltip by itself, when what it is about goes.
+        sheet:SetScript("OnUpdate", function(self)
+            if not GameTooltip:IsShown() then self:Hide() return end
+            keepLine(self)
+        end)
+    end
+    sheet.line, sheet.tries = line, 0
+    sheet:ClearAllPoints()
+    local ok = pcall(sheet.SetPoint, sheet, "TOPLEFT", GameTooltip, "TOPLEFT", 3, -3)
+        and pcall(sheet.SetPoint, sheet, "BOTTOMRIGHT", GameTooltip, "BOTTOMRIGHT", -3, 3)
+    sheet:SetShown(ok)
+end
+
 function C.Tip(frame, title, line)
     if not GameTooltip or not title then return end
     GameTooltip:SetOwner(frame, "ANCHOR_TOP")
     GameTooltip:SetText(title)
     if line then GameTooltip:AddLine(line, COLORS.soft[1], COLORS.soft[2], COLORS.soft[3], true) end
     GameTooltip:Show()
+    C.BackTip()
 end
 function C.HideTip()
     if GameTooltip then GameTooltip:Hide() end
+    if sheet then sheet:Hide() end
 end
 
 ---------------------------------------------------------------------------
@@ -406,7 +445,9 @@ function CardMixin:Hover(on, title, line)
     if not on then return C.HideTip() end
     local tip = self.spec.tip
     if type(tip) == "function" then tip = tip() end
-    C.Tip(self, title or self.name:GetText(), line or tip and L[tip])
+    line = line or tip and L[tip]
+    -- Nothing more to say than what the card already reads: no tooltip.
+    if title or line then C.Tip(self, title or self.name:GetText(), line) end
 end
 function C.Card(parent, spec)
     local b = CreateFrame("Button", nil, parent)

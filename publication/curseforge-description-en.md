@@ -54,7 +54,7 @@ Type `/surin`. Your HUD is drawn in the window: click a part of it, there or in 
 ![The options window](https://raw.githubusercontent.com/Maxilyas/Surin/main/publication/images/click.jpg)
 
 - **Three models to start from**: Essential, Balanced or Complete
-- **One click** on an icon shows it or hides it, two clicks move it
+- **"×" removes** an icon, **"+" adds** any ability to any row, even from the rest of your spellbook. Two clicks sort them
 - **Anything, anywhere**: rows, columns, single icons, the target's cast, the PvP block. Drag them where you look
 - **Try it without an enemy**: a whole fight plays on your own HUD for 25 seconds
 - **Your look**: size, width, opacity, colours, highlights, when to show it

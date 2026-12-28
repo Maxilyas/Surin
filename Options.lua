@@ -37,6 +37,7 @@ local shown = {
     order = false,                      -- sorting icons instead of choosing them
     picked = nil,                       -- { itemID, extra }: the icon being moved
     bad = false,                        -- the last place clicked was refused
+    adding = nil,                       -- row for which an ability is being chosen ("+")
     magnify = 1,                        -- zoom of the preview
     moving = false,                     -- closed by "Move with the mouse": back once done
     trying = false,                     -- closed by "Try the real HUD": back at the end
@@ -113,7 +114,7 @@ end
 
 -- Everything that can be shown in a row ("tiles", "main", "util", "opener",
 -- "items"). entry.store[entry.key]: the player's choice (nil = automatic);
--- entry.auto: what automatic gives.
+-- entry.auto: what automatic gives; entry.row: the row it is in without a choice.
 local function candidates(rowName)
     local list = {}
     local build = ns.BuildDB()
@@ -138,7 +139,7 @@ local function candidates(rowName)
             local possible = (not def.talent or (ns.talents[def.talent] or 0) > 0) and (not def.cast or ns.KnownSpell(def.cast))
             if possible then
                 local spellID = Preview.TileSpell(key)
-                add({ itemID = "tile:" .. key, key = key, store = build.tiles, auto = autoTile(key), order = index,
+                add({ itemID = "tile:" .. key, key = key, store = build.tiles, auto = autoTile(key), order = index, row = "tiles",
                     spellID = spellID, name = Preview.SpellName(spellID) })
             end
         end
@@ -146,7 +147,7 @@ local function candidates(rowName)
         for key, def in pairs(ns.SPELLS) do
             local id = ns.KnownSpell(key)
             if id and home(key, def.row) == rowName then
-                add({ itemID = key, key = key, store = build.spells, auto = autoShown(def), order = def.order,
+                add({ itemID = key, key = key, store = build.spells, auto = autoShown(def), order = def.order, row = def.row,
                     spellID = id, name = Preview.SpellName(id) })
             end
         end
@@ -156,7 +157,7 @@ local function candidates(rowName)
             if not name and C_Item and C_Item.GetItemNameByID then name = ns.Plain(ns.Call(C_Item.GetItemNameByID, itemID)) end
             local texture = C_Item and C_Item.GetItemIconByID and ns.Plain(ns.Call(C_Item.GetItemIconByID, itemID))
             add({ itemID = key, key = key, store = build.spells, auto = not (def and def.show == "off"), order = order, spellID = spellID,
-                name = name, texture = texture, item = item, missing = item == nil })
+                row = "items", name = name, texture = texture, item = item, missing = item == nil })
         end
         for key, item in pairs(ns.items) do
             addItem(key, item.itemID, item.spellID, item.order, item.def, item)
@@ -168,7 +169,7 @@ local function candidates(rowName)
         for index, id in ipairs(ns.ParseIDs(ns.db.customSpells)) do
             local itemID = "custom" .. id
             if ns.SPELL_BY_ID[id] == nil and home(itemID, "util") == rowName then
-                add({ itemID = itemID, key = itemID, store = build.spells, auto = true, order = 100 + index,
+                add({ itemID = itemID, key = itemID, store = build.spells, auto = true, order = 100 + index, row = "util",
                     spellID = id, name = Preview.SpellName(id) })
             end
         end
@@ -180,13 +181,20 @@ local function candidates(rowName)
     return list
 end
 
-local function toggleIcon(entry)
-    local want = not entry.shown
+local function choose(entry, want)
     if want == entry.auto then
         entry.store[entry.key] = nil           -- same as automatic: stay automatic
     else
         entry.store[entry.key] = want
     end
+end
+
+-- Off the HUD: it waits behind the "+". One that came from another row, or was
+-- dropped outside the rows, belongs to its first row again.
+local function takeOut(entry)
+    local place = ns.GetPlace(entry.itemID)
+    if place and place.row and place.row ~= entry.row then ns.SetPlace(entry.itemID, nil) end
+    choose(entry, false)
     apply()
 end
 
@@ -211,6 +219,13 @@ local function pick(rowName, item)
     touch()
 end
 
+-- The row to bring an ability into, or nil: back to the settings of the part.
+local function setAdding(rowName)
+    shown.adding = rowName
+    if pages.hud then pages.hud.scroll:ToTop() end
+    touch()
+end
+
 local function setOrder(on)
     shown.order = on and true or false
     shown.picked, shown.bad = nil, false
@@ -232,8 +247,12 @@ local function showState(key)
     if state and state ~= shown.state then shown.state, shown.back = state, shown.state end
 end
 local function selectPart(key)
-    if key == shown.part and shown.page == "hud" then return end
+    if key == shown.part and shown.page == "hud" then
+        if shown.adding then setAdding(nil) end
+        return
+    end
     showState(key)
+    shown.adding = nil
     shown.part = key
     shown.page = "hud"
     if not ICON_PARTS[key] then setOrder(false) end
@@ -248,19 +267,79 @@ end
 local COLUMNS = 8
 local CELL, CELL_ICON, CELL_HEIGHT = SIDE / COLUMNS, 34, 64
 
+-- A click takes the icon away and the next one slides under the mouse: the
+-- second click of a double click must not take that one too.
+local DOUBLE = 0.25
+local lastClick = -1
 local function cellClick(self)
-    if shown.order then
-        pick(self.rowName, self.entry)
-    elseif self.entry then
-        toggleIcon(self.entry)
+    if shown.order and not self.action then return pick(self.rowName, self.entry) end
+    local now = GetTime()
+    if not self.entry or now - lastClick < DOUBLE then return end
+    lastClick = now
+    local act = self.action or takeOut
+    act(self.entry)
+end
+
+-- The "x" of the icon under the mouse.
+local function newCross(frame)
+    local cross = CreateFrame("Frame", nil, frame)
+    cross:SetSize(16, 16)
+    cross:SetPoint("CENTER", frame, "TOPRIGHT", -2, -2)
+    cross:SetFrameLevel(frame:GetFrameLevel() + 3)
+    local rim, disc = C.Round(cross, 8, 0), C.Round(cross, 7, 1, -1.5)
+    C.Fill(rim, COLORS.ground)
+    disc:SetColor(0.80, 0.24, 0.20)
+    -- Two strokes: a letter would sit higher or lower with each font.
+    for _, way in ipairs({ 1, -1 }) do
+        local stroke = cross:CreateLine(nil, "OVERLAY")
+        stroke:SetThickness(1.8)
+        stroke:SetColorTexture(1, 1, 1, 1)
+        stroke:SetStartPoint("CENTER", cross, -2.8, 2.8 * way)
+        stroke:SetEndPoint("CENTER", cross, 2.8, -2.8 * way)
+    end
+    cross:Hide()
+    return cross
+end
+
+local function cellEnter(self)
+    self.over = true
+    local entry = self.entry
+    if not entry then return end
+    local line = shown.order and L.TIP_ORDER or L.TIP_HIDE
+    if self.action then line = L.TIP_ADD end
+    if entry.missing and not shown.order then line = L.TIP_NONE_CARRIED .. " " .. line end
+    if self.action then
+        self.ring:SetColor(C.Accent())
+        self.ring:SetShown(true)
+    end
+    self.cross:SetShown(not self.action and not shown.order)
+    Preview.ItemTip(self, entry, line)
+end
+
+local function cellLeave(self)
+    self.over = false
+    if self.action then self.ring:SetShown(false) end
+    self.cross:Hide()
+    C.HideTip()
+end
+
+-- The page was painted again: the cell under the mouse may hold another icon, or
+-- nothing any more.
+local function followMouse(cells, used)
+    for i, cell in ipairs(cells) do
+        if cell.over then
+            cellLeave(cell)
+            if i <= used and cell:IsShown() then cellEnter(cell) end
+        end
     end
 end
 
-local function newCell(parent)
+local function newCell(parent, width, size)
+    width, size = width or CELL, size or CELL_ICON
     local b = CreateFrame("Button", nil, parent)
-    b:SetSize(CELL, CELL_HEIGHT)
+    b:SetSize(width, CELL_HEIGHT)
     local frame = CreateFrame("Frame", nil, b)
-    frame:SetSize(CELL_ICON, CELL_ICON)
+    frame:SetSize(size, size)
     frame:SetPoint("TOP", b, "TOP", 0, -2)
     b.back = frame:CreateTexture(nil, "BACKGROUND")
     b.back:SetAllPoints()
@@ -276,22 +355,56 @@ local function newCell(parent)
     b.plus:SetText("+")
     b.name = C.Label(b, 10, COLORS.text)
     b.name:SetPoint("TOP", frame, "BOTTOM", 0, -4)
-    b.name:SetWidth(CELL - 4)
+    b.name:SetWidth(width - 4)
     b.name:SetJustifyH("CENTER")
     ns.Method(b.name, "SetMaxLines", 2)
+    b.cross = newCross(frame)
     b:SetScript("OnClick", cellClick)
-    b:SetScript("OnEnter", function(self)
-        local entry = self.entry
-        if not entry then return end
-        local line = entry.shown and L.TIP_HIDE or L.TIP_SHOW
-        if shown.order then line = L.TIP_ORDER elseif entry.missing and entry.shown then line = L.TIP_NONE_CARRIED end
-        Preview.ItemTip(self, entry, line)
-    end)
-    b:SetScript("OnLeave", C.HideTip)
+    b:SetScript("OnEnter", cellEnter)
+    b:SetScript("OnLeave", cellLeave)
     return b
 end
 
-local function paintCell(cell, rowName, entry)
+-- The "+" at the end of the icons of a row: opens the choice of an ability to
+-- add there. The size of an icon, in the colour of the theme.
+local function newAdder(parent)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(CELL, CELL_HEIGHT)
+    local frame = CreateFrame("Frame", nil, b)
+    frame:SetSize(CELL_ICON, CELL_ICON)
+    frame:SetPoint("TOP", b, "TOP", 0, -2)
+    local ring, back = C.Round(frame, 8, -2), C.Round(frame, 7, -1, -1.5)
+    local bars = {}
+    for i, size in ipairs({ { 14, 2.5 }, { 2.5, 14 } }) do
+        bars[i] = frame:CreateTexture(nil, "ARTWORK")
+        bars[i]:SetTexture(UI.WHITE)
+        bars[i]:SetSize(size[1], size[2])
+        bars[i]:SetPoint("CENTER", frame, "CENTER", 0, 0)
+    end
+    local name = C.Label(b, 10, COLORS.text, "ICONS_ADD")
+    name:SetPoint("TOP", frame, "BOTTOM", 0, -4)
+    name:SetWidth(CELL - 4)
+    name:SetJustifyH("CENTER")
+    b.name = name
+    local over = false
+    b.Refresh = function()
+        local r, g, bl = C.Accent()
+        local soft = over and 1 or 0.72
+        ring:SetColor(r * soft, g * soft, bl * soft)
+        if over then back:SetColor(r, g, bl) else C.Fill(back, COLORS.well) end
+        for _, bar in ipairs(bars) do
+            if over then bar:SetVertexColor(COLORS.dark[1], COLORS.dark[2], COLORS.dark[3]) else bar:SetVertexColor(r, g, bl) end
+        end
+        name:SetTextColor(r, g, bl)
+    end
+    b:SetScript("OnEnter", function(self) over = true b.Refresh() C.Tip(self, L.ICONS_ADD, L.TIP_ADD_OPEN) end)
+    b:SetScript("OnLeave", function() over = false b.Refresh() C.HideTip() end)
+    b:SetScript("OnClick", function(self) C.HideTip() setAdding(self.adds) end)
+    return b
+end
+
+-- plain: something to choose from.
+local function paintCell(cell, rowName, entry, plain)
     cell.rowName, cell.entry = rowName, entry
     local r, g, b = C.Accent()
     if not entry then
@@ -313,20 +426,16 @@ local function paintCell(cell, rowName, entry)
     end
     cell.icon:Show()
     cell.name:SetText(entry.name or ("#" .. tostring(entry.spellID or entry.itemID)))
-    local lit, shade, gray
-    if shown.order then
-        local isPicked = shown.picked ~= nil and shown.picked.itemID == entry.itemID
-        lit, shade, gray = isPicked, (shown.picked and not isPicked) and 0.7 or 1, false
+    local lit, shade = not plain, 1
+    if shown.order and not plain then
+        lit = shown.picked ~= nil and shown.picked.itemID == entry.itemID
+        shade = (shown.picked and not lit) and 0.7 or 1
         cell.ring:SetColor(1, 0.82, 0.25, 1)
     else
-        lit, shade, gray = entry.shown, entry.shown and 1 or 0.42, not entry.shown
         cell.ring:SetColor(r * 0.8, g * 0.8, b * 0.8, 1)
     end
     cell.ring:SetShown(lit)
     cell.icon:SetVertexColor(shade, shade, shade)
-    ns.Method(cell.icon, "SetDesaturated", gray and true or false)
-    local color = (shade < 0.6) and COLORS.soft or COLORS.text
-    cell.name:SetTextColor(color[1], color[2], color[3])
     cell:Show()
 end
 
@@ -352,7 +461,7 @@ local function iconBlock(page, parent, partKey)
         apply()
     end)
     auto:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, -32)
-    local cells, titles = {}, {}
+    local cells, titles, adders = {}, {}, {}
     f.Refresh = function()
         local color = COLORS.soft
         local text = L.ICONS_HELP
@@ -367,7 +476,7 @@ local function iconBlock(page, parent, partKey)
         local used, y, chosen = 0, -34 - math.max(16, C.TextHeight(help, 11, SIDE) + 4), false
         local groups = GROUPS[partKey]
         for g, rowName in ipairs(groups) do
-            local list = {}
+            local list, hidden = {}, 0
             if shown.order then
                 for _, item in ipairs(ns.Edit.RowItems(rowName)) do
                     list[#list + 1] = { itemID = item.itemID, extra = item.extra, spellID = item.spellID, item = item.item,
@@ -375,9 +484,9 @@ local function iconBlock(page, parent, partKey)
                             and ns.Plain(ns.Call(C_Item.GetItemNameByID, item.item.itemID)) or Preview.SpellName(item.spellID) }
                 end
             else
-                list = candidates(rowName)
-                for _, entry in ipairs(list) do
+                for _, entry in ipairs(candidates(rowName)) do
                     if entry.store[entry.key] ~= nil then chosen = true end
+                    if entry.shown then list[#list + 1] = entry else hidden = hidden + 1 end
                 end
             end
             if g > 1 then
@@ -385,8 +494,8 @@ local function iconBlock(page, parent, partKey)
                 titles[g]:SetText(L["GROUP_" .. rowName])
                 titles[g]:ClearAllPoints()
                 titles[g]:SetPoint("TOPLEFT", f, "TOPLEFT", 0, y - 2)
-                titles[g]:SetShown(#list > 0 or shown.order)
-                if #list > 0 or shown.order then y = y - 20 end
+                titles[g]:Show()
+                y = y - 20
             end
             local count, tallest = #list, 0
             if shown.order and rowName ~= "free" then count = count + 1 end      -- "+"
@@ -402,15 +511,136 @@ local function iconBlock(page, parent, partKey)
                 if i == 1 or column == 0 then tallest = 0 end
                 tallest = math.max(tallest, C.TextHeight(cell.name, 10, CELL - 4))
             end
+            -- Effects never come from another row: a "+" only when one is off.
+            if not shown.order and rowName ~= "free" and (rowName ~= "tiles" or hidden > 0) then
+                adders[g] = adders[g] or newAdder(f)
+                local column, line = count % COLUMNS, math.floor(count / COLUMNS)
+                adders[g]:ClearAllPoints()
+                adders[g]:SetPoint("TOPLEFT", f, "TOPLEFT", column * CELL, y - line * CELL_HEIGHT)
+                adders[g].adds = rowName
+                adders[g].Refresh()
+                adders[g]:Show()
+                if column == 0 then tallest = 12 end
+                count = count + 1
+            elseif adders[g] then
+                adders[g]:Hide()
+            end
             y = y - math.ceil(count / COLUMNS) * CELL_HEIGHT
             if count > 0 then y = y + math.max(0, CELL_HEIGHT - CELL_ICON - 12 - tallest) end
         end
-        if used == 0 then help:SetText(L.ICONS_NONE) end
+        if used == 0 and partKey == "free" then help:SetText(L.ICONS_NONE) end
+        followMouse(cells, used)
         auto:SetShown(chosen)
         f:SetHeight(-y)
     end
     page:Add(f.Refresh)
     return f
+end
+
+---------------------------------------------------------------------------
+-- The page behind "+": what is not on the HUD (this row's own first), what is in
+-- the other rows, then the rest of the spellbook. A click adds it: one that
+-- belongs to this row takes its place again, any other goes to the end.
+---------------------------------------------------------------------------
+local SOURCES = { "main", "util", "opener", "items" }
+local WIDE = COLUMNS                         -- icons on a line, as on the page of the row
+local WIDE_CELL, WIDE_ICON = SIDE / WIDE, 30
+local function rowTitle(rowName) return rowName == "opener" and L.GROUP_opener or L["PART_" .. rowName] end
+
+local function bring(entry)
+    if entry.fresh then
+        local list = ns.ParseIDs(ns.db.customSpells)
+        list[#list + 1] = entry.spellID
+        ns.db.customSpells = table.concat(list, ", ")
+        ns.BuildDB().spells[entry.itemID] = nil
+    else
+        choose(entry, true)
+    end
+    if entry.at ~= shown.adding then ns.Edit.MoveTo(entry.itemID, false, shown.adding, nil) end
+    apply()
+end
+
+local function buildAdding(parent)
+    local page = C.NewPage()
+    local frame = CreateFrame("Frame", nil, parent)
+    frame:SetPoint("TOPLEFT", parent, "TOPLEFT", EDGE, -EDGE)
+    frame:SetSize(SIDE, 10)
+    local column = C.NewColumn(frame, 0)
+    local head = CreateFrame("Frame", nil, frame)
+    head:SetSize(SIDE, 40)
+    local title = C.Label(head, 18, COLORS.text)
+    title:SetPoint("TOPLEFT", head, "TOPLEFT", 0, 0)
+    local about = C.Label(head, 12, COLORS.soft)
+    about:SetPoint("TOPLEFT", head, "TOPLEFT", 0, -24)
+    about:SetWidth(SIDE - 120)
+    local done = C.Button(head, 100, 28, "ADD_DONE", "main", function() setAdding(nil) end)
+    done:SetPoint("TOPRIGHT", head, "TOPRIGHT", 0, 0)
+    done.closes = true
+    column:Add(head, 0, function() return 24 + C.TextHeight(about, 12, SIDE - 120) + 2 end)
+
+    local body = CreateFrame("Frame", nil, frame)
+    body:SetSize(SIDE, 10)
+    local cells, titles = {}, {}
+    page:Add(function()
+        done.Refresh()
+        title:SetText(string.format(L.ADD_TITLE, rowTitle(shown.adding or "main")))
+        about:SetText(shown.adding == "tiles" and L.ADD_HELP_TILES or L.ADD_HELP)
+        for _, cell in ipairs(cells) do cell:Hide() end
+        for _, one in ipairs(titles) do one:Hide() end
+        local used, headings, y = 0, 0, 0
+        local function group(name, list)
+            if #list == 0 then return end
+            headings = headings + 1
+            local text = titles[headings] or C.Label(body, 14, COLORS.text)
+            titles[headings] = text
+            text:SetText(name)
+            text:ClearAllPoints()
+            text:SetPoint("TOPLEFT", body, "TOPLEFT", 0, y)
+            text:Show()
+            y = y - 21
+            local tallest = 0
+            for i, entry in ipairs(list) do
+                -- Each line is only as high as its names.
+                if i > 1 and (i - 1) % WIDE == 0 then y, tallest = y - WIDE_ICON - tallest - 12, 0 end
+                used = used + 1
+                local cell = cells[used] or newCell(body, WIDE_CELL, WIDE_ICON)
+                cells[used] = cell
+                cell.action = bring
+                cell:ClearAllPoints()
+                cell:SetPoint("TOPLEFT", body, "TOPLEFT", (i - 1) % WIDE * WIDE_CELL, y)
+                paintCell(cell, nil, entry, true)
+                tallest = math.max(tallest, C.TextHeight(cell.name, 10, WIDE_CELL - 4))
+            end
+            y = y - WIDE_ICON - tallest - 17
+        end
+        local rows, off, elsewhere = { shown.adding }, {}, {}
+        if shown.adding ~= "tiles" then
+            for _, rowName in ipairs(SOURCES) do if rowName ~= shown.adding then rows[#rows + 1] = rowName end end
+        end
+        for _, rowName in ipairs(rows) do
+            local there = {}
+            for _, entry in ipairs(candidates(rowName)) do
+                entry.at = rowName
+                local list = entry.shown and there or off
+                list[#list + 1] = entry
+            end
+            if rowName ~= shown.adding then elsewhere[#elsewhere + 1] = { rowTitle(rowName), there } end
+        end
+        group(L.ADD_OFF, off)
+        for _, one in ipairs(elsewhere) do group(one[1], one[2]) end
+        local added, rest = {}, {}
+        for _, id in ipairs(ns.ParseIDs(ns.db.customSpells)) do added[id] = true end
+        for _, spell in ipairs(shown.adding ~= "tiles" and ns.OtherSpells() or {}) do
+            if not added[spell.id] then
+                rest[#rest + 1] = { fresh = true, itemID = "custom" .. spell.id, spellID = spell.id, name = spell.name, texture = spell.texture }
+            end
+        end
+        group(L.ADD_BOOK, rest)
+        followMouse(cells, used)
+        body:SetHeight(math.max(1, -y))
+    end)
+    column:Add(body, 12)
+    return { frame = frame, page = page, column = column }
 end
 
 ---------------------------------------------------------------------------
@@ -977,10 +1207,11 @@ local function buildHud(frame)
     local built = {}
     local page = C.NewPage()
     page:Add(function()
-        local current = built[shown.part]
+        local name = shown.adding and "+" or shown.part
+        local current = built[name]
         if not current then
-            current = buildPart(scroll.child, shown.part)
-            built[shown.part] = current
+            current = name == "+" and buildAdding(scroll.child) or buildPart(scroll.child, name)
+            built[name] = current
             touch()             -- text heights are only sure once drawn
         end
         for _, part in pairs(built) do part.frame:SetShown(part == current) end
@@ -1688,6 +1919,7 @@ local function createWindow()
     local tabs = C.Segments(page, head, 330, { { "hud", "TAB_HUD" }, { "look", "TAB_LOOK" }, { "more", "TAB_MORE" } },
         function() return shown.page == "share" and "more" or shown.page end, function(name)
             shown.page = name
+            shown.adding = nil
             if name == "hud" then showState(shown.part) else setOrder(false) end
             touch()
         end, 32)
@@ -1723,7 +1955,7 @@ end
 -- what: nil = open or close, "layout" = sort the icons, "welcome", "share".
 local function open(what)
     if not window then createWindow() end
-    shown.moving, shown.trying = false, false
+    shown.moving, shown.trying, shown.adding = false, false, nil
     if what == "layout" then
         shown.page, shown.order, shown.picked = "hud", true, nil
         if not ICON_PARTS[shown.part] or shown.part == "free" then shown.part = "main" end

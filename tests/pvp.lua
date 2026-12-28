@@ -173,6 +173,25 @@ target(FOE)
 check("dead: gone", shownLines() == "", shownLines())
 check("a rank 1 Sap lasts 25 seconds", ns.AURAS.sap.dur(0, {}, 6770) == 25 and ns.AURAS.sap.dur(0, {}, 11297) == 45)
 
+-- Two Saps at once, with the talent that allows it
+do
+    local function sapped(guid, name) target({ hostile = true, guid = guid, name = name }) use(SAP) end
+    M.setCombat(false) M.advance(60)
+    sapped("Creature-1", "First") sapped("Creature-2", "Second")
+    target({ hostile = true, guid = "Creature-3", name = "Third" })
+    check("one Sap at a time: the first one is over", shownLines():match("First") == nil and shownLines():match("Second:4") ~= nil, shownLines())
+    M.advance(60)
+    ns.talents.quickGetaway = 1
+    sapped("Creature-1", "First") sapped("Creature-2", "Second")
+    target({ hostile = true, guid = "Creature-3", name = "Third" })
+    check("Quick Getaway: both run", shownLines():match("First:4") ~= nil and shownLines():match("Second:4") ~= nil, shownLines())
+    use(SAP)
+    target(FOE)
+    check("a third one: the oldest is over", shownLines():match("First") == nil and shownLines():match("Second:4") ~= nil and shownLines():match("Third:4") ~= nil, shownLines())
+    M.advance(60)
+    M.setCombat(true) M.advance(1)
+end
+
 -- The focus
 focus(HEALER)
 check("the focus: its name", shownLines() == "Carla:", shownLines())

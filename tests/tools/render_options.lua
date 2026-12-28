@@ -157,7 +157,17 @@ else
         M.bags[19013], M.bags[7676], M.bags[250943] = 1, 5, 3
         M.items[19013], M.items[7676], M.items[250943] = { name = "Major Healthstone", spell = 1 }, { name = "Thistle Tea", spell = 2 }, { name = "Frenzy Potion", spell = 3 }
         M.fire("BAG_UPDATE_DELAYED") ns.RequestRebuild() M.advance(1)
-        if scene == "page-look" then clickValue("look") else
+        M.book = { { 921, "Pick Pocket" }, { 1804, "Pick Lock" }, { 2836, "Detect Traps" }, { 1842, "Disarm Trap" }, { 1860, "Safe Fall", true },
+            { 2764, "Throw" }, { 3018, "Shoot" }, { 10846, "First Aid" }, { 2550, "Cooking" } }
+        if scene == "page-add" then
+            clickPart("main")
+            for _, f in ipairs(M.frames) do if rawget(f, "adds") == "main" and f.__shown then M.click(f) M.advance(0.1) break end end
+        elseif scene == "page-over" then       -- the mouse over an icon: its "x"
+            clickPart("util")
+            for _, f in ipairs(M.frames) do
+                if rawget(f, "rowName") == "util" and f.entry and f.entry.itemID == "feint" and f.__shown then M.click(f, "OnEnter") break end
+            end
+        elseif scene == "page-look" then clickValue("look") else
             for _, f in ipairs(M.frames) do if rawget(f, "opens") == scene:match("%-(%a+)$") then M.click(f) M.advance(0.1) end end
         end
     elseif scene == "swing" or scene == "trinket" or scene == "castbar" or scene == "poisons" or scene == "buffs" then clickPart(scene) clickValue(scene == "castbar" and "combat" or "rest")
@@ -358,6 +368,14 @@ local function visit(f, level, alpha, clip)
                 out = string.format('{"x":%.2f,"y":%.2f,"w":%.2f,"h":%.2f,"scale":1,"alpha":%.3f,"color":%s,"texture":%s,"coord":[0,1,0,1],"gray":false,"text":null,"size":12,"outline":false,"justify":"CENTER","wrap":false,"clip":null,"fixed":true}',
                     l, b, w * share, h, alpha, json(f.__barcolor or { 1, 1, 1, 1 }), json(tostring(f.__bartex or ""))) }
         end
+    end
+    if f.__kind == "Line" then                   -- both ends from the middle of a frame
+        local l, b, w, h = M.rect(f.__to[2])
+        local x, y, s = l + w / 2, b + h / 2, scaleOf(f.__parent)
+        pieces[#pieces + 1] = { level = level, layer = 4, sub = 0, index = f.__index,
+            out = string.format('{"line":[%.2f,%.2f,%.2f,%.2f,%.2f],"alpha":%.3f,"color":%s,"clip":null}', x + f.__from[3] * s, y + f.__from[4] * s,
+                x + f.__to[3] * s, y + f.__to[4] * s, f.__thick * s, alpha, json(f.__color)) }
+        return
     end
     if isRegion then
         local l, b, w, h = M.rect(f)

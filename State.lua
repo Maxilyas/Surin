@@ -232,6 +232,9 @@ ns.Listen("INIT", function()
         ns.Fire("POWER")
     end)
     ns.OnUnit("UNIT_MAXPOWER", "player", function() ns.Fire("MAXPOWER") end)
+    -- A target that dies loses its effects: know it in the same frame.
+    ns.OnUnit("UNIT_AURA", "target", updateTarget)
+    ns.OnUnit("UNIT_FLAGS", "target", updateTarget)
 end)
 
 ns.On("PLAYER_TARGET_CHANGED", function()

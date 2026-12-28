@@ -5,8 +5,8 @@ Usage: python3 publication/source/build.py      (needs Pillow, and Node with Pla
 
 captures/   hero, al1c, al2c, lookc, models, move: parts of the game's screen,
             framed so that no player's name shows.
-            win, items, look: the settings window, drawn without the game:
-              SURIN_LOCALE=enUS SURIN_ICONS=<icons> python3 tests/tools/render_options.py OUT page-util page-items page-look
+            win, icons, adding, look: the settings window, drawn without the game:
+              SURIN_LOCALE=enUS SURIN_ICONS=<icons> python3 tests/tools/render_options.py OUT page-util page-over page-add page-look
             pvp-hud: SURIN_ICONS=<icons> python3 publication/source/film.py --pvp FILE
 desc.html   images 840 px wide      -> ../images/
 page.html   gallery, 1920 x 1080    -> ../gallery/

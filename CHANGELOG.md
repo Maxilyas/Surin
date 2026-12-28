@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.9.5
+
+- The page of a row (rotation, utilities, while stealthed, trinkets and consumables, effects) now shows what is in it, and nothing else: no more grey icons.
+  - The mouse over an icon shows an "x": a click removes it from the HUD.
+  - "+", after the last icon, adds one: what is in no row comes first, then the other rows, then the rest of your spellbook. An ability is in one row at a time: added here, it leaves the other one. Until now this took the mouse mode, or the number of the spell.
+  - Your HUD itself does not change until you click.
+
+Fixed:
+
+- With Quick Getaway, two targets can be sapped at once: the second Sap no longer removes the line of the first one (PvP block).
+- In combat with no enemy targeted, on the way to the next one, the energy bar and Slice and Dice no longer light up in red.
+- No more red flash on the effects when an enemy dies.
+- The tooltips of the settings window are opaque: the page no longer shows through their text.
+- Death Mark lights up once you have the energy for it, like Shank. It used to light up while its icon was still blue.
+
 ## 1.9.4
 
 New, all off until you ask for them in `/surin`:

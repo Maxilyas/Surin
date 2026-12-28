@@ -43,6 +43,7 @@ for build in combat subtlety mutilate new; do
     run "pages without scrolling, $build" "$T/pages.lua" "$T" "$A" "$build"
 done
 run "pages without scrolling, subtlety in French" "$T/pages.lua" "$T" "$A" subtlety frFR
+run "bring any ability into a row" "$T/adding.lua" "$T" "$A"
 run "level 1 rogue" "$T/newcomer.lua" "$T" "$A"
 run "settings as a text" "$T/share.lua" "$T" "$A"
 run "poisons and stones" "$T/weapons.lua" "$T" "$A"
