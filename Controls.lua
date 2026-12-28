@@ -445,7 +445,9 @@ function CardMixin:Hover(on, title, line)
     if not on then return C.HideTip() end
     local tip = self.spec.tip
     if type(tip) == "function" then tip = tip() end
-    C.Tip(self, title or self.name:GetText(), line or tip and L[tip])
+    line = line or tip and L[tip]
+    -- Nothing more to say than what the card already reads: no tooltip.
+    if title or line then C.Tip(self, title or self.name:GetText(), line) end
 end
 function C.Card(parent, spec)
     local b = CreateFrame("Button", nil, parent)

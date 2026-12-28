@@ -355,9 +355,9 @@ local function newCell(parent, width, size)
     b.plus:SetText("+")
     b.name = C.Label(b, 10, COLORS.text)
     b.name:SetPoint("TOP", frame, "BOTTOM", 0, -4)
-    b.name:SetWidth(width < CELL and width or width - 4)
+    b.name:SetWidth(width - 4)
     b.name:SetJustifyH("CENTER")
-    ns.Method(b.name, "SetMaxLines", width < CELL and 3 or 2)
+    ns.Method(b.name, "SetMaxLines", 2)
     b.cross = newCross(frame)
     b:SetScript("OnClick", cellClick)
     b:SetScript("OnEnter", cellEnter)
@@ -543,7 +543,7 @@ end
 -- belongs to this row takes its place again, any other goes to the end.
 ---------------------------------------------------------------------------
 local SOURCES = { "main", "util", "opener", "items" }
-local WIDE = 9                               -- icons on a line: nothing to scroll
+local WIDE = COLUMNS                         -- icons on a line, as on the page of the row
 local WIDE_CELL, WIDE_ICON = SIDE / WIDE, 30
 local function rowTitle(rowName) return rowName == "opener" and L.GROUP_opener or L["PART_" .. rowName] end
 
@@ -609,7 +609,7 @@ local function buildAdding(parent)
                 cell:ClearAllPoints()
                 cell:SetPoint("TOPLEFT", body, "TOPLEFT", (i - 1) % WIDE * WIDE_CELL, y)
                 paintCell(cell, nil, entry, true)
-                tallest = math.max(tallest, C.TextHeight(cell.name, 10, WIDE_CELL))
+                tallest = math.max(tallest, C.TextHeight(cell.name, 10, WIDE_CELL - 4))
             end
             y = y - WIDE_ICON - tallest - 17
         end
